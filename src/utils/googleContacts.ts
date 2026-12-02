@@ -301,15 +301,18 @@ async function runConnectionsSync(
       throw new Error('구글 인증이 만료되었습니다. 다시 시도해주세요.');
     }
 
-    // syncToken 만료 시 캐시 초기화 후 전체 동기화로 폴백
-    if (res.status === 410 && isIncremental) {
-      clearContactsCache(accountKey);
-      return runConnectionsSync(accessToken, accountKey, null, onProgress);
-    }
-
     if (!res.ok) {
       const errBody = await res.json().catch(() => ({}));
       const msg = errBody?.error?.message || `Google People API 오류 (${res.status})`;
+
+      // syncToken 만료/무효 시(410 Gone 또는 400 Sync token is expired 등) 캐시 초기화 후 전체 동기화로 폴백
+      const isSyncTokenExpired = res.status === 410 || /sync\s*token/i.test(msg);
+      if (isIncremental && isSyncTokenExpired) {
+        clearContactsCache(accountKey);
+        onProgress?.('기존 주소록 불러오는 중...');
+        return runConnectionsSync(accessToken, accountKey, null, onProgress);
+      }
+
       throw new Error(msg);
     }
 
