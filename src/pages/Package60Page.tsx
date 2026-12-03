@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { formatPhoneNumber } from '../utils/phone';
 import { getOptimizedImageUrl } from '../utils/lgeUrl';
+import { matchesPackageCategory } from '../utils/packageCategoryMatcher';
 import PrivacyModal from '../components/PrivacyModal';
 import { useMutation, useQuery } from 'convex/react';
 import { api } from '../../convex/_generated/api';
@@ -320,18 +321,7 @@ export default function Package60Page({ channelSubdomain, landingPath = '/specia
       const matchesPackage = pAccount === activePackageTab || pAccount.includes(activePackageTab) || (p.planId === currentPkg.accountNum);
       if (!matchesPackage) return false;
 
-      const matchesCategory = selectedCategory === '전체' || (() => {
-        if (!p.category) return false;
-        const cat = p.category.replace(/\s/g, '');
-        const target = selectedCategory.replace(/\s/g, '');
-        if (target === '세탁기/건조기') {
-          return cat.includes('세탁기') || cat.includes('건조기') || cat.includes('워시타워');
-        }
-        if (target === '가구') {
-          return cat.includes('가구') || cat.includes('매트리스') || cat.includes('침대');
-        }
-        return cat.includes(target) || target.includes(cat);
-      })();
+      const matchesCategory = matchesPackageCategory(p, selectedCategory);
       if (!matchesCategory) return false;
 
       const matchesSearch = !searchQuery.trim() || 

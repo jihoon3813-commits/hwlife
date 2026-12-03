@@ -5,6 +5,7 @@ import { useTrackVisit } from '../hooks/useTrackVisit';
 import { getInquiryAttribution } from '../utils/attribution';
 import { formatPhoneNumber } from '../utils/phone';
 import { getOptimizedImageUrl } from '../utils/lgeUrl';
+import { matchesPackageCategory } from '../utils/packageCategoryMatcher';
 import SEO from '../components/SEO';
 import { Gift, Loader2, RefreshCw, FileText } from 'lucide-react';
 import './Special299NewPage.css';
@@ -441,37 +442,7 @@ export default function Special299NewPage({
   const filteredProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return productsInActiveAccount.filter((p: any) => {
-      const matchesCategory =
-        selectedCategory === '전체' ||
-        (() => {
-          if (!p.category) return false;
-          const cat = p.category.replace(/\s/g, '');
-          const target = selectedCategory.replace(/\s/g, '');
-          if (target === '세탁기/건조기') {
-            return (
-              cat.includes('세탁기') ||
-              cat.includes('건조기') ||
-              cat.includes('워시타워') ||
-              cat.includes('의류')
-            );
-          }
-          if (target === '가구') {
-            return (
-              cat.includes('가구') ||
-              cat.includes('매트리스') ||
-              cat.includes('침대')
-            );
-          }
-          if (target === 'TV') {
-            return (
-              cat.includes('TV') ||
-              cat.includes('시청각') ||
-              cat.includes('디지털') ||
-              cat.includes('티비')
-            );
-          }
-          return cat.includes(target) || target.includes(cat);
-        })();
+      const matchesCategory = matchesPackageCategory(p, selectedCategory);
 
       if (!matchesCategory) return false;
 
