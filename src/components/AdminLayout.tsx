@@ -23,6 +23,7 @@ import {
   ArrowUpRight,
   RotateCcw,
   Gift,
+  Scale,
 } from 'lucide-react';
 import { useQuery } from 'convex/react';
 import { api } from '../../convex/_generated/api';
@@ -124,6 +125,7 @@ export default function AdminLayout({
     { id: 'dashboard', label: '대시보드', group: 'WORKSPACE', icon: LayoutDashboard },
     { id: 'customers', label: '고객 관리', group: '영업 관리', icon: Users },
     { id: 'lg_customers', label: '고객 관리 (LG구독)', group: '영업 관리', icon: UserCheck },
+    { id: 'lg_compare', label: 'LG구독 비교', group: '영업 관리', icon: Scale },
     { id: 'consent', label: '구매동의 관리', group: '영업 관리', icon: ShieldCheck },
     { id: 'channels', label: '파트너 관리', group: '영업 관리', icon: LayoutGrid },
     { id: 'products', label: '제품 관리', group: '운영 관리', icon: Box },
@@ -146,10 +148,10 @@ export default function AdminLayout({
 
   const visibleMenuItems = allMenuItems.filter((item) => {
     if (userType === 'head_office') {
-      return ['customers', 'lg_customers'].includes(item.id);
+      return ['customers', 'lg_customers', 'lg_compare'].includes(item.id);
     }
     if (userType === 'channel') {
-      return ['dashboard', 'customers', 'lg_customers', 'consent', 'channels', 'landings', 'statistics'].includes(item.id);
+      return ['dashboard', 'customers', 'lg_customers', 'lg_compare', 'consent', 'channels', 'landings', 'statistics'].includes(item.id);
     }
     return true;
   });

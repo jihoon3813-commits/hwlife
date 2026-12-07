@@ -1095,131 +1095,34 @@ async function scrapeSingleModel(modelCode: string, refUrl?: string, categoryHin
       }
     }
 
-    // 5. Extract Full Subscription Options Matrix (Contract terms, care cycles, service types, price map)
-    let subscriptionOptions: any = undefined;
-    try {
-      let contractTerms: Array<{ value: string; label: string; available?: boolean }> = [];
-      let careServiceCycles: Array<{ value: string; label: string; available?: boolean }> = [];
-      let careServiceTypes: Array<{ value: string; label: string; accentLabel?: string; description?: string; available?: boolean }> = [];
-      let priceMap: Record<string, any> = {};
-      let currentSelection: string | undefined = undefined;
+    let subscriptionOptions = extractSubscriptionOptionsFromHtml(html);
 
-      // 1. contractTerms
-      const ctMatch = html.match(/"contractTerms"\s*:\s*(\[\s*\{[\s\S]*?\}\s*\])/);
-      if (ctMatch) {
-        try {
-          contractTerms = JSON.parse(ctMatch[1]);
-        } catch (e) {
-          const itemRegex = /\{"value":"(\d+)","label":"([^"]+)"(?:,"available":(true|false))?\}/g;
-          let im;
-          while ((im = itemRegex.exec(ctMatch[1])) !== null) {
-            contractTerms.push({ value: im[1], label: im[2], available: im[3] !== 'false' });
-          }
-        }
-      }
-
-      // 2. careServiceCycles
-      const ccMatch = html.match(/"careServiceCycles"\s*:\s*(\[\s*\{[\s\S]*?\}\s*\])/);
-      if (ccMatch) {
-        try {
-          careServiceCycles = JSON.parse(ccMatch[1]);
-        } catch (e) {
-          const itemRegex = /\{"value":"(\d+)","label":"([^"]+)"(?:,"available":(true|false))?\}/g;
-          let im;
-          while ((im = itemRegex.exec(ccMatch[1])) !== null) {
-            careServiceCycles.push({ value: im[1], label: im[2], available: im[3] !== 'false' });
-          }
-        }
-      }
-
-      // 3. careServiceTypes
-      const cstMatch = html.match(/"careServiceTypes"\s*:\s*(\[\s*\{[\s\S]*?\}\s*\])/);
-      if (cstMatch) {
-        try {
-          careServiceTypes = JSON.parse(cstMatch[1]);
-        } catch (e) {
-          const itemRegex = /\{"value":"([^"]+)","label":"([^"]+)"(?:,"available":(true|false))?(?:,"description":"([^"]*)")?(?:,"accentLabel":"([^"]*)")?\}/g;
-          let im;
-          while ((im = itemRegex.exec(cstMatch[1])) !== null) {
-            careServiceTypes.push({
-              value: im[1],
-              label: im[2],
-              available: im[3] !== 'false',
-              description: im[4] || undefined,
-              accentLabel: im[5] || undefined
+    // If current page is a purchase PDP (no priceMap), follow oppositeTabUrl to the exact subscription PDP
+    if (!subscriptionOptions || !subscriptionOptions.priceMap || Object.keys(subscriptionOptions.priceMap).length === 0) {
+      const oppMatch = html.replace(/\\"/g, '"').match(/"oppositeTabUrl"\s*:\s*"([^"]+)"/);
+      if (oppMatch && oppMatch[1]) {
+        const oppPath = oppMatch[1].replace(/\\u0026/g, '&');
+        if (oppPath.includes('pdpType=SUBSCRIPTION') || oppPath.includes('/care-solutions/')) {
+          const oppUrl = oppPath.startsWith('http') ? oppPath : `https://www.lge.co.kr${oppPath}`;
+          try {
+            const oppResp = await fetch(oppUrl, {
+              headers: {
+                'User-Agent':
+                  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+              },
             });
-          }
-        }
-      }
-
-      // Fallback: Parse from subscription-care-type radio inputs in HTML (Styler, Washers, etc.)
-      if (careServiceTypes.length === 0) {
-        const careTypeRadioMatches = Array.from(html.matchAll(/<input[^>]*name=["']subscription-care-type["'][^>]*value=["']([^"']+)["'][^>]*>[\s\S]*?<label[^>]*>[\s\S]*?<em>([^<]+)<\/em>[\s\S]*?<span>([^<]+)<\/span>/gi));
-        for (const cm of careTypeRadioMatches) {
-          const code = cm[1];
-          const title = cm[2].trim();
-          const desc = cm[3].trim();
-          careServiceTypes.push({
-            value: code,
-            label: desc,
-            accentLabel: title
-          });
-        }
-      }
-
-      // 4. priceMap
-      const priceMapMatch = html.match(/"priceMap"\s*:\s*(\{[\s\S]*?\})\s*,\s*"(?:partnerPriceMap|currentSelection|total)"/);
-      if (priceMapMatch) {
-        try {
-          const rawMap = JSON.parse(priceMapMatch[1].replace(/,\s*\}/g, '}'));
-          for (const [k, v] of Object.entries(rawMap)) {
-            if (v && typeof v === 'object') {
-              priceMap[k] = {
-                monthlyPrice: (v as any).monthlyPrice,
-                originalPrice: (v as any).originalPrice,
-                promoPrice: (v as any).promoPrice !== '$undefined' ? (v as any).promoPrice : undefined,
-                rtModelSeq: (v as any).rtModelSeq
-              };
+            if (oppResp.ok) {
+              const oppHtml = await oppResp.text();
+              const oppOpts = extractSubscriptionOptionsFromHtml(oppHtml);
+              if (oppOpts) {
+                subscriptionOptions = oppOpts;
+              }
             }
-          }
-        } catch (e) {
-          const itemRegex = /"(\d+_\d+_[a-zA-Z0-9]+)"\s*:\s*\{[^{}]*"monthlyPrice"\s*:\s*(\d+)[^{}]*\}/g;
-          let im;
-          while ((im = itemRegex.exec(priceMapMatch[1])) !== null) {
-            priceMap[im[1]] = {
-              monthlyPrice: parseInt(im[2]),
-              originalPrice: parseInt(im[2])
-            };
+          } catch (e) {
+            console.error('oppositeTabUrl fetch failed:', e);
           }
         }
-      } else {
-        const itemRegex = /"(\d+_\d+_[a-zA-Z0-9]+)"\s*:\s*\{[^{}]*"monthlyPrice"\s*:\s*(\d+)[^{}]*\}/g;
-        let im;
-        while ((im = itemRegex.exec(html)) !== null) {
-          priceMap[im[1]] = {
-            monthlyPrice: parseInt(im[2]),
-            originalPrice: parseInt(im[2])
-          };
-        }
       }
-
-      // 5. currentSelection
-      const curMatch = html.match(/"currentSelection"\s*:\s*"([^"]+)"/) || html.match(/"initialSelection"\s*:\s*\{[^{}]*"key"\s*:\s*"([^"]+)"/);
-      if (curMatch) {
-        currentSelection = curMatch[1];
-      }
-
-      if (contractTerms.length > 0 || Object.keys(priceMap).length > 0) {
-        subscriptionOptions = {
-          contractTerms,
-          careServiceCycles,
-          careServiceTypes,
-          priceMap,
-          currentSelection
-        };
-      }
-    } catch (err) {
-      console.error('Subscription options extract error:', err);
     }
 
     // 6. Extract Actual Color Options (LGE Official Colors with hex & images)
@@ -1494,6 +1397,137 @@ function formatSubscriptionRefUrl(url?: string, modelCode?: string, categorySlug
   return 'https://www.lge.co.kr/care-solutions';
 }
 
+function extractSubscriptionOptionsFromHtml(html: string): any {
+  try {
+    let contractTerms: Array<{ value: string; label: string; available?: boolean }> = [];
+    let careServiceCycles: Array<{ value: string; label: string; available?: boolean }> = [];
+    let careServiceTypes: Array<{ value: string; label: string; accentLabel?: string; description?: string; available?: boolean }> = [];
+    let priceMap: Record<string, any> = {};
+    let currentSelection: string | undefined = undefined;
+
+    // Unescape Next.js RSC escaped JSON (\" -> ") so subscription options & priceMap parse cleanly
+    const subHtml = html.replace(/\\"/g, '"');
+
+    // 1. contractTerms
+    const ctMatch = subHtml.match(/"contractTerms"\s*:\s*(\[\s*\{[\s\S]*?\}\s*\])/);
+    if (ctMatch) {
+      try {
+        contractTerms = JSON.parse(ctMatch[1]);
+      } catch (e) {
+        const itemRegex = /\{"value":"(\d+)","label":"([^"]+)"(?:,"available":(true|false))?\}/g;
+        let im;
+        while ((im = itemRegex.exec(ctMatch[1])) !== null) {
+          contractTerms.push({ value: im[1], label: im[2], available: im[3] !== 'false' });
+        }
+      }
+    }
+
+    // 2. careServiceCycles
+    const ccMatch = subHtml.match(/"careServiceCycles"\s*:\s*(\[\s*\{[\s\S]*?\}\s*\])/);
+    if (ccMatch) {
+      try {
+        careServiceCycles = JSON.parse(ccMatch[1]);
+      } catch (e) {
+        const itemRegex = /\{"value":"(\d+)","label":"([^"]+)"(?:,"available":(true|false))?\}/g;
+        let im;
+        while ((im = itemRegex.exec(ccMatch[1])) !== null) {
+          careServiceCycles.push({ value: im[1], label: im[2], available: im[3] !== 'false' });
+        }
+      }
+    }
+
+    // 3. careServiceTypes
+    const cstMatch = subHtml.match(/"careServiceTypes"\s*:\s*(\[\s*\{[\s\S]*?\}\s*\])/);
+    if (cstMatch) {
+      try {
+        careServiceTypes = JSON.parse(cstMatch[1]);
+      } catch (e) {
+        const itemRegex = /\{"value":"([^"]+)","label":"([^"]+)"(?:,"available":(true|false))?(?:,"description":"([^"]*)")?(?:,"accentLabel":"([^"]*)")?\}/g;
+        let im;
+        while ((im = itemRegex.exec(cstMatch[1])) !== null) {
+          careServiceTypes.push({
+            value: im[1],
+            label: im[2],
+            available: im[3] !== 'false',
+            description: im[4] || undefined,
+            accentLabel: im[5] || undefined
+          });
+        }
+      }
+    }
+
+    // Fallback: Parse from subscription-care-type radio inputs in HTML (Styler, Washers, etc.)
+    if (careServiceTypes.length === 0) {
+      const careTypeRadioMatches = Array.from(subHtml.matchAll(/<input[^>]*name=["']subscription-care-type["'][^>]*value=["']([^"']+)["'][^>]*>[\s\S]*?<label[^>]*>[\s\S]*?<em>([^<]+)<\/em>[\s\S]*?<span>([^<]+)<\/span>/gi));
+      for (const cm of careTypeRadioMatches) {
+        const code = cm[1];
+        const title = cm[2].trim();
+        const desc = cm[3].trim();
+        careServiceTypes.push({
+          value: code,
+          label: desc,
+          accentLabel: title
+        });
+      }
+    }
+
+    // 4. priceMap
+    const priceMapMatch = subHtml.match(/"priceMap"\s*:\s*(\{[\s\S]*?\})\s*,\s*"(?:partnerPriceMap|currentSelection|total)"/);
+    if (priceMapMatch) {
+      try {
+        const rawMap = JSON.parse(priceMapMatch[1].replace(/,\s*\}/g, '}'));
+        for (const [k, v] of Object.entries(rawMap)) {
+          if (v && typeof v === 'object') {
+            priceMap[k] = {
+              monthlyPrice: (v as any).monthlyPrice,
+              originalPrice: (v as any).originalPrice,
+              promoPrice: (v as any).promoPrice !== '$undefined' ? (v as any).promoPrice : undefined,
+              rtModelSeq: (v as any).rtModelSeq
+            };
+          }
+        }
+      } catch (e) {
+        const itemRegex = /"(\d+_\d+_[a-zA-Z0-9]+)"\s*:\s*\{[^{}]*"monthlyPrice"\s*:\s*(\d+)[^{}]*\}/g;
+        let im;
+        while ((im = itemRegex.exec(priceMapMatch[1])) !== null) {
+          priceMap[im[1]] = {
+            monthlyPrice: parseInt(im[2]),
+            originalPrice: parseInt(im[2])
+          };
+        }
+      }
+    } else {
+      const itemRegex = /"(\d+_\d+_[a-zA-Z0-9]+)"\s*:\s*\{[^{}]*"monthlyPrice"\s*:\s*(\d+)[^{}]*\}/g;
+      let im;
+      while ((im = itemRegex.exec(subHtml)) !== null) {
+        priceMap[im[1]] = {
+          monthlyPrice: parseInt(im[2]),
+          originalPrice: parseInt(im[2])
+        };
+      }
+    }
+
+    // 5. currentSelection
+    const curMatch = subHtml.match(/"currentSelection"\s*:\s*"([^"]+)"/) || subHtml.match(/"initialSelection"\s*:\s*\{[^{}]*"key"\s*:\s*"([^"]+)"/);
+    if (curMatch) {
+      currentSelection = curMatch[1];
+    }
+
+    if (contractTerms.length > 0 || Object.keys(priceMap).length > 0) {
+      return {
+        contractTerms,
+        careServiceCycles,
+        careServiceTypes,
+        priceMap,
+        currentSelection
+      };
+    }
+  } catch (err) {
+    console.error('Subscription options extract error:', err);
+  }
+  return undefined;
+}
+
 // Helper to build exact Care Options from LGE official scraping data
 function buildCareOptionsFromLge(scraped: any, rawModel: string, html: string) {
   const careOptions: Array<{
@@ -1543,7 +1577,12 @@ function buildCareOptionsFromLge(scraped: any, rawModel: string, html: string) {
         if (matchedCycle?.label) cycleLabel = matchedCycle.label;
 
         const matchedType = types.find((t: any) => t.value === ck.split('_')[1]);
-        if (matchedType?.label) typeLabel = matchedType.label;
+        if (matchedType) {
+          typeLabel =
+            (matchedType.accentLabel && matchedType.accentLabel !== '$undefined' ? matchedType.accentLabel : '') ||
+            matchedType.label ||
+            typeLabel;
+        }
 
         const p5Disc = calc10PercentDiscount(p5Base);
         const p6Disc = calc10PercentDiscount(p6Base);
@@ -1605,6 +1644,33 @@ export const scrapeLgCareProduct = action({
       };
     }
 
+    const refUrl = formatSubscriptionRefUrl(scraped.refUrl, undefined, rawModel);
+
+    // If purchase PDP was scraped without subscription priceMap, fetch the subscription PDP directly
+    if (
+      (!(scraped as any).subscriptionOptions?.priceMap ||
+        Object.keys((scraped as any).subscriptionOptions.priceMap).length === 0) &&
+      refUrl.includes('/product/care-solutions/')
+    ) {
+      try {
+        const subResp = await fetch(refUrl, {
+          headers: {
+            'User-Agent':
+              'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+          },
+        });
+        if (subResp.ok) {
+          const subHtml = await subResp.text();
+          const subOpts = extractSubscriptionOptionsFromHtml(subHtml);
+          if (subOpts) {
+            (scraped as any).subscriptionOptions = subOpts;
+          }
+        }
+      } catch (e) {
+        console.error('Subscription PDP fallback fetch failed:', e);
+      }
+    }
+
     // Exact official color for this model
     const officialColor = inferOfficialColorForModel(rawModel, '');
 
@@ -1614,8 +1680,6 @@ export const scrapeLgCareProduct = action({
 
     const careCycles = Array.from(new Set(careOptions.map(o => o.cycle)));
     const careTypes = Array.from(new Set(careOptions.map(o => o.type)));
-
-    const refUrl = formatSubscriptionRefUrl(scraped.refUrl, undefined, rawModel);
     const relatedUrls = (scraped as any).candidates && (scraped as any).candidates.length > 0 
       ? (scraped as any).candidates.map((c: any) => ({
           title: c.title || '공식 제품',

@@ -17,6 +17,7 @@ import LgCareNewPage from '../pages/LgCareNewPage';
 import LgCareNew2Page from '../pages/LgCareNew2Page';
 import LivonCarePage from '../pages/LivonCarePage';
 import Special299NewPage from '../pages/Special299NewPage';
+import LgComparePage from '../pages/LgComparePage';
 import LandingGiftOverlay from './LandingGiftOverlay';
 
 export default function LandingRouter() {
@@ -42,6 +43,13 @@ export default function LandingRouter() {
   );
 
   const path = currentPath;
+
+  // /lg-compare/:shortId → 고객용 LG구독 비교 모바일 화면
+  if (path.startsWith('/lg-compare/')) {
+    const rawParts = window.location.pathname.split('/').filter(Boolean);
+    const shortId = rawParts[1] || '';
+    return <LgComparePage shortId={shortId} />;
+  }
 
   // /package60, /special-new, /special299, /special299_new, /special_299 경로 → 해피효원 스페셜299(new) 최신 랜딩페이지
   if (path === '/package60' || path.startsWith('/package60/') ||

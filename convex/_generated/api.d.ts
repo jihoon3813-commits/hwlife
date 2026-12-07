@@ -23,6 +23,7 @@ import type * as images from "../images.js";
 import type * as inquiries from "../inquiries.js";
 import type * as landings from "../landings.js";
 import type * as lgCategories from "../lgCategories.js";
+import type * as lgComparisons from "../lgComparisons.js";
 import type * as lgProducts from "../lgProducts.js";
 import type * as plans from "../plans.js";
 import type * as products from "../products.js";
@@ -56,6 +57,7 @@ declare const fullApi: ApiFromModules<{
   inquiries: typeof inquiries;
   landings: typeof landings;
   lgCategories: typeof lgCategories;
+  lgComparisons: typeof lgComparisons;
   lgProducts: typeof lgProducts;
   plans: typeof plans;
   products: typeof products;

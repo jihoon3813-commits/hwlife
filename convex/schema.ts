@@ -424,4 +424,76 @@ export default defineSchema({
   })
     .index("by_landingKey", ["landingKey"])
     .index("by_order", ["order"]),
+
+  // LG구독 고객 맞춤 비교표 테이블
+  lg_comparisons: defineTable({
+    shortId: v.string(),
+    title: v.string(),
+    customerName: v.optional(v.string()),
+    customerPhone: v.optional(v.string()),
+    inquiryId: v.optional(v.id("inquiries")),
+    channelId: v.optional(v.string()),
+    greeting: v.optional(v.string()),
+    defaultPeriod: v.optional(v.union(v.literal("5년"), v.literal("6년"))),
+    products: v.array(
+      v.object({
+        id: v.string(),
+        name: v.string(),
+        model: v.string(),
+        category: v.optional(v.string()),
+        thumbnail: v.string(),
+        refUrl: v.optional(v.string()),
+        badge: v.optional(v.string()),
+        comment: v.optional(v.string()),
+        careService: v.string(),
+        period: v.optional(v.string()),
+        regularPrice5Year: v.number(),
+        discountPrice5Year: v.number(),
+        regularPrice6Year: v.number(),
+        discountPrice6Year: v.number(),
+        careOptions: v.optional(
+          v.array(
+            v.object({
+              cycle: v.string(),
+              type: v.string(),
+              p5Base: v.number(),
+              p5Discount: v.number(),
+              p6Base: v.number(),
+              p6Discount: v.number(),
+            })
+          )
+        ),
+        specifications: v.optional(
+          v.array(
+            v.object({
+              category: v.optional(v.string()),
+              name: v.string(),
+              value: v.string(),
+            })
+          )
+        ),
+        isOfficialVerified: v.optional(v.boolean()),
+      })
+    ),
+    viewCount: v.optional(v.number()),
+    lastSentAt: v.optional(v.number()),
+    lastSentMethod: v.optional(v.string()),
+    lastSentToName: v.optional(v.string()),
+    lastSentToPhone: v.optional(v.string()),
+    sentHistory: v.optional(
+      v.array(
+        v.object({
+          customerName: v.optional(v.string()),
+          customerPhone: v.optional(v.string()),
+          method: v.string(),
+          sentAt: v.number(),
+        })
+      )
+    ),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_shortId", ["shortId"])
+    .index("by_createdAt", ["createdAt"])
+    .index("by_channelId", ["channelId"]),
 });
