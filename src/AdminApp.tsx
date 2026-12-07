@@ -120,6 +120,7 @@ export default function AdminApp() {
       case 'lg_customers':
         return <LgCustomerManagement channelId={channelScopeId} userType={user.type} />;
       case 'lg_compare':
+        if (user.type !== 'admin') return <CustomerManagement channelId={channelScopeId} />;
         return <LgCompareManagement channelId={channelScopeId} userType={user.type} />;
       case 'consent':
         return <ConsentManagement channelId={channelScopeId} />;

@@ -148,10 +148,10 @@ export default function AdminLayout({
 
   const visibleMenuItems = allMenuItems.filter((item) => {
     if (userType === 'head_office') {
-      return ['customers', 'lg_customers', 'lg_compare'].includes(item.id);
+      return ['customers', 'lg_customers'].includes(item.id);
     }
     if (userType === 'channel') {
-      return ['dashboard', 'customers', 'lg_customers', 'lg_compare', 'consent', 'channels', 'landings', 'statistics'].includes(item.id);
+      return ['dashboard', 'customers', 'lg_customers', 'consent', 'channels', 'landings', 'statistics'].includes(item.id);
     }
     return true;
   });
