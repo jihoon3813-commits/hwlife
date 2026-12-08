@@ -266,3 +266,49 @@ export const removeStaffAccount = mutation({
     return true;
   },
 });
+
+export const getLgplusRecommendations = query({
+  args: {},
+  handler: async (ctx) => {
+    const existing = await ctx.db.query("settings").first();
+    return (existing as any)?.lgplusRecommendations || {};
+  },
+});
+
+export const saveLgplusRecommendations = mutation({
+  args: {
+    recommendations: v.record(v.string(), v.array(v.string())),
+  },
+  handler: async (ctx, args) => {
+    const existing = await ctx.db.query("settings").first();
+    if (!existing) {
+      await ctx.db.insert("settings", {
+        statuses: [
+          { name: '신규신청', isUsed: true, color: '#F2F4F6' },
+          { name: '부재중', isUsed: true, color: '#FFF8E1' },
+          { name: '상담완료', isUsed: true, color: '#E8F3FF' },
+          { name: '가입완료', isUsed: true, color: '#E7F9F3' },
+          { name: '보류', isUsed: true, color: '#F5F0FF' },
+          { name: '취소', isUsed: true, color: '#FFF0F0' },
+        ],
+        brands: ['삼성전자', 'LG전자', '바디프랜드', '코웨이', '캐리어'],
+        categories: ['TV/시청각', '냉장고/김치냉장고', '세탁기/건조기', '안마의자/건강', '기타'],
+        footer: {
+          companyName: '(주)라이프앤조이',
+          representative: '김지훈',
+          businessNumber: '388-86-02921',
+          phone: '1588-0883',
+          address: '경기도 하남시 미사대로 510, 624호(아이에스비즈타워)',
+          email: 'lifenjoy0296@gmail.com',
+          notice: '',
+        },
+        lgplusRecommendations: args.recommendations,
+      });
+      return true;
+    }
+    await ctx.db.patch(existing._id, {
+      lgplusRecommendations: args.recommendations,
+    });
+    return true;
+  },
+});

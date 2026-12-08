@@ -113,6 +113,12 @@ const pages = [
     title: '가전상조 60패키지 (쇼핑몰) - 프리미엄 가전 100% 소유 + 효원상조 혜택',
     description: '월 29,900원부터! 60회 만기 시 가전 완납 소유 및 상조 만기 시 가전 렌탈료 100% 전액 환급 지원!',
     image: 'https://images.unsplash.com/photo-1556911220-e15b29be8c8f?q=80&w=500'
+  },
+  {
+    name: 'lgplus',
+    title: '해피효원 스페셜299(1+1) | 가전은 지금, 돌봄은 든든하게',
+    description: '해피효원라이프 스페셜299의 결합 가전과 라이프서비스, LG전자 추가 구독 10% 할인, 리본케어 간병플러스 3 혜택을 확인하세요.',
+    image: '/lgplus/assets/hero-home.webp'
   }
 ];
 

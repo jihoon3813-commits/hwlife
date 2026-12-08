@@ -223,6 +223,7 @@ export default defineSchema({
     googleContacts: v.optional(v.object({
       clientId: v.string(),
     })),
+    lgplusRecommendations: v.optional(v.record(v.string(), v.array(v.string()))),
   }),
   visits: defineTable({
     ip: v.string(),

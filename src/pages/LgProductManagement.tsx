@@ -12,6 +12,7 @@ import * as XLSX from 'xlsx';
 import { LG_OFFICIAL_PRODUCTS } from '../data/lgCareProducts';
 import { getProductCapacityInfo } from '../utils/productCapacity';
 import { buildLgOfficialPdpUrl, getOptimizedImageUrl } from '../utils/lgeUrl';
+import LgplusRecommendModal from '../components/LgplusRecommendModal';
 
 // Build in-memory fast index for official products (0ms lookup)
 const OFFICIAL_CATALOG_MAP = new Map<string, any>();
@@ -241,6 +242,7 @@ export default function LgProductManagement({
 
   // Category Edit Modal States
   const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
+  const [isRecommendModalOpen, setIsRecommendModalOpen] = useState(false);
   const [editingCategory, setEditingCategory] = useState<{ key: string; name: string; icon: string; badge?: string; isDefault?: boolean } | null>(null);
 
   // Current Default Landing Category Key
@@ -1387,6 +1389,15 @@ export default function LgProductManagement({
           >
             <EyeOff className="w-3.5 h-3.5" />
             미확인 일괄 숨김
+          </button>
+          <button
+            type="button"
+            onClick={() => setIsRecommendModalOpen(true)}
+            className="adm-btn sage"
+            title="/lgplus 랜딩페이지의 카테고리별 추천 8개 모델을 설정합니다."
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            추천 8개 설정 (/lgplus)
           </button>
           <button type="button" onClick={handleDownloadTemplate} className="adm-btn">
             <Download className="w-3.5 h-3.5" />
@@ -3177,6 +3188,10 @@ export default function LgProductManagement({
           </div>
         </div>
       )}
+      <LgplusRecommendModal
+        isOpen={isRecommendModalOpen}
+        onClose={() => setIsRecommendModalOpen(false)}
+      />
     </div>
   );
 }

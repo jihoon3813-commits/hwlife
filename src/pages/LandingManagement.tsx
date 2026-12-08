@@ -14,6 +14,8 @@ import {
   X,
   Save,
   Search,
+  List,
+  LayoutGrid,
 } from 'lucide-react';
 
 export default function LandingManagement({
@@ -40,6 +42,7 @@ export default function LandingManagement({
   const [modalMode, setModalMode] = useState<'create' | 'edit' | 'duplicate'>('create');
   const [hasChecked, setHasChecked] = useState(false);
   const [sortOrder, setSortOrder] = useState<'latest' | 'oldest' | 'name'>('latest');
+  const [viewMode, setViewMode] = useState<'1col' | '2col'>('2col');
   const [searchQuery, setSearchQuery] = useState('');
   const [formData, setFormData] = useState({
     _id: '',
@@ -182,6 +185,52 @@ export default function LandingManagement({
     return `${cleanPath}?${subdomain}`;
   };
 
+  const renderActions = (landing: any) => (
+    <div className="flex items-center gap-1.5 shrink-0">
+      <a
+        href={getCustomUrl(landing.path)}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="adm-btn primary small"
+        title="새창에서 랜딩페이지 열기"
+      >
+        <ExternalLink />
+        <span>바로가기</span>
+      </a>
+      {userType === 'admin' ? (
+        <>
+          <button
+            type="button"
+            onClick={() => openDuplicateModal(landing)}
+            className="adm-btn sage small"
+            title="복제하기"
+          >
+            <Copy />
+            <span>복제</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => openEditModal(landing)}
+            className="adm-icon-btn !p-2"
+            title="수정"
+          >
+            <Edit2 className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => handleDelete(landing._id)}
+            className="adm-icon-btn !p-2 hover:!text-[#a85042]"
+            title="삭제"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+          </button>
+        </>
+      ) : (
+        <span className="adm-btn small cursor-default">공식 할당 랜딩</span>
+      )}
+    </div>
+  );
+
   return (
     <div>
       {/* Page Heading */}
@@ -289,68 +338,101 @@ export default function LandingManagement({
         </div>
       </div>
 
-      {/* 1-Column List */}
+      {/* Landing List Panel */}
       <div className="adm-panel overflow-hidden">
         <div className="adm-panel-top flex-wrap gap-3">
           <div className="flex items-center gap-2.5">
             <h2>랜딩페이지 목록</h2>
             <span className="adm-pill teal font-mono">{displayLandings.length}개</span>
           </div>
-          <div className="relative w-full sm:w-72">
-            <Search className="w-3.5 h-3.5 text-[#8c9686] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="랜딩명, 경로, 설명 검색..."
-              className="adm-input !pl-8 !py-1.5 !text-[12.5px] w-full"
-            />
+          <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
+            <div className="adm-segmented">
+              <button
+                type="button"
+                onClick={() => setViewMode('1col')}
+                className={`flex items-center gap-1 ${viewMode === '1col' ? 'active' : ''}`}
+                title="1열 보기"
+              >
+                <List className="w-3.5 h-3.5" />
+                <span>1열</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('2col')}
+                className={`flex items-center gap-1 ${viewMode === '2col' ? 'active' : ''}`}
+                title="2열 보기"
+              >
+                <LayoutGrid className="w-3.5 h-3.5" />
+                <span>2열</span>
+              </button>
+            </div>
+            <div className="relative flex-1 sm:w-72">
+              <Search className="w-3.5 h-3.5 text-[#8c9686] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="랜딩명, 경로, 설명 검색..."
+                className="adm-input !pl-8 !py-1.5 !text-[12.5px] w-full"
+              />
+            </div>
           </div>
         </div>
 
-        <div className="divide-y divide-[#eef1e8]">
-          {displayLandings.map((landing) => (
-            <div
-              key={landing._id}
-              className="px-5 py-3.5 flex flex-col md:flex-row md:items-center gap-4 hover:bg-[#fbfcf8] transition-colors"
-            >
-              {/* Thumbnail */}
-              <a
-                href={getCustomUrl(landing.path)}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="w-full md:w-24 h-36 md:h-15 rounded-lg bg-[#f3f5ef] border border-[#edf0e7] flex items-center justify-center overflow-hidden shrink-0 group"
-                title="새창에서 랜딩페이지 열기"
+        <div
+          className={
+            viewMode === '2col'
+              ? 'p-4 grid grid-cols-1 md:grid-cols-2 gap-3.5'
+              : 'divide-y divide-[#eef1e8]'
+          }
+        >
+          {displayLandings.map((landing) =>
+            viewMode === '2col' ? (
+              <div
+                key={landing._id}
+                className="p-4 rounded-xl border border-[#edf0e7] bg-white hover:bg-[#fbfcf8] hover:border-[#d5ddd0] transition-all flex flex-col justify-between gap-3"
               >
-                {landing.thumbnail ? (
-                  <img
-                    src={landing.thumbnail}
-                    alt={landing.name}
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                  />
-                ) : (
-                  <Globe className="w-6 h-6 text-[#b7c2b0]" />
-                )}
-              </a>
+                <div className="flex items-start gap-3.5 min-w-0">
+                  {/* Thumbnail */}
+                  <a
+                    href={getCustomUrl(landing.path)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-24 h-16 rounded-lg bg-[#f3f5ef] border border-[#edf0e7] flex items-center justify-center overflow-hidden shrink-0 group"
+                    title="새창에서 랜딩페이지 열기"
+                  >
+                    {landing.thumbnail ? (
+                      <img
+                        src={landing.thumbnail}
+                        alt={landing.name}
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                      />
+                    ) : (
+                      <Globe className="w-6 h-6 text-[#b7c2b0]" />
+                    )}
+                  </a>
 
-              {/* Info */}
-              <div className="flex-1 min-w-0">
-                <div className="flex flex-wrap items-center gap-2 mb-1">
-                  {landing.isActive ? (
-                    <span className="adm-pill green">활성 운영중</span>
-                  ) : (
-                    <span className="adm-pill red">사용 안 함</span>
-                  )}
-                  <h3 className="text-[14.5px] font-bold text-[#263d36] leading-snug truncate">
-                    {landing.name}
-                  </h3>
-                  <span className="adm-pill teal font-mono shrink-0">{getCustomUrl(landing.path)}</span>
+                  {/* Info */}
+                  <div className="flex-1 min-w-0">
+                    <div className="flex flex-wrap items-center gap-1.5 mb-1">
+                      {landing.isActive ? (
+                        <span className="adm-pill green">활성 운영중</span>
+                      ) : (
+                        <span className="adm-pill red">사용 안 함</span>
+                      )}
+                      <span className="adm-pill teal font-mono shrink-0">{getCustomUrl(landing.path)}</span>
+                    </div>
+                    <h3 className="text-[14.5px] font-bold text-[#263d36] leading-snug truncate mb-1">
+                      {landing.name}
+                    </h3>
+                    <p className="text-[12px] text-[#6d786c] line-clamp-2">
+                      {landing.description || '등록된 상세 설명이 없습니다.'}
+                    </p>
+                  </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-[#6d786c]">
-                  <p className="truncate max-w-2xl">
-                    {landing.description || '등록된 상세 설명이 없습니다.'}
-                  </p>
+                {/* Footer: Meta & Actions */}
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-[#f1f3ec]">
                   <span className="text-[11px] text-[#86918a] flex items-center gap-1 shrink-0">
                     <ShieldCheck className="w-3.5 h-3.5 text-[#295e52]" />
                     <span>효원 공식 랜딩</span>
@@ -365,58 +447,81 @@ export default function LandingManagement({
                       </span>
                     )}
                   </span>
+
+                  {renderActions(landing)}
                 </div>
               </div>
-
-              {/* Actions */}
-              <div className="flex items-center gap-1.5 shrink-0 pt-1 md:pt-0">
+            ) : (
+              <div
+                key={landing._id}
+                className="px-5 py-3.5 flex flex-col md:flex-row md:items-center gap-4 hover:bg-[#fbfcf8] transition-colors"
+              >
+                {/* Thumbnail */}
                 <a
                   href={getCustomUrl(landing.path)}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="adm-btn primary small"
+                  className="w-full md:w-24 h-36 md:h-15 rounded-lg bg-[#f3f5ef] border border-[#edf0e7] flex items-center justify-center overflow-hidden shrink-0 group"
                   title="새창에서 랜딩페이지 열기"
                 >
-                  <ExternalLink />
-                  <span>바로가기</span>
+                  {landing.thumbnail ? (
+                    <img
+                      src={landing.thumbnail}
+                      alt={landing.name}
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                    />
+                  ) : (
+                    <Globe className="w-6 h-6 text-[#b7c2b0]" />
+                  )}
                 </a>
-                {userType === 'admin' ? (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => openDuplicateModal(landing)}
-                      className="adm-btn sage small"
-                      title="복제하기"
-                    >
-                      <Copy />
-                      <span>복제</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => openEditModal(landing)}
-                      className="adm-icon-btn !p-2"
-                      title="수정"
-                    >
-                      <Edit2 className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDelete(landing._id)}
-                      className="adm-icon-btn !p-2 hover:!text-[#a85042]"
-                      title="삭제"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </>
-                ) : (
-                  <span className="adm-btn small cursor-default">공식 할당 랜딩</span>
-                )}
+
+                {/* Info */}
+                <div className="flex-1 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2 mb-1">
+                    {landing.isActive ? (
+                      <span className="adm-pill green">활성 운영중</span>
+                    ) : (
+                      <span className="adm-pill red">사용 안 함</span>
+                    )}
+                    <h3 className="text-[14.5px] font-bold text-[#263d36] leading-snug truncate">
+                      {landing.name}
+                    </h3>
+                    <span className="adm-pill teal font-mono shrink-0">{getCustomUrl(landing.path)}</span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-[#6d786c]">
+                    <p className="truncate max-w-2xl">
+                      {landing.description || '등록된 상세 설명이 없습니다.'}
+                    </p>
+                    <span className="text-[11px] text-[#86918a] flex items-center gap-1 shrink-0">
+                      <ShieldCheck className="w-3.5 h-3.5 text-[#295e52]" />
+                      <span>효원 공식 랜딩</span>
+                      {landing._creationTime && (
+                        <span className="font-mono">
+                          ·{' '}
+                          {new Date(landing._creationTime).toLocaleDateString('ko-KR', {
+                            year: '2-digit',
+                            month: '2-digit',
+                            day: '2-digit',
+                          })}
+                        </span>
+                      )}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Actions */}
+                <div className="pt-1 md:pt-0">{renderActions(landing)}</div>
               </div>
-            </div>
-          ))}
+            )
+          )}
 
           {displayLandings.length === 0 && (
-            <div className="py-16 text-center text-[#86918a] text-[13px]">
+            <div
+              className={`py-16 text-center text-[#86918a] text-[13px] ${
+                viewMode === '2col' ? 'col-span-full' : ''
+              }`}
+            >
               {searchQuery.trim()
                 ? '검색 조건에 일치하는 랜딩페이지가 없습니다.'
                 : '등록된 랜딩페이지가 없습니다.'}

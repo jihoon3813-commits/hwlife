@@ -15,6 +15,7 @@ import Package60Page from '../pages/Package60Page';
 import LgCarePage from '../pages/LgCarePage';
 import LgCareNewPage from '../pages/LgCareNewPage';
 import LgCareNew2Page from '../pages/LgCareNew2Page';
+import LgPlusPage from '../pages/LgPlusPage';
 import LivonCarePage from '../pages/LivonCarePage';
 import Special299NewPage from '../pages/Special299NewPage';
 import LgComparePage from '../pages/LgComparePage';
@@ -85,6 +86,15 @@ export default function LandingRouter() {
     const parts = path.split('/').filter(Boolean);
     const sub = parts.length >= 2 ? parts[1] : undefined;
     return withGiftOverlay(<LivonCarePage channelSubdomain={sub} landingPath={path} />, '/triplecare', sub);
+  }
+
+  // /lgplus 경로 → 해피효원 스페셜299(1+1) 통합 랜딩페이지 (LgPlusPage)
+  if (path === '/lgplus' || path.startsWith('/lgplus/')) {
+    const parts = path.split('/').filter(Boolean);
+    const sp = new URLSearchParams(window.location.search);
+    const queryCh = sp.get('channel') || Array.from(sp.keys())[0];
+    const sub = parts.length >= 2 ? parts[1] : (queryCh || undefined);
+    return withGiftOverlay(<LgPlusPage channelSubdomain={sub} landingPath="/lgplus" />, '/lgplus', sub);
   }
 
   // /lg_new2, /lg-new2 경로 → 기존 LG가전 구독 할인 전용 (new) 랜딩페이지 (LgCareNewPage)
@@ -247,6 +257,9 @@ export default function LandingRouter() {
     }
     if (primaryPath === '/triplecare' || primaryPath === '/triple_care' || primaryPath === '/triple-care' || primaryPath === '/careplus' || primaryPath === '/care_plus' || primaryPath === '/livon') {
       return withGiftOverlay(<LivonCarePage channelSubdomain={channel.subdomain} landingPath={primaryPath} />, '/triplecare', channel.subdomain);
+    }
+    if (primaryPath === '/lgplus') {
+      return withGiftOverlay(<LgPlusPage channelSubdomain={channel.subdomain} landingPath="/lgplus" />, '/lgplus', channel.subdomain);
     }
     if (primaryPath === '/lg_new2' || primaryPath === '/lg-new2') {
       return withGiftOverlay(<LgCareNewPage channelSubdomain={channel.subdomain} landingPath="/lg_new2" />, '/lg_new2', channel.subdomain);
