@@ -8,6 +8,7 @@
  * @module
  */
 
+import type * as adminAuth from "../adminAuth.js";
 import type * as channels from "../channels.js";
 import type * as checkIp from "../checkIp.js";
 import type * as check_stats from "../check_stats.js";
@@ -42,6 +43,7 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  adminAuth: typeof adminAuth;
   channels: typeof channels;
   checkIp: typeof checkIp;
   check_stats: typeof check_stats;

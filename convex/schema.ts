@@ -426,6 +426,13 @@ export default defineSchema({
     .index("by_order", ["order"]),
 
   // LG구독 고객 맞춤 비교표 테이블
+  admin_sessions: defineTable({
+    token: v.string(),
+    accountId: v.string(),
+    role: v.string(),
+    createdAt: v.number(),
+    expiresAt: v.number(),
+  }).index("by_token", ["token"]),
   lg_comparisons: defineTable({
     shortId: v.string(),
     title: v.string(),

@@ -1,5 +1,6 @@
 import { query, mutation } from "./_generated/server";
 import { v } from "convex/values";
+import { requireMasterAdmin } from "./adminAuth";
 
 const careOptionValidator = v.object({
   cycle: v.string(),
@@ -47,9 +48,11 @@ function generateShortCode(length = 7): string {
 
 export const list = query({
   args: {
+    adminToken: v.string(),
     channelId: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
+    await requireMasterAdmin(ctx, args.adminToken);
     if (args.channelId) {
       const rows = await ctx.db
         .query("lg_comparisons")
@@ -74,12 +77,26 @@ export const getByShortId = query({
       .query("lg_comparisons")
       .withIndex("by_shortId", (q) => q.eq("shortId", args.shortId))
       .first();
-    return doc ?? null;
+    if (!doc) return null;
+    // Public customer view: return only product/pricing/display fields, never customer PII or send history.
+    return {
+      _id: doc._id,
+      shortId: doc.shortId,
+      title: doc.title,
+      channelId: doc.channelId,
+      greeting: doc.greeting,
+      defaultPeriod: doc.defaultPeriod,
+      products: doc.products,
+      viewCount: doc.viewCount,
+      createdAt: doc.createdAt,
+      updatedAt: doc.updatedAt,
+    };
   },
 });
 
 export const create = mutation({
   args: {
+    adminToken: v.string(),
     title: v.string(),
     customerName: v.optional(v.string()),
     customerPhone: v.optional(v.string()),
@@ -90,6 +107,7 @@ export const create = mutation({
     products: v.array(comparisonProductValidator),
   },
   handler: async (ctx, args) => {
+    await requireMasterAdmin(ctx, args.adminToken);
     let shortId = generateShortCode(7);
     // Ensure uniqueness
     for (let i = 0; i < 5; i++) {
@@ -123,6 +141,7 @@ export const create = mutation({
 
 export const update = mutation({
   args: {
+    adminToken: v.string(),
     id: v.id("lg_comparisons"),
     title: v.string(),
     customerName: v.optional(v.string()),
@@ -133,6 +152,7 @@ export const update = mutation({
     products: v.array(comparisonProductValidator),
   },
   handler: async (ctx, args) => {
+    await requireMasterAdmin(ctx, args.adminToken);
     const existing = await ctx.db.get(args.id);
     if (!existing) {
       throw new Error("비교표를 찾을 수 없습니다.");
@@ -153,9 +173,11 @@ export const update = mutation({
 
 export const remove = mutation({
   args: {
+    adminToken: v.string(),
     id: v.id("lg_comparisons"),
   },
   handler: async (ctx, args) => {
+    await requireMasterAdmin(ctx, args.adminToken);
     await ctx.db.delete(args.id);
     return null;
   },
@@ -180,12 +202,14 @@ export const incrementViewCount = mutation({
 
 export const recordSend = mutation({
   args: {
+    adminToken: v.string(),
     id: v.id("lg_comparisons"),
     method: v.string(),
     customerName: v.optional(v.string()),
     customerPhone: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
+    await requireMasterAdmin(ctx, args.adminToken);
     const existing = await ctx.db.get(args.id);
     if (!existing) return null;
     const now = Date.now();

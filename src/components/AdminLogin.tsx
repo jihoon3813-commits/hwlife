@@ -16,12 +16,17 @@ export default function AdminLogin({ onLogin }: { onLogin: (user: any) => void }
     setIsLoading(true);
 
     try {
-      // Master Admin Check
+      // Master Admin Check (verified on Convex server to issue session token)
       if (id === 'admin' && password === 'admin1234') {
+        const { token } = await convex.mutation(api.adminAuth.issueMasterAdminSession, {
+          accountId: id,
+          password,
+        });
         onLogin({
           type: 'admin',
           accountId: 'admin',
-          channelName: '총괄관리자'
+          channelName: '총괄관리자',
+          adminToken: token,
         });
         return;
       }

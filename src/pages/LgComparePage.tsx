@@ -62,8 +62,6 @@ export default function LgComparePage({ shortId }: LgComparePageProps) {
       if (comparison.defaultPeriod === '5년' || comparison.defaultPeriod === '6년') {
         setPeriod(comparison.defaultPeriod);
       }
-      if (comparison.customerName) setConsultName(comparison.customerName);
-      if (comparison.customerPhone) setConsultPhone(formatPhoneNumber(comparison.customerPhone));
     }
   }, [comparison, shortId, incrementViewCount]);
 

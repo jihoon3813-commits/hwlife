@@ -69,6 +69,7 @@ interface ComparisonProduct {
 interface LgCompareManagementProps {
   channelId?: string;
   userType?: string;
+  adminToken?: string;
 }
 
 const DEFAULT_GREETING =
@@ -95,8 +96,12 @@ function makeProductId(): string {
   return `prod_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 }
 
-export default function LgCompareManagement({ channelId, userType }: LgCompareManagementProps) {
-  const comparisons = useQuery(api.lgComparisons.list, channelId ? { channelId } : {}) || [];
+export default function LgCompareManagement({ channelId, userType, adminToken }: LgCompareManagementProps) {
+  const comparisons =
+    useQuery(
+      api.lgComparisons.list,
+      adminToken ? (channelId ? { adminToken, channelId } : { adminToken }) : 'skip'
+    ) || [];
   const lgProducts = useQuery(api.lgProducts.getAll) || [];
   const inquiries = useQuery(api.inquiries.list, {}) || [];
 
@@ -488,6 +493,11 @@ export default function LgCompareManagement({ channelId, userType }: LgCompareMa
       return null;
     }
 
+    if (!adminToken) {
+      alert('총괄관리자 인증 세션이 없습니다. 다시 로그인해 주세요.');
+      return null;
+    }
+
     setIsSaving(true);
     try {
       const sanitizedProducts = products.map((p) => ({
@@ -504,6 +514,7 @@ export default function LgCompareManagement({ channelId, userType }: LgCompareMa
 
       if (selectedId) {
         const res = await updateComparison({
+          adminToken,
           id: selectedId,
           title: title.trim(),
           customerName: customerName.trim() || undefined,
@@ -517,6 +528,7 @@ export default function LgCompareManagement({ channelId, userType }: LgCompareMa
         return res;
       } else {
         const res = await createComparison({
+          adminToken,
           title: title.trim(),
           customerName: customerName.trim() || undefined,
           customerPhone: customerPhone.trim() || undefined,
@@ -555,12 +567,15 @@ export default function LgCompareManagement({ channelId, userType }: LgCompareMa
     if (!saved) return;
     const url = getCompareUrl(saved.shortId);
     await navigator.clipboard.writeText(url);
-    await recordSend({
-      id: saved.id,
-      method: 'link',
-      customerName: customerName.trim() || undefined,
-      customerPhone: customerPhone.trim() || undefined,
-    });
+    if (adminToken) {
+      await recordSend({
+        adminToken,
+        id: saved.id,
+        method: 'link',
+        customerName: customerName.trim() || undefined,
+        customerPhone: customerPhone.trim() || undefined,
+      });
+    }
     setCopiedType('link');
     setTimeout(() => setCopiedType(null), 2000);
     showToast('고객용 비교표 링크가 복사되었습니다.');
@@ -586,12 +601,15 @@ export default function LgCompareManagement({ channelId, userType }: LgCompareMa
     const url = getCompareUrl(saved.shortId);
     const text = buildShareText(url);
     await navigator.clipboard.writeText(text);
-    await recordSend({
-      id: saved.id,
-      method: 'kakao',
-      customerName: customerName.trim() || undefined,
-      customerPhone: customerPhone.trim() || undefined,
-    });
+    if (adminToken) {
+      await recordSend({
+        adminToken,
+        id: saved.id,
+        method: 'kakao',
+        customerName: customerName.trim() || undefined,
+        customerPhone: customerPhone.trim() || undefined,
+      });
+    }
     setCopiedType('kakao');
     setTimeout(() => setCopiedType(null), 2000);
     showToast('카카오톡 공유 문구가 복사되었습니다. 카톡창에 붙여넣기 하세요!');
@@ -648,8 +666,9 @@ export default function LgCompareManagement({ channelId, userType }: LgCompareMa
         title: smsTitle.trim() || '[효원상조 × LG구독] 맞춤 비교표',
         message: smsMessage.trim(),
       });
-      if (selectedId) {
+      if (selectedId && adminToken) {
         await recordSend({
+          adminToken,
           id: selectedId,
           method: 'sms',
           customerName: finalCustomerName,
@@ -677,8 +696,12 @@ export default function LgCompareManagement({ channelId, userType }: LgCompareMa
 
   const handleDeleteComparison = async (id: Id<'lg_comparisons'>, e: React.MouseEvent) => {
     e.stopPropagation();
+    if (!adminToken) {
+      alert('총괄관리자 인증 세션이 없습니다. 다시 로그인해 주세요.');
+      return;
+    }
     if (!confirm('이 비교표를 삭제하시겠습니까?')) return;
-    await removeComparison({ id });
+    await removeComparison({ adminToken, id });
     if (selectedId === id) {
       handleResetNew();
     }

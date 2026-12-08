@@ -57,8 +57,13 @@ export default function AdminApp() {
       const saved = localStorage.getItem('admin_user');
       if (saved && saved !== 'undefined' && saved !== 'null') {
         const parsedUser = JSON.parse(saved);
-        setUser(parsedUser);
-        setActiveMenu(parsedUser?.type === 'head_office' ? 'customers' : 'dashboard');
+        // Require re-login if a legacy master admin session lacks a server-issued adminToken
+        if (parsedUser?.type === 'admin' && !parsedUser?.adminToken) {
+          localStorage.removeItem('admin_user');
+        } else {
+          setUser(parsedUser);
+          setActiveMenu(parsedUser?.type === 'head_office' ? 'customers' : 'dashboard');
+        }
       }
       setIsInitialized(true);
     } catch (e) {
@@ -121,7 +126,13 @@ export default function AdminApp() {
         return <LgCustomerManagement channelId={channelScopeId} userType={user.type} />;
       case 'lg_compare':
         if (user.type !== 'admin') return <CustomerManagement channelId={channelScopeId} />;
-        return <LgCompareManagement channelId={channelScopeId} userType={user.type} />;
+        return (
+          <LgCompareManagement
+            channelId={channelScopeId}
+            userType={user.type}
+            adminToken={user.adminToken}
+          />
+        );
       case 'consent':
         return <ConsentManagement channelId={channelScopeId} />;
       case 'products':
