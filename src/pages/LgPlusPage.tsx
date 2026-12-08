@@ -56,6 +56,8 @@ export default function LgPlusPage({
         setIsModalOpen(true);
       } else if (event.data.type === 'LGPLUS_REQUEST_RECOMMENDATIONS') {
         postRecommendations();
+      } else if (event.data.type === 'LGPLUS_OPEN_PRIVACY') {
+        setIsPrivacyOpen(true);
       }
     };
 

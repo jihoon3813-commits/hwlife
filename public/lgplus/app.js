@@ -622,3 +622,13 @@ mountCatalog('package');mountCatalog('lg');
   },{threshold:0.12,rootMargin:'0px 0px -36px 0px'});
   targets.forEach(el=>io.observe(el));
 })();
+
+document.querySelectorAll('[data-open-privacy]').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    if(window.parent&&window.parent!==window){
+      window.parent.postMessage({type:'LGPLUS_OPEN_PRIVACY'},'*');
+    }else{
+      alert('개인정보 수집·이용 안내는 상담 신청 화면에서 확인하실 수 있습니다.');
+    }
+  });
+});
