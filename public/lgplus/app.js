@@ -130,7 +130,7 @@ async function mountPackageCatalog(){
   const idx=new Map(list.map(p=>[p.id,p]));
   const searchTerms=new Map(list.map(p=>[p.id,normal([p.name,p.brand,p.model,p.category].join(' '))]));
   const counts={1:0,2:0,3:0,4:0};list.forEach(p=>{if(counts[p.accounts]!==undefined)counts[p.accounts]++;});
-  let selectedAccount=1, selectedCat='전체', visible=8, filtered=[];
+  let selectedAccount=2, selectedCat='전체', visible=8, filtered=[];
   node.innerHTML='<div class="pkg-selector-box">'+
     '<div class="pkg-selector-head"><div><small>SELECT YOUR PACKAGE</small><h3>원하시는 구좌 패키지를 선택하세요</h3></div>'+
     '<button type="button" class="pkg-all-btn" aria-pressed="false">전체 구좌 한번에 보기 ('+list.length+')</button></div>'+
@@ -188,11 +188,11 @@ async function mountPackageCatalog(){
     selectedCat='전체';
     visible=8;
     allBtn.setAttribute('aria-pressed',String(acc==='all'));
-    allBtn.textContent=acc==='all'?'1구좌 패키지로 보기':'전체 구좌 한번에 보기 ('+list.length+')';
+    allBtn.textContent=acc==='all'?'2구좌 패키지로 보기':'전체 구좌 한번에 보기 ('+list.length+')';
     tabs.forEach(t=>t.setAttribute('aria-pressed',String(Number(t.dataset.acc)===acc)));
     renderDetailBar();renderCats();filterList();
   }
-  allBtn.onclick=()=>setAccount(selectedAccount==='all'?1:'all');
+  allBtn.onclick=()=>setAccount(selectedAccount==='all'?2:'all');
   tabs.forEach(t=>t.onclick=()=>setAccount(Number(t.dataset.acc)));
   const condBtn=$('.pkg-cond-btn',node);
   if(condBtn)condBtn.onclick=e=>{
@@ -209,7 +209,7 @@ async function mountPackageCatalog(){
     if(e.target.closest('[data-reset]')){search.value='';selectedCat='전체';visible=8;renderCats();filterList();search.focus();return;}
     const button=e.target.closest('.pkg-card');if(button){activeTrigger=button;openProduct(idx.get(button.dataset.id),'package');}
   });
-  setAccount(1);
+  setAccount(2);
 }
 async function mountCatalog(type){
   if(type==='package')return mountPackageCatalog();
@@ -572,4 +572,52 @@ mountCatalog('package');mountCatalog('lg');
       }
     });
   },{threshold:0.35}).observe(el);
+})();
+
+(function initScrollReveal(){
+  const singles=[
+    '.benefits .section-head','.benefits .benefit-row','.benefits .benefit-group-head',
+    '.appliances .section-head','.appliances #rental-diff',
+    '.scenarios-section .section-head','.scenarios-section .scenario-tabs','.scenarios-section .scenario-panel',
+    '.life .section-head',
+    '.feature-cover .wrap',
+    '.lg-products .lg-finder-head',
+    '.care .care-feature',
+    '.terms .terms-layout>div:first-child',
+    '.contact-section .wrap'
+  ];
+  const staggers=[
+    '.benefits .special-row',
+    '.life .life-grid',
+    '.care .care-services',
+    '.terms .terms-body'
+  ];
+  const targets=[];
+  singles.forEach(sel=>{document.querySelectorAll(sel).forEach(el=>{el.classList.add('reveal');if(sel.includes('care-feature'))el.classList.add('reveal-scale');targets.push(el);});});
+  staggers.forEach(sel=>{document.querySelectorAll(sel).forEach(el=>{el.classList.add('reveal-stagger');[...el.children].forEach((c,i)=>c.style.setProperty('--i',String(i)));targets.push(el);});});
+
+  const lgFinderObserver=new MutationObserver(()=>{
+    const fg=document.querySelector('.lg-finder-grid');
+    if(fg&&!fg.dataset.revealBound){
+      fg.dataset.revealBound='1';
+      fg.classList.add('reveal-stagger');
+      [...fg.children].forEach((c,i)=>c.style.setProperty('--i',String(i)));
+      if(io)io.observe(fg);else fg.classList.add('is-in');
+    }
+  });
+  const lgCat=document.getElementById('lg-catalog');
+  if(lgCat)lgFinderObserver.observe(lgCat,{childList:true});
+
+  if(!('IntersectionObserver' in window)){
+    targets.forEach(el=>el.classList.add('is-in'));
+    return;
+  }
+  const io=new IntersectionObserver(entries=>{
+    entries.forEach(entry=>{
+      if(!entry.isIntersecting)return;
+      entry.target.classList.add('is-in');
+      io.unobserve(entry.target);
+    });
+  },{threshold:0.12,rootMargin:'0px 0px -36px 0px'});
+  targets.forEach(el=>io.observe(el));
 })();
