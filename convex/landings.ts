@@ -364,9 +364,11 @@ export const updateDefaultThumbnails = mutation({
       });
     }
 
-    // Ensure 해피효원 스페셜299(1+1) (/lgplus) exists
-    const existingLgPlus = landings.find(l => l.path === "/lgplus");
-    if (!existingLgPlus) {
+    // Ensure 해피효원 스페셜299(1+1) (/lgplus) exists and deduplicate any accidental duplicates
+    const lgPlusLandings = landings
+      .filter(l => l.path === "/lgplus")
+      .sort((a, b) => a._creationTime - b._creationTime);
+    if (lgPlusLandings.length === 0) {
       await ctx.db.insert("landings", {
         name: "해피효원 스페셜299(1+1)",
         path: "/lgplus",
@@ -374,6 +376,10 @@ export const updateDefaultThumbnails = mutation({
         thumbnail: "/lgplus/assets/hero-home.webp",
         isActive: true,
       });
+    } else if (lgPlusLandings.length > 1) {
+      for (const dup of lgPlusLandings.slice(1)) {
+        await ctx.db.delete(dup._id);
+      }
     }
 
     // Ensure 60패키지 products also include /package60 and /special_new in landingPages
@@ -401,13 +407,6 @@ export const updateDefaultThumbnails = mutation({
           });
         }
       }
-      await ctx.db.insert("landings", {
-        name: "해피효원 스페셜299(1+1)",
-        path: "/lgplus",
-        description: "효원 가전결합(스페셜299) + LG전자 추가 구독 10% 할인 + 리본케어 간병플러스 3 통합 랜딩페이지",
-        thumbnail: "/lgplus/assets/hero-home.webp",
-        isActive: true,
-      });
     }
   },
 });
