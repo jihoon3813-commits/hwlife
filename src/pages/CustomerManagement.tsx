@@ -364,19 +364,23 @@ export default function CustomerManagement({ channelId }: { channelId?: string }
       return String(customer.supplier).trim();
     }
 
+    const productNameText = customer.productName && customer.productName !== '-' ? customer.productName.trim() : '';
+    const isGeneralCombined =
+      productNameText.includes('리빙144') ||
+      productNameText.includes('스페셜299') ||
+      productNameText.includes('신한카드');
+
     const isLgCare =
-      customer.source === 'lg_care' ||
-      customer.productName?.includes('LG구독') ||
-      customer.productName?.includes('LG가전구독') ||
-      customer.productName?.includes('LG가전 구독') ||
-      customer.productName?.includes('LG가전 구독 할인 전용') ||
-      customer.productName?.includes('할인코드') ||
-      customer.appliance?.includes('할인코드') ||
-      customer.appliance?.includes('퓨리케어') ||
-      customer.appliance?.includes('에어로타워');
+      !isGeneralCombined &&
+      (customer.source === 'lg_care' ||
+        customer.productName?.includes('LG구독') ||
+        customer.productName?.includes('LG가전구독') ||
+        customer.productName?.includes('LG가전 구독') ||
+        customer.productName?.includes('LG가전 구독 할인 전용') ||
+        customer.productName?.includes('할인코드') ||
+        customer.appliance?.includes('할인코드'));
 
     const applianceText = customer.appliance && customer.appliance !== '-' ? customer.appliance.trim() : '';
-    const productNameText = customer.productName && customer.productName !== '-' ? customer.productName.trim() : '';
     const combinedText = `${applianceText} ${productNameText}`.trim();
 
     if (allProducts && allProducts.length > 0 && combinedText) {

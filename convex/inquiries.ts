@@ -11,6 +11,13 @@ const isLgCareInquiry = (fields: {
 }) => {
   const productName = fields.productName || "";
   const appliance = fields.appliance || "";
+  if (
+    productName.includes("리빙144") ||
+    productName.includes("스페셜299") ||
+    productName.includes("신한카드")
+  ) {
+    return false;
+  }
   return (
     Boolean(fields.isLgCare) ||
     fields.source === "lg_care" ||
@@ -21,8 +28,6 @@ const isLgCareInquiry = (fields: {
     productName.includes("LG가전 구독 할인 전용") ||
     productName.includes("할인코드") ||
     appliance.includes("할인코드") ||
-    appliance.includes("퓨리케어") ||
-    appliance.includes("에어로타워") ||
     (productName.startsWith("LG") && !productName.includes("("))
   );
 };
@@ -394,14 +399,19 @@ export const createDaangnLead = internalMutation({
   handler: async (ctx, args) => {
     const productText = args.productName || "당근 리드폼 상담 신청";
     const combinedText = `${productText} ${args.appliance || ""} ${args.message || ""}`;
+    const isGeneralProduct =
+      productText.includes("리빙144") ||
+      productText.includes("스페셜299") ||
+      productText.includes("신한카드");
     const isLg =
-      isLgCareInquiry({
+      !isGeneralProduct &&
+      (isLgCareInquiry({
         isLgCare: args.isLgCare,
         productName: args.productName,
         appliance: args.appliance,
       }) ||
-      combinedText.includes("LG") ||
-      combinedText.includes("구독");
+        combinedText.includes("LG") ||
+        combinedText.includes("구독"));
 
     const formattedPhone = formatKoreanPhone(args.phone);
     const insertData: Record<string, any> = {

@@ -90,17 +90,24 @@ const getFilterDateRange = (filter: string, customStart?: string, customEnd?: st
 
 export const isLgCareCustomer = (customer: any): boolean => {
   if (!customer) return false;
+  const productName = String(customer.productName || '');
+  if (
+    productName.includes('리빙144') ||
+    productName.includes('스페셜299') ||
+    productName.includes('신한카드')
+  ) {
+    return false;
+  }
   return (
     customer.source === 'lg_care' ||
-    customer.productName?.includes('LG구독') ||
-    customer.productName?.includes('LG가전구독') ||
-    customer.productName?.includes('LG가전 구독') ||
-    customer.productName?.includes('LG가전 구독 할인 전용') ||
-    customer.productName?.includes('할인코드') ||
-    customer.appliance?.includes('할인코드') ||
-    customer.appliance?.includes('퓨리케어') ||
-    customer.appliance?.includes('에어로타워') ||
-    (Boolean(customer.productName?.startsWith('LG')) && !customer.productName?.includes('('))
+    productName.includes('LG구독') ||
+    productName.includes('구독144') ||
+    productName.includes('LG가전구독') ||
+    productName.includes('LG가전 구독') ||
+    productName.includes('LG가전 구독 할인 전용') ||
+    productName.includes('할인코드') ||
+    Boolean(customer.appliance?.includes('할인코드')) ||
+    (productName.startsWith('LG') && !productName.includes('('))
   );
 };
 
