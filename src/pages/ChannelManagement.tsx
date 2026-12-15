@@ -440,7 +440,7 @@ export default function ChannelManagement({
                     <label>전용 접속 경로 (Subdomain) *</label>
                     <div className="flex items-center">
                       <span className="px-3 py-2 bg-[#f3f5ef] border border-r-0 border-[#dfe5d9] rounded-l-[7px] text-[12px] font-mono text-[#6d786c] min-h-[36px] flex items-center">
-                        hyowon-life.com/living/?
+                        hyowon-life.com/living/
                       </span>
                       <input
                         type="text"

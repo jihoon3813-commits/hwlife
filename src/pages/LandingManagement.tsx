@@ -182,7 +182,7 @@ export default function LandingManagement({
     if (!subdomain) return path;
     if (path === '/') return `/${subdomain}`;
     const cleanPath = path.endsWith('/') ? path : `${path}/`;
-    return `${cleanPath}?${subdomain}`;
+    return `${cleanPath}${subdomain}`;
   };
 
   const renderActions = (landing: any) => (
