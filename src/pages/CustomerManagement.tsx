@@ -1249,7 +1249,10 @@ export default function CustomerManagement({
             </div>
           )}
 
-          <div className="adm-filter-end">
+          <div className="adm-filter-end flex items-center gap-3 flex-wrap">
+            <span className="inline-flex items-center px-3 py-1.5 rounded-[7px] bg-[#edf3e8] border border-[#d6e3cc] text-[#295e52] text-[12px] font-semibold">
+              ※ LG구독 10% 할인은 상조계약 완료 후 라이프앤조이에서 별도로 고객을 컨택해서 진행합니다.
+            </span>
             <button
               type="button"
               onClick={handleResetColumnWidths}
