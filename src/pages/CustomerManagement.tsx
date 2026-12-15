@@ -16,6 +16,8 @@ import {
   Calendar,
   MessageCircle,
   Send,
+  ExternalLink,
+  Sparkles,
 } from 'lucide-react';
 import { useQuery, useMutation, useAction } from 'convex/react';
 import { api } from '../../convex/_generated/api';
@@ -166,6 +168,7 @@ export default function CustomerManagement({
   const sendConsentSms = useAction(api.sms.sendConsentSms);
   const sendCustomGuideSms = useAction(api.sms.sendCustomGuideSms);
   const retrySmsLog = useAction(api.sms.retrySmsLog);
+  const scrapeLgCareProductAction = useAction(api.crawler.scrapeLgCareProduct);
   const markInboundRead = useMutation(api.sms.markInboundRead);
   const unreadSmsCounts = useQuery(api.sms.getUnreadInboundCounts) ?? {};
   const latestSmsMap = (useQuery(api.sms.getLatestSmsByInquiry) ?? {}) as Record<string, LatestSmsSummary>;
@@ -173,6 +176,9 @@ export default function CustomerManagement({
   const allPlans = useQuery(api.plans.get);
 
   const [quickReplyDraft, setQuickReplyDraft] = useState('');
+  const [lgModelInput, setLgModelInput] = useState('');
+  const [isScrapingLgModel, setIsScrapingLgModel] = useState(false);
+  const [lgScrapeError, setLgScrapeError] = useState<string | null>(null);
   const [isSendingQuickReply, setIsSendingQuickReply] = useState(false);
   const [expandedSmsLogId, setExpandedSmsLogId] = useState<string | null>(null);
   const [retryingSmsLogId, setRetryingSmsLogId] = useState<string | null>(null);
@@ -252,7 +258,7 @@ export default function CustomerManagement({
       { id: 'channel', label: '채널명', minWidth: 80, defaultWidth: 100, align: 'left' as const },
       { id: 'name', label: '고객명', minWidth: 90, defaultWidth: 115, align: 'left' as const },
       { id: 'phone', label: '연락처', minWidth: 110, defaultWidth: 125, align: 'left' as const },
-      { id: 'address', label: '주소', minWidth: 140, defaultWidth: 200, align: 'left' as const },
+      { id: 'address', label: '주소', minWidth: 95, defaultWidth: 130, align: 'left' as const },
       { id: 'productName', label: '신청상품', minWidth: 140, defaultWidth: 220, align: 'left' as const },
       { id: 'appliance', label: '결합제품', minWidth: 160, defaultWidth: 260, align: 'left' as const },
       { id: 'lgSubscribeConsult', label: 'LG구독10%', minWidth: 85, defaultWidth: 95, align: 'center' as const },
@@ -279,7 +285,7 @@ export default function CustomerManagement({
           { id: 'channel', defaultWidth: 100 },
           { id: 'name', defaultWidth: 115 },
           { id: 'phone', defaultWidth: 125 },
-          { id: 'address', defaultWidth: 200 },
+          { id: 'address', defaultWidth: 130 },
           { id: 'productName', defaultWidth: 220 },
           { id: 'appliance', defaultWidth: 260 },
           { id: 'lgSubscribeConsult', defaultWidth: 95 },
@@ -300,7 +306,7 @@ export default function CustomerManagement({
       channel: 100,
       name: 115,
       phone: 125,
-      address: 200,
+      address: 130,
       productName: 220,
       appliance: 260,
       lgSubscribeConsult: 95,
@@ -358,7 +364,7 @@ export default function CustomerManagement({
       channel: 100,
       name: 115,
       phone: 125,
-      address: 200,
+      address: 130,
       productName: 220,
       appliance: 260,
       lgSubscribeConsult: 95,
@@ -545,6 +551,8 @@ export default function CustomerManagement({
       setStatus(selectedCustomer.status || '대기');
       setMemo('');
       setDrawerTab('info');
+      setLgModelInput(selectedCustomer.lgSubscribeModel || selectedCustomer.lgSubscribeProduct?.model || '');
+      setLgScrapeError(null);
     }
   }, [selectedCustomer, allProducts, allPlans]);
 
@@ -689,6 +697,74 @@ export default function CustomerManagement({
     }
   };
 
+  const handleFetchLgModel = async () => {
+    const rawEntry = lgModelInput.trim();
+    if (!rawEntry) {
+      setLgScrapeError('LG 모델명 또는 공홈 URL을 입력해 주세요.');
+      return;
+    }
+
+    let targetModel = rawEntry;
+    let targetRefUrl: string | undefined = undefined;
+    if (rawEntry.startsWith('http://') || rawEntry.startsWith('https://')) {
+      try {
+        const parsedUrl = new URL(rawEntry);
+        const pathParts = parsedUrl.pathname.split('/').filter(Boolean);
+        if (pathParts.length > 0) {
+          targetModel = pathParts[pathParts.length - 1].toUpperCase();
+        }
+        targetRefUrl = rawEntry;
+      } catch {
+        // keep rawEntry
+      }
+    }
+
+    setIsScrapingLgModel(true);
+    setLgScrapeError(null);
+    try {
+      const res = await scrapeLgCareProductAction({
+        model: targetModel,
+        refUrl: targetRefUrl,
+      });
+      if (res && res.success) {
+        const defaultOpt = (res.careOptions || [])[0];
+        const careServiceText = defaultOpt
+          ? `${defaultOpt.type || '방문케어'} (${defaultOpt.cycle || '6개월'})`
+          : '방문케어 (6개월)';
+        const p5Reg = Number(res.rentalPrice5Year) || Number(defaultOpt?.p5Base) || 0;
+        const p5Disc = Number(res.discountPrice5Year) || Number(defaultOpt?.p5Discount) || Math.round(p5Reg * 0.9);
+        const p6Reg = Number(res.rentalPrice6Year) || Number(defaultOpt?.p6Base) || 0;
+        const p6Disc = Number(res.discountPrice6Year) || Number(defaultOpt?.p6Discount) || Math.round(p6Reg * 0.9);
+
+        const resolvedModel = (res.model || targetModel).toUpperCase();
+        setLgModelInput(resolvedModel);
+        setEditData((prev: any) => ({
+          ...prev,
+          lgSubscribeModel: resolvedModel,
+          lgSubscribeProduct: {
+            name: res.name || `LG ${resolvedModel}`,
+            model: resolvedModel,
+            category: res.category || '가전',
+            thumbnail: res.image || (res.images && res.images[0]) || '',
+            regularPrice5Year: p5Reg,
+            discountPrice5Year: p5Disc,
+            regularPrice6Year: p6Reg,
+            discountPrice6Year: p6Disc,
+            careService: careServiceText,
+            refUrl: res.refUrl || '',
+          },
+        }));
+      } else {
+        setLgScrapeError(`LG 공홈에서 [${targetModel}] 모델을 찾지 못했습니다. 모델명을 확인해 주세요.`);
+      }
+    } catch (err) {
+      console.error('LG scrape error:', err);
+      setLgScrapeError('LG 공홈 조회 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.');
+    } finally {
+      setIsScrapingLgModel(false);
+    }
+  };
+
   const handleUpdate = async () => {
     if (!selectedCustomer) return;
     try {
@@ -698,13 +774,17 @@ export default function CustomerManagement({
         'rentalContractDate', 'cancelDate', 'terminationDate', 'deliveryDate',
         'consentStatus', 'consentFileUrl', 'consentSentDate', 'note',
         'account', 'appliance', 'supplier', 'subscriptionPeriod', 'careCycle', 'careType',
-        'memoHistory', 'productName', 'channelId', 'source', 'inflow', 'lgSubscribeConsult',
+        'memoHistory', 'productName', 'channelId', 'source', 'inflow',
+        'lgSubscribeConsult', 'lgSubscribeStatus', 'lgSubscribeModel', 'lgSubscribeProduct',
       ];
       const updates: Record<string, any> = { status };
       for (const key of allowedFields) {
         if (editData[key] !== undefined && editData[key] !== null) {
           updates[key] = editData[key];
         }
+      }
+      if (editData.lgSubscribeProduct === null) {
+        updates.lgSubscribeProduct = null;
       }
 
       if (memo.trim()) {
@@ -1462,19 +1542,16 @@ export default function CustomerManagement({
                       </td>
 
                       <td style={{ width: `${columnWidths.name}px` }} className="truncate" title={customer.name}>
-                        <div className="adm-person">
-                          <div className="adm-person-circle">{(customer.name || '고').slice(0, 1)}</div>
-                          <div className="flex items-center gap-1.5 min-w-0">
-                            <strong className="truncate">{customer.name}</strong>
-                            {unreadSmsCount > 0 && (
-                              <span
-                                title={`읽지 않은 고객 답장 ${unreadSmsCount}건`}
-                                className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-[#c96453] text-white text-[10px] font-bold leading-none shrink-0"
-                              >
-                                {unreadSmsCount > 99 ? '99+' : unreadSmsCount}
-                              </span>
-                            )}
-                          </div>
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <strong className="text-[13px] font-bold text-[#263d36] truncate">{customer.name}</strong>
+                          {unreadSmsCount > 0 && (
+                            <span
+                              title={`읽지 않은 고객 답장 ${unreadSmsCount}건`}
+                              className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-[#c96453] text-white text-[10px] font-bold leading-none shrink-0"
+                            >
+                              {unreadSmsCount > 99 ? '99+' : unreadSmsCount}
+                            </span>
+                          )}
                         </div>
                       </td>
 
@@ -1530,14 +1607,31 @@ export default function CustomerManagement({
                         </div>
                       </td>
 
-                      <td style={{ width: `${columnWidths.lgSubscribeConsult}px` }} className="text-center truncate">
-                        {customer.lgSubscribeConsult === '네' ? (
-                          <span className="adm-pill green">네</span>
-                        ) : customer.lgSubscribeConsult === '아니오' ? (
-                          <span className="adm-pill gray">아니오</span>
-                        ) : (
-                          <span className="text-[#9ba594]">-</span>
-                        )}
+                      <td style={{ width: `${columnWidths.lgSubscribeConsult}px` }} className="text-center">
+                        <div className="inline-flex flex-col items-center gap-1">
+                          {customer.lgSubscribeConsult === '네' ? (
+                            <span className="adm-pill green">네</span>
+                          ) : customer.lgSubscribeConsult === '아니오' ? (
+                            <span className="adm-pill gray">아니오</span>
+                          ) : (
+                            <span className="text-[#9ba594]">-</span>
+                          )}
+                          {customer.lgSubscribeStatus && (
+                            <span
+                              className={`adm-pill !text-[10px] !px-1.5 !py-0.5 ${
+                                customer.lgSubscribeStatus === '배송완료'
+                                  ? 'green'
+                                  : customer.lgSubscribeStatus === '구독진행'
+                                    ? 'blue'
+                                    : customer.lgSubscribeStatus === '안내중'
+                                      ? 'orange'
+                                      : 'red'
+                              }`}
+                            >
+                              {customer.lgSubscribeStatus}
+                            </span>
+                          )}
+                        </div>
                       </td>
 
                       <td style={{ width: `${columnWidths.supplier}px` }} className="text-center truncate">
@@ -1589,7 +1683,7 @@ export default function CustomerManagement({
       {/* Slide-over Customer Detail Drawer (Sono Partner Center Style) */}
       {selectedCustomer && (
         <div className="adm-drawer-overlay" onClick={() => setSelectedCustomer(null)}>
-          <div className="adm-drawer" onClick={(e) => e.stopPropagation()}>
+          <div className="adm-drawer !max-w-[660px]" onClick={(e) => e.stopPropagation()}>
             <div className="adm-drawer-head">
               <div>
                 <div className="flex items-center gap-2.5">
@@ -1759,11 +1853,11 @@ export default function CustomerManagement({
               </div>
 
               {drawerTab === 'info' ? (
-                <>
+                <div className="space-y-4">
                   {/* 1. 기본 고객 정보 */}
-                  <div>
-                    <div className="adm-section-label">
-                      <span>기본 고객 정보</span>
+                  <div className="rounded-[12px] bg-white border border-[#e3e8df] p-4 shadow-[0_1px_2px_rgba(0,0,0,0.02)]">
+                    <div className="flex items-center justify-between mb-3 pb-2 border-b border-[#f0f3ed]">
+                      <span className="text-[13px] font-bold text-[#263d36]">1. 기본 고객 정보</span>
                     </div>
                     <div className="adm-field-grid">
                       <div className="adm-field">
@@ -1833,9 +1927,9 @@ export default function CustomerManagement({
                   </div>
 
                   {/* 2. 상담/계약 일정 정보 */}
-                  <div>
-                    <div className="adm-section-label">
-                      <span>상담 · 계약 일정 관리</span>
+                  <div className="rounded-[12px] bg-white border border-[#e3e8df] p-4 shadow-[0_1px_2px_rgba(0,0,0,0.02)]">
+                    <div className="flex items-center justify-between mb-3 pb-2 border-b border-[#f0f3ed]">
+                      <span className="text-[13px] font-bold text-[#263d36]">4. 상담 · 계약 일정 관리</span>
                     </div>
                     <div className="adm-field-grid">
                       {selectedCustomer.productName?.toLowerCase().includes('living') ||
@@ -1974,25 +2068,13 @@ export default function CustomerManagement({
                           placeholder="해피콜 가능 시간대 등 참고사항 기록"
                         />
                       </div>
-                      <div className="adm-field">
-                        <label>LG가전구독 10%할인 상담 희망여부</label>
-                        <select
-                          value={editData.lgSubscribeConsult || ''}
-                          onChange={(e) => setEditData({ ...editData, lgSubscribeConsult: e.target.value })}
-                          className="adm-select"
-                        >
-                          <option value="">해당없음</option>
-                          <option value="네">네</option>
-                          <option value="아니오">아니오</option>
-                        </select>
-                      </div>
                     </div>
                   </div>
 
-                  {/* 3. 신청 상품 정보 */}
-                  <div>
-                    <div className="adm-section-label">
-                      <span>신청 상품 및 결합가전 정보</span>
+                  {/* 2. 신청 상품 정보 */}
+                  <div className="rounded-[12px] bg-white border border-[#e3e8df] p-4 shadow-[0_1px_2px_rgba(0,0,0,0.02)]">
+                    <div className="flex items-center justify-between mb-3 pb-2 border-b border-[#f0f3ed]">
+                      <span className="text-[13px] font-bold text-[#263d36]">2. 신청 상품 및 결합가전 정보</span>
                     </div>
                     <div className="adm-field-grid">
                       <div className="adm-field">
@@ -2153,7 +2235,192 @@ export default function CustomerManagement({
                       )}
                     </div>
                   </div>
-                </>
+
+                  {/* 3. LG가전구독 10%할인 관리 */}
+                  <div className="rounded-[12px] bg-[#fafcf9] border border-[#cfe0d5] p-4 space-y-4 shadow-[0_1px_2px_rgba(0,0,0,0.02)]">
+                    <div className="flex items-center justify-between pb-2 border-b border-[#e3ece5]">
+                      <div className="flex items-center gap-2">
+                        <Sparkles className="w-4 h-4 text-[#295e52]" />
+                        <span className="text-[13px] font-bold text-[#263d36]">3. LG가전구독 10%할인 관리</span>
+                      </div>
+                      {editData.lgSubscribeConsult && (
+                        <span className={`adm-pill ${editData.lgSubscribeConsult === '네' ? 'green' : 'gray'}`}>
+                          상담희망: {editData.lgSubscribeConsult}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                      <div>
+                        <label className="block text-[11.5px] font-bold text-[#45554e] mb-1.5">
+                          상담 시 희망여부 (고객 입력)
+                        </label>
+                        <div className="adm-segmented w-full">
+                          {[
+                            { label: '해당없음', value: '' },
+                            { label: '네', value: '네' },
+                            { label: '아니오', value: '아니오' },
+                          ].map((opt) => (
+                            <button
+                              key={opt.label}
+                              type="button"
+                              onClick={() => setEditData({ ...editData, lgSubscribeConsult: opt.value })}
+                              className={`flex-1 justify-center ${(editData.lgSubscribeConsult || '') === opt.value ? 'active' : ''}`}
+                            >
+                              {opt.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-[11.5px] font-bold text-[#45554e] mb-1.5">
+                          LG구독할인 진행 현황
+                        </label>
+                        <select
+                          value={editData.lgSubscribeStatus || ''}
+                          onChange={(e) => setEditData({ ...editData, lgSubscribeStatus: e.target.value })}
+                          className="adm-select font-bold"
+                        >
+                          <option value="">미진행 (선택안함)</option>
+                          <option value="안내중">안내중</option>
+                          <option value="구독진행">구독진행</option>
+                          <option value="배송완료">배송완료</option>
+                          <option value="구독불가">구독불가</option>
+                          <option value="구독취소">구독취소</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    {/* LG구독 모델명 입력 및 공홈 불러오기 */}
+                    <div className="pt-1">
+                      <label className="block text-[11.5px] font-bold text-[#45554e] mb-1.5">
+                        LG구독 모델명 조회 (LG 공식홈페이지 연동)
+                      </label>
+                      <div className="flex gap-2">
+                        <input
+                          type="text"
+                          value={lgModelInput}
+                          onChange={(e) => setLgModelInput(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              handleFetchLgModel();
+                            }
+                          }}
+                          placeholder="LG 모델명 입력 (예: WD507ACB, S5MB)"
+                          className="adm-input flex-1 font-mono"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleFetchLgModel}
+                          disabled={isScrapingLgModel}
+                          className="adm-btn primary shrink-0"
+                        >
+                          {isScrapingLgModel ? <Loader2 className="animate-spin" /> : <Search />}
+                          <span>{isScrapingLgModel ? '공홈 조회중...' : 'LG 공홈 불러오기'}</span>
+                        </button>
+                      </div>
+                      {lgScrapeError && (
+                        <p className="text-[11.5px] text-[#c96453] font-medium mt-1.5">{lgScrapeError}</p>
+                      )}
+                    </div>
+
+                    {editData.lgSubscribeProduct && (
+                      <div className="rounded-[10px] bg-white border border-[#dce4dc] p-3.5 flex gap-3.5 items-start">
+                        {editData.lgSubscribeProduct.thumbnail ? (
+                          <img
+                            src={editData.lgSubscribeProduct.thumbnail}
+                            alt={editData.lgSubscribeProduct.name}
+                            className="w-16 h-16 rounded-lg object-contain bg-[#f7f8f6] border border-[#edf0ea] shrink-0"
+                          />
+                        ) : (
+                          <div className="w-16 h-16 rounded-lg bg-[#f3f5ef] border border-[#edf0ea] flex items-center justify-center text-[#86918a] text-[11px] shrink-0">
+                            LG
+                          </div>
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                {editData.lgSubscribeProduct.category && (
+                                  <span className="adm-pill gray !text-[10px]">{editData.lgSubscribeProduct.category}</span>
+                                )}
+                                <span className="text-[11px] font-mono font-bold text-[#295e52]">
+                                  {editData.lgSubscribeProduct.model}
+                                </span>
+                              </div>
+                              <div className="text-[13px] font-bold text-[#263d36] mt-0.5 truncate">
+                                {editData.lgSubscribeProduct.name}
+                              </div>
+                              {editData.lgSubscribeProduct.careService && (
+                                <div className="text-[11px] text-[#6d786c] mt-0.5">
+                                  {editData.lgSubscribeProduct.careService}
+                                </div>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-1 shrink-0">
+                              {editData.lgSubscribeProduct.refUrl && (
+                                <a
+                                  href={editData.lgSubscribeProduct.refUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="p-1 text-[#6d786c] hover:text-[#295e52]"
+                                  title="LG 공식홈페이지 열기"
+                                >
+                                  <ExternalLink className="w-3.5 h-3.5" />
+                                </a>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setEditData({
+                                    ...editData,
+                                    lgSubscribeModel: '',
+                                    lgSubscribeProduct: null,
+                                  })
+                                }
+                                className="p-1 text-[#86918a] hover:text-[#c96453] cursor-pointer"
+                                title="불러온 제품 삭제"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-2 mt-2.5 pt-2.5 border-t border-[#f0f3ed] text-[11.5px]">
+                            <div className="bg-[#f8faf7] rounded-md px-2.5 py-1.5">
+                              <div className="text-[#7d8879] text-[10.5px]">6년(72개월) 구독료</div>
+                              <div className="flex items-baseline gap-1.5 mt-0.5">
+                                <span className="font-bold text-[#295e52]">
+                                  월 {(editData.lgSubscribeProduct.discountPrice6Year || 0).toLocaleString()}원
+                                </span>
+                                {(editData.lgSubscribeProduct.regularPrice6Year || 0) > 0 && (
+                                  <span className="text-[10.5px] text-[#9ba594] line-through">
+                                    {(editData.lgSubscribeProduct.regularPrice6Year || 0).toLocaleString()}원
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                            <div className="bg-[#f8faf7] rounded-md px-2.5 py-1.5">
+                              <div className="text-[#7d8879] text-[10.5px]">5년(60개월) 구독료</div>
+                              <div className="flex items-baseline gap-1.5 mt-0.5">
+                                <span className="font-bold text-[#295e52]">
+                                  월 {(editData.lgSubscribeProduct.discountPrice5Year || 0).toLocaleString()}원
+                                </span>
+                                {(editData.lgSubscribeProduct.regularPrice5Year || 0) > 0 && (
+                                  <span className="text-[10.5px] text-[#9ba594] line-through">
+                                    {(editData.lgSubscribeProduct.regularPrice5Year || 0).toLocaleString()}원
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
               ) : isMasterAdmin && drawerTab === 'sms' ? (
                 <div className="adm-panel p-5 space-y-3">
                   <div className="flex items-center justify-between">

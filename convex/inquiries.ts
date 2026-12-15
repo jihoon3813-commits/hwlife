@@ -310,11 +310,33 @@ export const update = mutation({
     source: v.optional(v.string()),
     inflow: v.optional(v.string()),
     lgSubscribeConsult: v.optional(v.string()),
+    lgSubscribeStatus: v.optional(v.string()),
+    lgSubscribeModel: v.optional(v.string()),
+    lgSubscribeProduct: v.optional(
+      v.union(
+        v.null(),
+        v.object({
+          name: v.string(),
+          model: v.string(),
+          category: v.optional(v.string()),
+          thumbnail: v.optional(v.string()),
+          regularPrice5Year: v.optional(v.number()),
+          discountPrice5Year: v.optional(v.number()),
+          regularPrice6Year: v.optional(v.number()),
+          discountPrice6Year: v.optional(v.number()),
+          careService: v.optional(v.string()),
+          refUrl: v.optional(v.string()),
+        })
+      )
+    ),
   },
   handler: async (ctx, args) => {
     const { id, ...updates } = args;
     if (updates.phone !== undefined) {
       updates.phone = formatKoreanPhone(updates.phone);
+    }
+    if (updates.lgSubscribeProduct === null) {
+      (updates as any).lgSubscribeProduct = undefined;
     }
     await ctx.db.patch(id, updates);
   },

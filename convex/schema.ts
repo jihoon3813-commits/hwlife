@@ -165,6 +165,22 @@ export default defineSchema({
     selectedGift: v.optional(v.string()),
     selectedGiftId: v.optional(v.string()),
     lgSubscribeConsult: v.optional(v.string()), // "네" | "아니오"
+    lgSubscribeStatus: v.optional(v.string()), // "안내중" | "구독진행" | "배송완료" | "구독불가" | "구독취소"
+    lgSubscribeModel: v.optional(v.string()),
+    lgSubscribeProduct: v.optional(
+      v.object({
+        name: v.string(),
+        model: v.string(),
+        category: v.optional(v.string()),
+        thumbnail: v.optional(v.string()),
+        regularPrice5Year: v.optional(v.number()),
+        discountPrice5Year: v.optional(v.number()),
+        regularPrice6Year: v.optional(v.number()),
+        discountPrice6Year: v.optional(v.number()),
+        careService: v.optional(v.string()),
+        refUrl: v.optional(v.string()),
+      })
+    ),
   }).index("by_requestKey", ["requestKey"]),
   shorts: defineTable({
     title: v.string(),
