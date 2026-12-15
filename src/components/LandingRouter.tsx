@@ -21,6 +21,13 @@ import Special299NewPage from '../pages/Special299NewPage';
 import LgComparePage from '../pages/LgComparePage';
 import LandingGiftOverlay from './LandingGiftOverlay';
 
+function PremiumStaticRedirect() {
+  React.useEffect(() => {
+    window.location.replace('/premium/index.html' + window.location.search + window.location.hash);
+  }, []);
+  return null;
+}
+
 export default function LandingRouter() {
   const [currentPath, setCurrentPath] = React.useState(() => window.location.pathname.toLowerCase());
 
@@ -44,6 +51,11 @@ export default function LandingRouter() {
   );
 
   const path = currentPath;
+
+  // /premium, /premium/ → 효원상조 × 프리미엄몰 결합 2종 독립 정적 페이지
+  if (path === '/premium' || path === '/premium/') {
+    return <PremiumStaticRedirect />;
+  }
 
   // /lg-compare/:shortId → 고객용 LG구독 비교 모바일 화면
   if (path.startsWith('/lg-compare/')) {

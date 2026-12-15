@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<defs>
+<linearGradient id="b" x2=".9" y2="1"><stop stop-color="#77b5ff"/><stop offset="1" stop-color="#2869ed"/></linearGradient>
+<linearGradient id="p" x2="1" y2="1"><stop stop-color="#e4f4ff"/><stop offset=".95" stop-color="#b6d7ff"/></linearGradient>
+</defs>
+<g transform="rotate(-8 32 32)">
+<rect x="7" y="11" width="50" height="46" rx="10" fill="url(#b)"/>
+<rect x="5" y="9" width="50" height="46" rx="10" fill="url(#p)"/>
+<path d="M5 19Q5 9 15 9H45Q55 9 55 19V24H5Z" fill="url(#b)"/>
+<path d="M18 7v10m24-10v10" stroke="#1a4dba" stroke-width="6" stroke-linecap="round"/>
+<g fill="#fff"><circle cx="16" cy="33" r="3"/><circle cx="27" cy="33" r="3"/><circle cx="38" cy="33" r="3"/><circle cx="16" cy="44" r="3"/><circle cx="27" cy="44" r="3"/></g></g>
+<circle cx="47" cy="45" r="15" fill="#2860d3"/><circle cx="46" cy="44" r="15" fill="url(#b)"/><path d="M39.5 44l4 4 8-8" stroke="white" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>

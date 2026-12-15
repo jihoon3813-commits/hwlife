@@ -166,6 +166,13 @@ export const seed = mutation({
         thumbnail: "/lgplus/assets/hero-home.webp",
         isActive: true,
       });
+      await ctx.db.insert("landings", {
+        name: "효원상조X프리미엄몰(결합 2종)",
+        path: "/premium/",
+        description: "프리미엄몰 회원 전용 스페셜299 · 리빙144(신한카드) 결합상품 통합 안내 랜딩페이지",
+        thumbnail: "/premium/assets/mattress.webp",
+        isActive: true,
+      });
     }
   },
 });
@@ -378,6 +385,24 @@ export const updateDefaultThumbnails = mutation({
       });
     } else if (lgPlusLandings.length > 1) {
       for (const dup of lgPlusLandings.slice(1)) {
+        await ctx.db.delete(dup._id);
+      }
+    }
+
+    // Ensure 효원상조X프리미엄몰(결합 2종) (/premium/) exists and deduplicate any accidental duplicates
+    const premiumLandings = landings
+      .filter(l => l.path === "/premium/" || l.path === "/premium")
+      .sort((a, b) => a._creationTime - b._creationTime);
+    if (premiumLandings.length === 0) {
+      await ctx.db.insert("landings", {
+        name: "효원상조X프리미엄몰(결합 2종)",
+        path: "/premium/",
+        description: "프리미엄몰 회원 전용 스페셜299 · 리빙144(신한카드) 결합상품 통합 안내 랜딩페이지",
+        thumbnail: "/premium/assets/mattress.webp",
+        isActive: true,
+      });
+    } else if (premiumLandings.length > 1) {
+      for (const dup of premiumLandings.slice(1)) {
         await ctx.db.delete(dup._id);
       }
     }

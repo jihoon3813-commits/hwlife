@@ -2,7 +2,15 @@
   "cleanUrls": true,
   "rewrites": [
     {
-      "source": "/((?!api/).*)",
+      "source": "/premium",
+      "destination": "/premium/index.html"
+    },
+    {
+      "source": "/premium/",
+      "destination": "/premium/index.html"
+    },
+    {
+      "source": "/((?!api/|premium(?:/|$)).*)",
       "destination": "/index.html"
     }
   ]
