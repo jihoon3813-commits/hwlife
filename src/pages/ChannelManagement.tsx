@@ -613,41 +613,7 @@ export default function ChannelManagement({
                   <div className="adm-note-card !bg-white grid grid-cols-2 gap-1.5">
                     {PARTNER_MENU_OPTIONS.map((menu) => {
                       const isChecked = formData.allowedMenus.includes(menu.id);
-                      const groupedChannels = useMemo(() => {
-    const bySubdomain = new Map<string, any>();
-    filteredChannels.forEach((c) => {
-      bySubdomain.set(c.subdomain, c);
-    });
-
-    const childrenMap = new Map<string, any[]>();
-    const roots: any[] = [];
-
-    filteredChannels.forEach((c) => {
-      if (c.parentChannelId && bySubdomain.has(c.parentChannelId)) {
-        const list = childrenMap.get(c.parentChannelId) || [];
-        list.push(c);
-        childrenMap.set(c.parentChannelId, list);
-      } else {
-        roots.push(c);
-      }
-    });
-
-    const result: { channel: any; depth: number; childCount: number }[] = [];
-    const visited = new Set<string>();
-
-    const traverse = (node: any, depth: number) => {
-      if (visited.has(node._id)) return;
-      visited.add(node._id);
-      const kids = childrenMap.get(node.subdomain) || [];
-      result.push({ channel: node, depth, childCount: kids.length });
-      kids.forEach((kid) => traverse(kid, depth + 1));
-    };
-
-    roots.forEach((root) => traverse(root, 0));
-    return result;
-  }, [filteredChannels]);
-
-  return (
+                      return (
                         <label
                           key={menu.id}
                           className="flex items-center justify-between gap-2 p-2 rounded-[7px] hover:bg-[#f6f8f3] cursor-pointer"
