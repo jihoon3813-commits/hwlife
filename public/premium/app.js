@@ -7,7 +7,7 @@ const data = {
  special:{
   name:'스페셜299', url:'https://hyowon-life.com/special',
   mall:'https://www.premiummall.co.kr/rental/list-view.html?uid=1450',
-  title:'상조와 매트리스 렌탈을<br>한 번에 준비하세요',
+  title:'상조와 매트리스를<br>한 번에 준비하세요',
   line:'카드 한도와 관계없이 BSON 렌탈 심사로 가입해요.',
   cost:'월 59,800원', period:'2구좌 · 총 200회', gift:'퀸 매트리스', extra:'몰 사은품 택 1',
   total:'11,960,000원',

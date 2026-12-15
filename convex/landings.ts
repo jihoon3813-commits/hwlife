@@ -170,7 +170,7 @@ export const seed = mutation({
         name: "효원상조X프리미엄몰(결합 2종)",
         path: "/premium/",
         description: "프리미엄몰 회원 전용 스페셜299 · 리빙144(신한카드) 결합상품 통합 안내 랜딩페이지",
-        thumbnail: "/premium/assets/mattress.webp",
+        thumbnail: "/premium/assets/og-preview.png",
         isActive: true,
       });
     }
@@ -390,6 +390,7 @@ export const updateDefaultThumbnails = mutation({
     }
 
     // Ensure 효원상조X프리미엄몰(결합 2종) (/premium/) exists and deduplicate any accidental duplicates
+    const premiumThumb = "/premium/assets/og-preview.png";
     const premiumLandings = landings
       .filter(l => l.path === "/premium/" || l.path === "/premium")
       .sort((a, b) => a._creationTime - b._creationTime);
@@ -398,12 +399,17 @@ export const updateDefaultThumbnails = mutation({
         name: "효원상조X프리미엄몰(결합 2종)",
         path: "/premium/",
         description: "프리미엄몰 회원 전용 스페셜299 · 리빙144(신한카드) 결합상품 통합 안내 랜딩페이지",
-        thumbnail: "/premium/assets/mattress.webp",
+        thumbnail: premiumThumb,
         isActive: true,
       });
-    } else if (premiumLandings.length > 1) {
-      for (const dup of premiumLandings.slice(1)) {
-        await ctx.db.delete(dup._id);
+    } else {
+      if (premiumLandings[0].thumbnail !== premiumThumb) {
+        await ctx.db.patch(premiumLandings[0]._id, { thumbnail: premiumThumb });
+      }
+      if (premiumLandings.length > 1) {
+        for (const dup of premiumLandings.slice(1)) {
+          await ctx.db.delete(dup._id);
+        }
       }
     }
 
