@@ -88,7 +88,14 @@ const getFilterDateRange = (filter: string, customStart?: string, customEnd?: st
   }
 };
 
-export default function CustomerManagement({ channelId }: { channelId?: string }) {
+export default function CustomerManagement({
+  channelId,
+  userType = 'admin',
+}: {
+  channelId?: string;
+  userType?: 'admin' | 'channel' | 'head_office';
+}) {
+  const isMasterAdmin = userType === 'admin' && !channelId;
   const [selectedCustomer, setSelectedCustomer] = useState<any>(null);
   const [drawerTab, setDrawerTab] = useState<'info' | 'sms' | 'history'>('info');
   const [memo, setMemo] = useState('');
@@ -250,10 +257,12 @@ export default function CustomerManagement({ channelId }: { channelId?: string }
       { id: 'appliance', label: '결합제품', minWidth: 160, defaultWidth: 260, align: 'left' as const },
       { id: 'lgSubscribeConsult', label: 'LG구독10%', minWidth: 85, defaultWidth: 95, align: 'center' as const },
       { id: 'supplier', label: '공급사', minWidth: 70, defaultWidth: 90, align: 'center' as const },
-      { id: 'recentSms', label: '최근 문자', minWidth: 150, defaultWidth: 190, align: 'left' as const },
+      ...(isMasterAdmin
+        ? [{ id: 'recentSms', label: '최근 문자', minWidth: 150, defaultWidth: 190, align: 'left' as const }]
+        : []),
       { id: 'status', label: '진행상태', minWidth: 75, defaultWidth: 95, align: 'center' as const },
     ],
-    []
+    [isMasterAdmin]
   );
 
   const [columnWidths, setColumnWidths] = useState<Record<string, number>>(() => {
@@ -1379,7 +1388,7 @@ export default function CustomerManagement({ channelId }: { channelId?: string }
                   }
 
                   const supplierName = getSupplier(customer);
-                  const unreadSmsCount = unreadSmsCounts[String(customer._id)] || 0;
+                  const unreadSmsCount = isMasterAdmin ? (unreadSmsCounts[String(customer._id)] || 0) : 0;
                   const isRowSelected = selectedIds.includes(customer._id);
 
                   return (
@@ -1538,12 +1547,14 @@ export default function CustomerManagement({ channelId }: { channelId?: string }
                         )}
                       </td>
 
-                      <td style={{ width: `${columnWidths.recentSms}px` }} className="truncate">
-                        <RecentSmsCell
-                          latestSms={latestSmsMap[String(customer._id)]}
-                          unreadCount={unreadSmsCount}
-                        />
-                      </td>
+                      {isMasterAdmin && (
+                        <td style={{ width: `${columnWidths.recentSms}px` }} className="truncate">
+                          <RecentSmsCell
+                            latestSms={latestSmsMap[String(customer._id)]}
+                            unreadCount={unreadSmsCount}
+                          />
+                        </td>
+                      )}
 
                       <td style={{ width: `${columnWidths.status}px` }} className="text-center truncate">
                         <span
@@ -1667,14 +1678,16 @@ export default function CustomerManagement({ channelId }: { channelId?: string }
               >
                 고객 · 계약 정보
               </button>
-              <button
-                type="button"
-                onClick={() => setDrawerTab('sms')}
-                className={`adm-drawer-tab ${drawerTab === 'sms' ? 'active' : ''}`}
-              >
-                문자 대화
-                <span className="adm-tab-count">{smsLogs?.length || 0}</span>
-              </button>
+              {isMasterAdmin && (
+                <button
+                  type="button"
+                  onClick={() => setDrawerTab('sms')}
+                  className={`adm-drawer-tab ${drawerTab === 'sms' ? 'active' : ''}`}
+                >
+                  문자 대화
+                  <span className="adm-tab-count">{smsLogs?.length || 0}</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setDrawerTab('history')}
@@ -2138,7 +2151,7 @@ export default function CustomerManagement({ channelId }: { channelId?: string }
                     </div>
                   </div>
                 </>
-              ) : drawerTab === 'sms' ? (
+              ) : isMasterAdmin && drawerTab === 'sms' ? (
                 <div className="adm-panel p-5 space-y-3">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">

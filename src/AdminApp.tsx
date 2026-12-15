@@ -111,7 +111,7 @@ export default function AdminApp() {
     switch (activeMenu) {
       case 'dashboard':
         if (user.type === 'head_office') {
-          return <CustomerManagement channelId={undefined} />;
+          return <CustomerManagement channelId={undefined} userType={user.type} />;
         }
         return (
           <AdminDashboard
@@ -121,11 +121,11 @@ export default function AdminApp() {
           />
         );
       case 'customers':
-        return <CustomerManagement channelId={channelScopeId} />;
+        return <CustomerManagement channelId={channelScopeId} userType={user.type} />;
       case 'lg_customers':
         return <LgCustomerManagement channelId={channelScopeId} userType={user.type} />;
       case 'lg_compare':
-        if (user.type !== 'admin') return <CustomerManagement channelId={channelScopeId} />;
+        if (user.type !== 'admin') return <CustomerManagement channelId={channelScopeId} userType={user.type} />;
         return (
           <LgCompareManagement
             channelId={channelScopeId}
@@ -164,10 +164,10 @@ export default function AdminApp() {
       case 'statistics':
         return <Statistics channelId={channelScopeId} />;
       case 'settings':
-        if (user.type === ('head_office' as any)) return <CustomerManagement channelId={undefined} />;
+        if (user.type === ('head_office' as any)) return <CustomerManagement channelId={undefined} userType={user.type} />;
         return <Settings user={user} />;
       default:
-        return <CustomerManagement channelId={channelScopeId} />;
+        return <CustomerManagement channelId={channelScopeId} userType={user.type} />;
     }
   };
 
