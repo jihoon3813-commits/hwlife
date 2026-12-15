@@ -248,6 +248,7 @@ export default function CustomerManagement({ channelId }: { channelId?: string }
       { id: 'address', label: '주소', minWidth: 140, defaultWidth: 200, align: 'left' as const },
       { id: 'productName', label: '신청상품', minWidth: 140, defaultWidth: 220, align: 'left' as const },
       { id: 'appliance', label: '결합제품', minWidth: 160, defaultWidth: 260, align: 'left' as const },
+      { id: 'lgSubscribeConsult', label: 'LG구독10%', minWidth: 85, defaultWidth: 95, align: 'center' as const },
       { id: 'supplier', label: '공급사', minWidth: 70, defaultWidth: 90, align: 'center' as const },
       { id: 'recentSms', label: '최근 문자', minWidth: 150, defaultWidth: 190, align: 'left' as const },
       { id: 'status', label: '진행상태', minWidth: 75, defaultWidth: 95, align: 'center' as const },
@@ -272,6 +273,7 @@ export default function CustomerManagement({ channelId }: { channelId?: string }
           { id: 'address', defaultWidth: 200 },
           { id: 'productName', defaultWidth: 220 },
           { id: 'appliance', defaultWidth: 260 },
+          { id: 'lgSubscribeConsult', defaultWidth: 95 },
           { id: 'supplier', defaultWidth: 90 },
           { id: 'recentSms', defaultWidth: 190 },
           { id: 'status', defaultWidth: 95 },
@@ -292,6 +294,7 @@ export default function CustomerManagement({ channelId }: { channelId?: string }
       address: 200,
       productName: 220,
       appliance: 260,
+      lgSubscribeConsult: 95,
       supplier: 90,
       recentSms: 190,
       status: 95,
@@ -349,6 +352,7 @@ export default function CustomerManagement({ channelId }: { channelId?: string }
       address: 200,
       productName: 220,
       appliance: 260,
+      lgSubscribeConsult: 95,
       supplier: 90,
       recentSms: 190,
       status: 95,
@@ -685,7 +689,7 @@ export default function CustomerManagement({ channelId }: { channelId?: string }
         'rentalContractDate', 'cancelDate', 'terminationDate', 'deliveryDate',
         'consentStatus', 'consentFileUrl', 'consentSentDate', 'note',
         'account', 'appliance', 'supplier', 'subscriptionPeriod', 'careCycle', 'careType',
-        'memoHistory', 'productName', 'channelId', 'source', 'inflow',
+        'memoHistory', 'productName', 'channelId', 'source', 'inflow', 'lgSubscribeConsult',
       ];
       const updates: Record<string, any> = { status };
       for (const key of allowedFields) {
@@ -1294,7 +1298,7 @@ export default function CustomerManagement({ channelId }: { channelId?: string }
             <tbody>
               {filteredInquiries.length === 0 ? (
                 <tr>
-                  <td colSpan={13} className="text-center !py-20 text-[#86918a]">
+                  <td colSpan={DEFAULT_COLUMNS.length} className="text-center !py-20 text-[#86918a]">
                     조건에 일치하는 고객 데이터가 없습니다.
                   </td>
                 </tr>
@@ -1512,6 +1516,16 @@ export default function CustomerManagement({ channelId }: { channelId?: string }
                         >
                           {displayAppliance}
                         </div>
+                      </td>
+
+                      <td style={{ width: `${columnWidths.lgSubscribeConsult}px` }} className="text-center truncate">
+                        {customer.lgSubscribeConsult === '네' ? (
+                          <span className="adm-pill green">네</span>
+                        ) : customer.lgSubscribeConsult === '아니오' ? (
+                          <span className="adm-pill gray">아니오</span>
+                        ) : (
+                          <span className="text-[#9ba594]">-</span>
+                        )}
                       </td>
 
                       <td style={{ width: `${columnWidths.supplier}px` }} className="text-center truncate">
@@ -1943,6 +1957,18 @@ export default function CustomerManagement({ channelId }: { channelId?: string }
                           className="adm-input"
                           placeholder="해피콜 가능 시간대 등 참고사항 기록"
                         />
+                      </div>
+                      <div className="adm-field">
+                        <label>LG가전구독 10%할인 상담 희망여부</label>
+                        <select
+                          value={editData.lgSubscribeConsult || ''}
+                          onChange={(e) => setEditData({ ...editData, lgSubscribeConsult: e.target.value })}
+                          className="adm-select"
+                        >
+                          <option value="">해당없음</option>
+                          <option value="네">네</option>
+                          <option value="아니오">아니오</option>
+                        </select>
                       </div>
                     </div>
                   </div>

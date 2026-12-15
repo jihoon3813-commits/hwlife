@@ -14,7 +14,9 @@ import {
   Clock,
   Ban,
   Save,
+  CornerDownRight,
 } from 'lucide-react';
+import { PARTNER_MENU_OPTIONS, DEFAULT_PARTNER_MENUS } from '../constants/partnerMenus';
 
 export default function ChannelManagement({
   currentChannelId,
@@ -47,6 +49,7 @@ export default function ChannelManagement({
     landingPage: '',
     landingPages: [] as string[],
     parentChannelId: '',
+    allowedMenus: [...DEFAULT_PARTNER_MENUS] as string[],
   };
 
   const [formData, setFormData] = useState(initialFormState);
@@ -79,6 +82,9 @@ export default function ChannelManagement({
       ...channel,
       password: '',
       landingPages: channel.landingPages || (channel.landingPage ? [channel.landingPage] : []),
+      allowedMenus: Array.isArray(channel.allowedMenus)
+        ? channel.allowedMenus
+        : [...DEFAULT_PARTNER_MENUS],
     });
     setShowPassword(false);
     setIsModalOpen(true);
@@ -98,6 +104,7 @@ export default function ChannelManagement({
           landingPage: formData.landingPage,
           landingPages: formData.landingPages,
           parentChannelId: formData.parentChannelId || undefined,
+          ...(!currentChannelId ? { allowedMenus: formData.allowedMenus } : {}),
         };
         if (formData.password) {
           updates.password = formData.password;
@@ -115,6 +122,7 @@ export default function ChannelManagement({
           landingPage: formData.landingPage,
           landingPages: formData.landingPages,
           parentChannelId: formData.parentChannelId || undefined,
+          allowedMenus: !currentChannelId ? formData.allowedMenus : [...DEFAULT_PARTNER_MENUS],
         });
       }
       setIsModalOpen(false);
@@ -165,6 +173,40 @@ export default function ChannelManagement({
       return true;
     });
   }, [scopedChannels, statusFilter, searchTerm]);
+
+  const groupedChannels = useMemo(() => {
+    const bySubdomain = new Map<string, any>();
+    filteredChannels.forEach((c) => {
+      bySubdomain.set(c.subdomain, c);
+    });
+
+    const childrenMap = new Map<string, any[]>();
+    const roots: any[] = [];
+
+    filteredChannels.forEach((c) => {
+      if (c.parentChannelId && bySubdomain.has(c.parentChannelId)) {
+        const list = childrenMap.get(c.parentChannelId) || [];
+        list.push(c);
+        childrenMap.set(c.parentChannelId, list);
+      } else {
+        roots.push(c);
+      }
+    });
+
+    const result: { channel: any; depth: number; childCount: number }[] = [];
+    const visited = new Set<string>();
+
+    const traverse = (node: any, depth: number) => {
+      if (visited.has(node._id)) return;
+      visited.add(node._id);
+      const kids = childrenMap.get(node.subdomain) || [];
+      result.push({ channel: node, depth, childCount: kids.length });
+      kids.forEach((kid) => traverse(kid, depth + 1));
+    };
+
+    roots.forEach((root) => traverse(root, 0));
+    return result;
+  }, [filteredChannels]);
 
   return (
     <div>
@@ -290,7 +332,7 @@ export default function ChannelManagement({
                 <th>전용 경로 (Subdomain)</th>
                 <th>담당자명</th>
                 <th>담당자 연락처</th>
-                <th>상위 채널</th>
+                <th>파트너 레벨</th>
                 <th>상태</th>
                 <th className="text-center">대리 접속</th>
               </tr>
@@ -303,14 +345,17 @@ export default function ChannelManagement({
                   </td>
                 </tr>
               ) : (
-                filteredChannels.map((channel) => (
+                groupedChannels.map(({ channel, depth, childCount }) => (
                   <tr
                     key={channel._id}
                     onClick={() => openEditModal(channel)}
-                    className="adm-clickable-row"
+                    className={`adm-clickable-row ${depth > 0 ? '!bg-[#fafbf7]' : ''}`}
                   >
-                    <td>
+                    <td style={depth > 0 ? { paddingLeft: `${16 + depth * 26}px` } : undefined}>
                       <div className="adm-person">
+                        {depth > 0 && (
+                          <CornerDownRight className="w-4 h-4 text-[#86918a] shrink-0" />
+                        )}
                         <div className="adm-person-circle">
                           {(channel.channelName || 'P').slice(0, 1)}
                         </div>
@@ -328,9 +373,12 @@ export default function ChannelManagement({
                     <td>
                       {channel.parentChannelId ? (
                         <span className="adm-pill teal">
+                          {depth + 1}차 ·{' '}
                           {channels.find((c) => c.subdomain === channel.parentChannelId)?.channelName ||
                             channel.parentChannelId}
                         </span>
+                      ) : childCount > 0 ? (
+                        <span className="adm-pill green">최상위 · 하위 {childCount}곳</span>
                       ) : (
                         <span className="text-[#9ba594] text-[12px]">최상위 채널</span>
                       )}
@@ -533,6 +581,105 @@ export default function ChannelManagement({
                   </div>
                 </div>
               </div>
+
+              {!currentChannelId && (
+                <div>
+                  <div className="adm-section-label flex items-center justify-between">
+                    <span>파트너 노출 메뉴 설정</span>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setFormData({ ...formData, allowedMenus: [...DEFAULT_PARTNER_MENUS] })
+                        }
+                        className="text-[11px] font-semibold px-2 py-0.5 rounded bg-[#edf3e8] text-[#295e52] hover:bg-[#dfe9d7] cursor-pointer"
+                      >
+                        기본값 (4개)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setFormData({
+                            ...formData,
+                            allowedMenus: PARTNER_MENU_OPTIONS.map((m) => m.id),
+                          })
+                        }
+                        className="text-[11px] font-semibold px-2 py-0.5 rounded bg-[#f3f5ef] text-[#45554e] hover:bg-[#e7ebe2] cursor-pointer"
+                      >
+                        전체 선택
+                      </button>
+                    </div>
+                  </div>
+                  <div className="adm-note-card !bg-white grid grid-cols-2 gap-1.5">
+                    {PARTNER_MENU_OPTIONS.map((menu) => {
+                      const isChecked = formData.allowedMenus.includes(menu.id);
+                      const groupedChannels = useMemo(() => {
+    const bySubdomain = new Map<string, any>();
+    filteredChannels.forEach((c) => {
+      bySubdomain.set(c.subdomain, c);
+    });
+
+    const childrenMap = new Map<string, any[]>();
+    const roots: any[] = [];
+
+    filteredChannels.forEach((c) => {
+      if (c.parentChannelId && bySubdomain.has(c.parentChannelId)) {
+        const list = childrenMap.get(c.parentChannelId) || [];
+        list.push(c);
+        childrenMap.set(c.parentChannelId, list);
+      } else {
+        roots.push(c);
+      }
+    });
+
+    const result: { channel: any; depth: number; childCount: number }[] = [];
+    const visited = new Set<string>();
+
+    const traverse = (node: any, depth: number) => {
+      if (visited.has(node._id)) return;
+      visited.add(node._id);
+      const kids = childrenMap.get(node.subdomain) || [];
+      result.push({ channel: node, depth, childCount: kids.length });
+      kids.forEach((kid) => traverse(kid, depth + 1));
+    };
+
+    roots.forEach((root) => traverse(root, 0));
+    return result;
+  }, [filteredChannels]);
+
+  return (
+                        <label
+                          key={menu.id}
+                          className="flex items-center justify-between gap-2 p-2 rounded-[7px] hover:bg-[#f6f8f3] cursor-pointer"
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <input
+                              type="checkbox"
+                              checked={isChecked}
+                              onChange={(e) => {
+                                const current = formData.allowedMenus;
+                                setFormData({
+                                  ...formData,
+                                  allowedMenus: e.target.checked
+                                    ? [...current, menu.id]
+                                    : current.filter((id) => id !== menu.id),
+                                });
+                              }}
+                              className="w-4 h-4 rounded shrink-0"
+                            />
+                            <span className="text-[12.5px] font-semibold text-[#263d36] truncate">
+                              {menu.label}
+                            </span>
+                          </div>
+                        </label>
+                      );
+                    })}
+                  </div>
+                  <p className="text-[11px] text-[#7d8879] mt-1.5">
+                    기본값: 대시보드, 고객 관리, 랜딩페이지 관리, 통계분석
+                  </p>
+                </div>
+              )}
 
               {!currentChannelId && (
                 <div>

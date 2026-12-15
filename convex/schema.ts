@@ -13,6 +13,7 @@ export default defineSchema({
     landingPage: v.optional(v.string()), // Legacy field
     landingPages: v.optional(v.array(v.string())), // Multiple landing pages
     parentChannelId: v.optional(v.string()), // Subdomain of the parent channel
+    allowedMenus: v.optional(v.array(v.string())), // Visible menu IDs for partner workspace
   }).index("by_accountId", ["accountId"])
     .index("by_subdomain", ["subdomain"])
     .index("by_parent", ["parentChannelId"]),
@@ -163,6 +164,7 @@ export default defineSchema({
     googleContactsSyncedAt: v.optional(v.number()),
     selectedGift: v.optional(v.string()),
     selectedGiftId: v.optional(v.string()),
+    lgSubscribeConsult: v.optional(v.string()), // "네" | "아니오"
   }).index("by_requestKey", ["requestKey"]),
   shorts: defineTable({
     title: v.string(),

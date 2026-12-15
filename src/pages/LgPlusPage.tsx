@@ -6,7 +6,7 @@ import { getInquiryAttribution } from '../utils/attribution';
 import { formatPhoneNumber } from '../utils/phone';
 import SEO from '../components/SEO';
 import PrivacyModal from '../components/PrivacyModal';
-import { X, CheckCircle2, MessageCircle, Phone } from 'lucide-react';
+import { X, CheckCircle2 } from 'lucide-react';
 
 interface LgPlusPageProps {
   channelSubdomain?: string;
@@ -40,6 +40,7 @@ export default function LgPlusPage({
   const [selectedInterest, setSelectedInterest] = useState('');
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
+  const [lgSubscribeConsult, setLgSubscribeConsult] = useState<'네' | '아니오'>('네');
   const [callTime, setCallTime] = useState('언제나 가능');
   const [privacyAgreed, setPrivacyAgreed] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -89,6 +90,7 @@ export default function LgPlusPage({
       const interestSummary = selectedInterest || '상담 후 결정';
       const consultDetails = [
         `[해피효원 스페셜299(1+1)] 관심상품: ${interestSummary}`,
+        `LG가전구독 10%할인 상담 희망여부: ${lgSubscribeConsult}`,
         `상담 희망시간: ${callTime}`,
         `유입경로: ${landingPath}`,
       ].join(' | ');
@@ -98,6 +100,7 @@ export default function LgPlusPage({
         phone: phone.trim(),
         productName: '해피효원 스페셜299(1+1)',
         appliance: interestSummary,
+        lgSubscribeConsult,
         channelId: channel?.subdomain || channelSubdomain || undefined,
         message: consultDetails,
         source: 'lgplus',
@@ -112,9 +115,6 @@ export default function LgPlusPage({
       setIsSubmitting(false);
     }
   };
-
-  const contactTel = channel?.managerContact || '16448399';
-  const contactTelLabel = channel?.managerContact || '1644-8399';
 
   return (
     <div className="w-full h-[100dvh] bg-[#183d32] overflow-hidden">
@@ -160,6 +160,7 @@ export default function LgPlusPage({
                 <div className="bg-[#f4f7f5] p-4 rounded-xl text-left text-[13px] text-[#15241e] mb-6 space-y-1.5">
                   <div>• 신청자: {name}</div>
                   <div>• 연락처: {phone}</div>
+                  <div>• LG가전구독 10%할인 상담: {lgSubscribeConsult}</div>
                   {selectedInterest && <div>• 관심 가전: {selectedInterest}</div>}
                   <div>• 희망시간: {callTime}</div>
                 </div>
@@ -235,6 +236,28 @@ export default function LgPlusPage({
                   </div>
 
                   <div>
+                    <label className="block text-[13px] font-bold text-[#15241e] mb-1.5">
+                      LG가전구독 10%할인 상담 희망여부
+                    </label>
+                    <div className="grid grid-cols-2 gap-2">
+                      {(['네', '아니오'] as const).map((option) => (
+                        <button
+                          key={option}
+                          type="button"
+                          onClick={() => setLgSubscribeConsult(option)}
+                          className={`py-2.5 px-3 rounded-lg text-[14px] font-bold border transition-colors cursor-pointer ${
+                            lgSubscribeConsult === option
+                              ? 'bg-[#183d32] text-white border-[#183d32]'
+                              : 'bg-white text-[#15241e] border-[#dce4e0] hover:bg-[#f4f7f5]'
+                          }`}
+                        >
+                          {option}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
                     <label className="block text-[13px] font-bold text-[#15241e] mb-1">
                       상담 희망 시간
                     </label>
@@ -282,25 +305,6 @@ export default function LgPlusPage({
                     {isSubmitting ? '상담 신청 중...' : '무료 상담 신청하기'}
                   </button>
                 </form>
-
-                <div className="grid grid-cols-2 gap-2 mt-4 pt-4 border-t border-[#e8eeeb]">
-                  <a
-                    href="https://pf.kakao.com/_dMfvX/chat"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-[#fee500] text-[#191919] text-[12.5px] font-bold hover:brightness-95 transition"
-                  >
-                    <MessageCircle className="w-4 h-4" />
-                    카카오톡 문의
-                  </a>
-                  <a
-                    href={`tel:${contactTel}`}
-                    className="inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-[#f4f7f5] text-[#183d32] text-[12.5px] font-bold border border-[#dce4e0] hover:bg-[#e8eeeb] transition"
-                  >
-                    <Phone className="w-4 h-4" />
-                    전화 {contactTelLabel}
-                  </a>
-                </div>
               </div>
             )}
           </div>

@@ -69,6 +69,7 @@ export const create = mutation({
     memo: v.optional(v.string()),
     selectedGift: v.optional(v.string()),
     selectedGiftId: v.optional(v.string()),
+    lgSubscribeConsult: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const effectiveChannelId = args.channelId || args.subdomain;
@@ -112,6 +113,7 @@ export const create = mutation({
     if (args.careType) insertData.careType = args.careType;
     if (args.selectedGift) insertData.selectedGift = args.selectedGift;
     if (args.selectedGiftId) insertData.selectedGiftId = args.selectedGiftId;
+    if (args.lgSubscribeConsult) insertData.lgSubscribeConsult = args.lgSubscribeConsult;
     if (args.source) insertData.source = args.source;
     if (args.inflow) {
       insertData.inflow = args.inflow;
@@ -307,6 +309,7 @@ export const update = mutation({
     channelId: v.optional(v.string()),
     source: v.optional(v.string()),
     inflow: v.optional(v.string()),
+    lgSubscribeConsult: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const { id, ...updates } = args;

@@ -19,6 +19,7 @@ export const create = mutation({
     landingPage: v.optional(v.string()),
     landingPages: v.optional(v.array(v.string())),
     parentChannelId: v.optional(v.string()),
+    allowedMenus: v.optional(v.array(v.string())),
   },
 
 
@@ -49,6 +50,7 @@ export const update = mutation({
     landingPage: v.optional(v.string()),
     landingPages: v.optional(v.array(v.string())),
     parentChannelId: v.optional(v.string()),
+    allowedMenus: v.optional(v.array(v.string())),
   },
 
 

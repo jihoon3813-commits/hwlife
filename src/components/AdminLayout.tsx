@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   LayoutDashboard,
   LayoutGrid,
@@ -28,6 +28,7 @@ import {
 import { useQuery } from 'convex/react';
 import { api } from '../../convex/_generated/api';
 import { isLgCareCustomer } from '../pages/LgCustomerManagement';
+import { DEFAULT_PARTNER_MENUS } from '../constants/partnerMenus';
 
 interface AdminLayoutProps {
   children: React.ReactNode;
@@ -146,15 +147,36 @@ export default function AdminLayout({
   const canAccessSettings = userType !== 'head_office';
   const showExternalShortcuts = userType !== 'head_office';
 
+  const currentChannel = useMemo(() => {
+    if (userType !== 'channel' || !channels) return undefined;
+    const key = channelId || subdomain;
+    if (!key) return undefined;
+    return channels.find((c) => c.subdomain === key || c.accountId === key);
+  }, [userType, channels, channelId, subdomain]);
+
   const visibleMenuItems = allMenuItems.filter((item) => {
     if (userType === 'head_office') {
       return ['customers', 'lg_customers'].includes(item.id);
     }
     if (userType === 'channel') {
-      return ['dashboard', 'customers', 'lg_customers', 'consent', 'channels', 'landings', 'statistics'].includes(item.id);
+      const allowed = Array.isArray((currentChannel as any)?.allowedMenus)
+        ? (currentChannel as any).allowedMenus
+        : DEFAULT_PARTNER_MENUS;
+      return allowed.includes(item.id);
     }
     return true;
   });
+
+  useEffect(() => {
+    if (
+      userType === 'channel' &&
+      activeMenu !== 'settings' &&
+      visibleMenuItems.length > 0 &&
+      !visibleMenuItems.some((m) => m.id === activeMenu)
+    ) {
+      setActiveMenu(visibleMenuItems[0].id);
+    }
+  }, [userType, activeMenu, visibleMenuItems, setActiveMenu]);
 
   const groupedMenus = useMemo(() => {
     const groups: { name: string; items: MenuItem[] }[] = [];
