@@ -13,6 +13,12 @@ const indexHtml = fs.readFileSync(indexPath, 'utf-8');
 
 const pages = [
   {
+    name: 'admin',
+    title: '효원상조 파트너센터 | 가전결합상조 · LG가전구독 통합 관리',
+    description: '효원상조 공식 파트너 전용 관리자 센터입니다. 실시간 상담 접수, 고객·계약 관리, 채널별 유입 통계 및 전용 랜딩페이지를 한눈에 관리하세요.',
+    image: 'https://hyowon-life.com/admin-og.jpg'
+  },
+  {
     name: 'living',
     title: '해피효원라이프 리빙144-신한카드 | 신한카드만 있으면 누구나 특별한 혜택!',
     description: '해피효원라이프 리빙144-신한카드 | 신한카드만 있으면 누구나 특별한 혜택!',
@@ -39,7 +45,7 @@ const pages = [
   {
     name: 'kcc',
     title: 'KCC홈씨씨-LG전자-효원상조 제휴 결합상품',
-    description: 'KCC홈씨씨-LG전자-효원상조 제휴 프로모션 안내\nLG가전 최대 30% 저렴하게, 320만원 혜택 지원까지!',
+    description: 'KCC홈씨씨-LG전자-효원상조 제휴 프로모션 안내 · LG가전 최대 30% 저렴하게, 320만원 혜택 지원까지!',
     image: 'https://res.cloudinary.com/dx7l09wwu/image/upload/v1779251513/Edit_this_image_to_create_a_professional_KakaoTalk-1779251495541_e6e6hq.png'
   },
   {
@@ -118,7 +124,7 @@ const pages = [
     name: 'lgplus',
     title: '해피효원 스페셜299(1+1) | 가전은 지금, 돌봄은 든든하게',
     description: '해피효원라이프 스페셜299의 결합 가전과 라이프서비스, LG전자 추가 구독 10% 할인, 리본케어 간병플러스 3 혜택을 확인하세요.',
-    image: '/lgplus/assets/hero-home.webp'
+    image: 'https://hyowon-life.com/lgplus/assets/hero-home.webp'
   }
 ];
 
@@ -134,6 +140,9 @@ pages.forEach(page => {
     content = content.replace(/<meta name="keywords" content=".*?" \/>/, `<meta name="keywords" content="${page.keywords}" />`);
   }
   
+  // Replace Canonical
+  content = content.replace(/<link rel="canonical" href=".*?" \/>/, `<link rel="canonical" href="https://hyowon-life.com/${page.name}" />`);
+
   // Replace OG Tags
   content = content.replace(/<meta property="og:title" content=".*?" \/>/, `<meta property="og:title" content="${page.title}" />`);
   content = content.replace(/<meta property="og:description" content=".*?" \/>/, `<meta property="og:description" content="${page.description}" />`);
@@ -157,8 +166,5 @@ pages.forEach(page => {
   console.log(`Generated SEO-friendly HTML for /${page.name}`);
 });
 
-// Generate 404.html fallback for client-side routing (Vercel, GitHub Pages, etc.)
-const fourOhFourPath = path.join(distPath, '404.html');
-fs.writeFileSync(fourOhFourPath, indexHtml);
-console.log('Generated 404.html fallback for robust client-side SPA routing.');
+console.log('SEO meta injection completed.');
 

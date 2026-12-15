@@ -1,5 +1,10 @@
 {
   "cleanUrls": true,
+  "functions": {
+    "api/og.ts": {
+      "includeFiles": "dist/index.html"
+    }
+  },
   "rewrites": [
     {
       "source": "/premium",
@@ -10,8 +15,16 @@
       "destination": "/premium/index.html"
     },
     {
-      "source": "/((?!api/|premium(?:/|$)).*)",
-      "destination": "/index.html"
+      "source": "/admin",
+      "destination": "/api/og?path=/admin"
+    },
+    {
+      "source": "/admin/:rest*",
+      "destination": "/api/og?path=/admin/:rest*"
+    },
+    {
+      "source": "/:path*",
+      "destination": "/api/og?path=/:path*"
     }
   ]
 }

@@ -15,6 +15,7 @@ import ConsentManagement from './pages/ConsentManagement';
 import LgProductManagement from './pages/LgProductManagement';
 import DiscountCodeManagement from './pages/DiscountCodeManagement';
 import GiftManagement from './pages/GiftManagement';
+import SEO from './components/SEO';
 
 export default function AdminApp() {
   const [activeMenu, setActiveMenu] = useState('dashboard');
@@ -85,21 +86,37 @@ export default function AdminApp() {
 
   if (!isInitialized) {
     return (
-      <div className="sono-admin-theme h-screen flex flex-col items-center justify-center bg-[#f5f6f3]">
+      <>
+        <SEO
+          title="효원상조 파트너센터 | 가전결합상조 · LG가전구독 통합 관리"
+          description="효원상조 공식 파트너 전용 관리자 센터입니다. 실시간 상담 접수, 고객·계약 관리, 채널별 유입 통계 및 전용 랜딩페이지를 한눈에 관리하세요."
+          image="https://hyowon-life.com/admin-og.jpg"
+          url="https://hyowon-life.com/admin"
+        />
+        <div className="sono-admin-theme h-screen flex flex-col items-center justify-center bg-[#f5f6f3]">
         <div className="w-9 h-9 border-[3px] border-[#295e52] border-t-transparent rounded-full animate-spin mb-4" />
         <p className="text-[#45554e] text-[13px] font-semibold">워크스페이스 세션을 확인하고 있습니다...</p>
-      </div>
+        </div>
+      </>
     );
   }
 
   if (!user) {
     return (
-      <AdminLogin
-        onLogin={(userData) => {
-          setUser(userData);
-          setActiveMenu(userData?.type === 'head_office' ? 'customers' : 'dashboard');
-        }}
-      />
+      <>
+        <SEO
+          title="효원상조 파트너센터 | 가전결합상조 · LG가전구독 통합 관리"
+          description="효원상조 공식 파트너 전용 관리자 센터입니다. 실시간 상담 접수, 고객·계약 관리, 채널별 유입 통계 및 전용 랜딩페이지를 한눈에 관리하세요."
+          image="https://hyowon-life.com/admin-og.jpg"
+          url="https://hyowon-life.com/admin"
+        />
+        <AdminLogin
+          onLogin={(userData) => {
+            setUser(userData);
+            setActiveMenu(userData?.type === 'head_office' ? 'customers' : 'dashboard');
+          }}
+        />
+      </>
     );
   }
 
@@ -173,7 +190,14 @@ export default function AdminApp() {
 
   try {
     return (
-      <AdminLayout
+      <>
+        <SEO
+          title="효원상조 파트너센터 | 가전결합상조 · LG가전구독 통합 관리"
+          description="효원상조 공식 파트너 전용 관리자 센터입니다. 실시간 상담 접수, 고객·계약 관리, 채널별 유입 통계 및 전용 랜딩페이지를 한눈에 관리하세요."
+          image="https://hyowon-life.com/admin-og.jpg"
+          url="https://hyowon-life.com/admin"
+        />
+        <AdminLayout
         activeMenu={activeMenu}
         setActiveMenu={setActiveMenu}
         userType={user?.type || 'admin'}
@@ -198,6 +222,7 @@ export default function AdminApp() {
       >
         {renderContent()}
       </AdminLayout>
+      </>
     );
   } catch (e) {
     console.error('AdminApp Render Error:', e);
