@@ -797,6 +797,10 @@ export default function LgCustomerManagement({
 
       setEditData({
         ...selectedCustomer,
+        channelId:
+          !selectedCustomer.channelId || selectedCustomer.channelId === 'default'
+            ? '본사'
+            : selectedCustomer.channelId,
         phone: formatPhoneNumber(selectedCustomer.phone || ''),
         newRegDate:
           selectedCustomer.newRegDate ||
@@ -1031,6 +1035,35 @@ export default function LgCustomerManagement({
         await removeInquiry({ id: id as any });
       }
       setSelectedIds([]);
+    }
+  };
+
+  const normalizeChannelId = (id?: string) =>
+    !id || id === '본사' || id === 'default' ? '본사' : id;
+
+  const handleQuickAssignChannel = async (customerId: string, nextChannelId: string) => {
+    try {
+      await updateInquiry({ id: customerId as any, channelId: nextChannelId });
+    } catch (e) {
+      console.error(e);
+      alert('파트너 배정 중 오류가 발생했습니다.');
+    }
+  };
+
+  const handleBulkAssignChannel = async (nextChannelId: string) => {
+    if (!nextChannelId || selectedIds.length === 0) return;
+    const targetName = nextChannelId === '본사' ? '본사' : getChannelName(nextChannelId);
+    if (!confirm(`선택한 ${selectedIds.length}명의 고객을 [${targetName}] 파트너로 배정하시겠습니까?`)) {
+      return;
+    }
+    try {
+      await Promise.all(
+        selectedIds.map((id) => updateInquiry({ id: id as any, channelId: nextChannelId }))
+      );
+      setSelectedIds([]);
+    } catch (e) {
+      console.error(e);
+      alert('일괄 파트너 배정 중 오류가 발생했습니다.');
     }
   };
 
@@ -1381,6 +1414,26 @@ export default function LgCustomerManagement({
             현재 <strong className="text-white">{selectedIds.length}명</strong>의 LG구독 고객이 선택되었습니다.
           </div>
           <div className="flex items-center gap-2">
+            {isMasterAdmin && !channelId && (
+              <select
+                value=""
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (val) handleBulkAssignChannel(val);
+                }}
+                className="h-8 px-2.5 rounded-md bg-white text-[#263d36] text-[12px] font-semibold border border-[#d6ddd0] cursor-pointer focus:outline-none"
+                title="선택한 고객들을 특정 파트너로 일괄 배정"
+              >
+                <option value="">파트너 일괄 배정...</option>
+                <option value="본사">본사 (미배정)</option>
+                {channels?.map((c) => (
+                  <option key={c._id} value={c.subdomain}>
+                    {c.channelName}
+                    {c.status !== '정상' ? ` (${c.status})` : ''}
+                  </option>
+                ))}
+              </select>
+            )}
             <button type="button" onClick={() => setSelectedIds([])} className="adm-btn small">
               선택 해제
             </button>
@@ -1705,13 +1758,49 @@ export default function LgCustomerManagement({
                         </div>
                       </td>
 
-                      <td style={{ width: `${columnWidths.channel}px` }} className="truncate">
-                        <span
-                          className={`adm-pill ${!customer.channelId || customer.channelId === '본사' ? 'gray' : 'teal'} max-w-full truncate`}
-                          title={getChannelName(customer.channelId)}
-                        >
-                          {getChannelName(customer.channelId)}
-                        </span>
+                      <td
+                        style={{ width: `${columnWidths.channel}px` }}
+                        className="truncate"
+                        onClick={isMasterAdmin && !channelId ? (e) => e.stopPropagation() : undefined}
+                      >
+                        {isMasterAdmin && !channelId ? (
+                          (() => {
+                            const currentCid = normalizeChannelId(customer.channelId);
+                            const hasMatch =
+                              currentCid === '본사' ||
+                              Boolean(channels?.some((c) => c.subdomain === currentCid));
+                            return (
+                              <select
+                                value={currentCid}
+                                onChange={(e) => handleQuickAssignChannel(customer._id, e.target.value)}
+                                title={`파트너 지정 (현재: ${getChannelName(customer.channelId)})`}
+                                className={`max-w-full w-full h-6 px-1.5 rounded-[5px] text-[11px] font-bold border cursor-pointer focus:outline-none focus:ring-1 focus:ring-[#295e52] ${
+                                  currentCid === '본사'
+                                    ? 'bg-[#f0f2ed] text-[#5c6b5b] border-[#dfe5da]'
+                                    : 'bg-[#e6f3f0] text-[#1f6b5c] border-[#bfe0d8]'
+                                }`}
+                              >
+                                <option value="본사">본사</option>
+                                {!hasMatch && (
+                                  <option value={currentCid}>{getChannelName(currentCid)}</option>
+                                )}
+                                {channels?.map((c) => (
+                                  <option key={c._id} value={c.subdomain}>
+                                    {c.channelName}
+                                    {c.status !== '정상' ? ` (${c.status})` : ''}
+                                  </option>
+                                ))}
+                              </select>
+                            );
+                          })()
+                        ) : (
+                          <span
+                            className={`adm-pill ${!customer.channelId || customer.channelId === '본사' ? 'gray' : 'teal'} max-w-full truncate`}
+                            title={getChannelName(customer.channelId)}
+                          >
+                            {getChannelName(customer.channelId)}
+                          </span>
+                        )}
                       </td>
 
                       <td style={{ width: `${columnWidths.name}px` }} className="truncate" title={customer.name}>
@@ -2353,6 +2442,30 @@ export default function LgCustomerManagement({
                           placeholder="YYMMDD"
                         />
                       </div>
+                      {isMasterAdmin && !channelId && (
+                        <div className="adm-field full">
+                          <label>담당 파트너 (채널 배정)</label>
+                          <select
+                            value={normalizeChannelId(editData.channelId)}
+                            onChange={(e) => setEditData({ ...editData, channelId: e.target.value })}
+                            className="adm-select"
+                          >
+                            <option value="본사">본사 (미배정)</option>
+                            {normalizeChannelId(editData.channelId) !== '본사' &&
+                              !channels?.some((c) => c.subdomain === normalizeChannelId(editData.channelId)) && (
+                                <option value={normalizeChannelId(editData.channelId)}>
+                                  {getChannelName(editData.channelId)}
+                                </option>
+                              )}
+                            {channels?.map((c) => (
+                              <option key={c._id} value={c.subdomain}>
+                                {c.channelName} ({c.subdomain})
+                                {c.status !== '정상' ? ` [${c.status}]` : ''}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      )}
                       <div className="adm-field full">
                         <div className="flex items-center justify-between">
                           <label>설치 주소</label>
