@@ -459,11 +459,8 @@ export default function LgComparePage({ shortId }: LgComparePageProps) {
                   <div className="px-4 pb-4 space-y-2">
                     <div className="flex items-stretch gap-1.5">
                       <div className="px-2.5 py-1.5 rounded bg-[#f8f5f6] border border-[#ebd8de] flex flex-col justify-center min-w-[104px]">
-                        <span className="text-[10px] font-bold text-neutral-500 leading-tight">
-                          할인 대상 : 효원상조 가입 고객
-                        </span>
-                        <span className="text-[12px] font-extrabold text-[#A50034] leading-tight mt-0.5">
-                          월 5,000원<span className="text-[10px] font-semibold text-neutral-500"> (1~48회)</span>
+                        <span className="text-[10.5px] font-bold text-[#A50034] leading-tight text-center">
+                          할인 대상 :<br />효원상조 가입 고객
                         </span>
                       </div>
                       <a
@@ -652,14 +649,8 @@ export default function LgComparePage({ shortId }: LgComparePageProps) {
         <div className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[480px] z-40 p-2.5 bg-white/95 backdrop-blur-md border-t border-neutral-200">
           <div className="flex items-stretch gap-1.5">
             <div className="px-2.5 py-1.5 rounded bg-[#f8f5f6] border border-[#ebd8de] flex flex-col justify-center shrink-0">
-              <span className="text-[10px] font-bold text-neutral-500 leading-tight">
-                할인 대상 : 효원상조 가입 고객
-              </span>
-              <span className="text-[12.5px] font-black text-[#A50034] leading-tight mt-0.5">
-                월 5,000원~
-              </span>
-              <span className="text-[9.5px] text-neutral-500 leading-tight">
-                1~48회 5천·이후 2.8만
+              <span className="text-[10.5px] font-bold text-[#A50034] leading-tight text-center">
+                할인 대상 :<br />효원상조 가입 고객
               </span>
             </div>
             <a
