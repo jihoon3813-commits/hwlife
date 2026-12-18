@@ -460,7 +460,7 @@ export default function LgComparePage({ shortId }: LgComparePageProps) {
                     <div className="flex items-stretch gap-1.5">
                       <div className="px-2.5 py-1.5 rounded bg-[#f8f5f6] border border-[#ebd8de] flex flex-col justify-center min-w-[104px]">
                         <span className="text-[10px] font-bold text-neutral-500 leading-tight">
-                          필수가입 상조(1구좌)
+                          할인 대상 : 효원상조 가입 고객
                         </span>
                         <span className="text-[12px] font-extrabold text-[#A50034] leading-tight mt-0.5">
                           월 5,000원<span className="text-[10px] font-semibold text-neutral-500"> (1~48회)</span>
@@ -653,7 +653,7 @@ export default function LgComparePage({ shortId }: LgComparePageProps) {
           <div className="flex items-stretch gap-1.5">
             <div className="px-2.5 py-1.5 rounded bg-[#f8f5f6] border border-[#ebd8de] flex flex-col justify-center shrink-0">
               <span className="text-[10px] font-bold text-neutral-500 leading-tight">
-                필수가입 상조(1구좌)
+                할인 대상 : 효원상조 가입 고객
               </span>
               <span className="text-[12.5px] font-black text-[#A50034] leading-tight mt-0.5">
                 월 5,000원~
