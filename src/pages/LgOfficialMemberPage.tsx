@@ -23,6 +23,7 @@ import {
   Info,
   Copy,
   Check,
+  PhoneCall,
 } from "lucide-react";
 import { api } from "../../convex/_generated/api";
 import {
@@ -571,6 +572,14 @@ export default function LgOfficialMemberPage() {
   const [memberMenuOpen, setMemberMenuOpen] = useState<boolean>(false);
   const [basisTooltipOpen, setBasisTooltipOpen] = useState<boolean>(false);
   const [careInfoOpen, setCareInfoOpen] = useState<boolean>(false);
+  const [quickConsultOpen, setQuickConsultOpen] = useState<boolean>(false);
+  const [qcName, setQcName] = useState<string>("");
+  const [qcPhone, setQcPhone] = useState<string>("");
+  const [qcWishModel, setQcWishModel] = useState<string>("");
+  const [qcMemo, setQcMemo] = useState<string>("");
+  const [qcAgree, setQcAgree] = useState<boolean>(false);
+  const [qcSubmitting, setQcSubmitting] = useState<boolean>(false);
+  const [qcDone, setQcDone] = useState<boolean>(false);
   const [visibleCount, setVisibleCount] = useState<number>(24);
   const [catScrollState, setCatScrollState] = useState({ left: false, right: false });
   const catScrollRef = useRef<HTMLDivElement>(null);
@@ -649,6 +658,7 @@ export default function LgOfficialMemberPage() {
     lightboxOpen: false,
     memberMenuOpen: false,
     exitConfirmOpen: false,
+    quickConsultOpen: false,
   });
 
   useEffect(() => {
@@ -662,6 +672,7 @@ export default function LgOfficialMemberPage() {
       lightboxOpen,
       memberMenuOpen,
       exitConfirmOpen,
+      quickConsultOpen,
     };
   }, [
     activeGroupId,
@@ -673,6 +684,7 @@ export default function LgOfficialMemberPage() {
     lightboxOpen,
     memberMenuOpen,
     exitConfirmOpen,
+    quickConsultOpen,
   ]);
 
   const pushModalHistory = (kind: "lightbox" | "cardGuide" | "careInfo" | "app" | "postcode") => {
@@ -798,6 +810,24 @@ export default function LgOfficialMemberPage() {
     setLightboxOpen(false);
     popModalHistoryIfActive("lightbox");
   };
+  const openQuickConsult = () => {
+    if (!memberSession) {
+      setGateStep("verify");
+      return;
+    }
+    setQcName(memberSession.isGuest ? "" : memberSession.name || "");
+    setQcPhone(formatPhoneNumber(memberSession.phone || ""));
+    setQcWishModel("");
+    setQcMemo("");
+    setQcAgree(false);
+    setQcDone(false);
+    setQuickConsultOpen(true);
+    pushModalHistory("quickConsult");
+  };
+  const closeQuickConsult = () => {
+    setQuickConsultOpen(false);
+    popModalHistoryIfActive("quickConsult");
+  };
 
   // Initialize root sentinel guard & popstate handler (PC + Mobile hardware back button support)
   useEffect(() => {
@@ -853,6 +883,10 @@ export default function LgOfficialMemberPage() {
       }
       if (cur.careInfoOpen) {
         setCareInfoOpen(false);
+        return;
+      }
+      if (cur.quickConsultOpen) {
+        setQuickConsultOpen(false);
         return;
       }
       if (cur.cardGuideOpen) {
@@ -920,6 +954,53 @@ export default function LgOfficialMemberPage() {
     activeGroupId ? { groupId: activeGroupId, fallbackSku: activeSku || undefined } : "skip"
   );
   const submitApplication = useMutation(api.lgOfficialCatalog.submitMemberApplication);
+  const createQuickInquiry = useMutation(api.inquiries.create);
+
+  const handleSubmitQuickConsult = async () => {
+    if (!memberSession) return;
+    const trimmedName = qcName.trim();
+    if (!trimmedName || trimmedName === "비회원") {
+      alert("성함을 직접 입력해 주세요.");
+      return;
+    }
+    if (qcPhone.replace(/\D/g, "").length < 10) {
+      alert("휴대폰 번호를 정확히 입력해 주세요.");
+      return;
+    }
+    if (!qcAgree) {
+      alert("상담 안내를 위한 개인정보 수집·이용에 동의해 주세요.");
+      return;
+    }
+    setQcSubmitting(true);
+    try {
+      const wishText = qcWishModel.trim();
+      const memoText = qcMemo.trim();
+      const msgParts = ["[빠른 상담 신청] 제품 선택: 상담 시 진행"];
+      if (wishText) msgParts.push(`희망 품목/모델: ${wishText}`);
+      if (memoText) msgParts.push(`문의: ${memoText}`);
+
+      await createQuickInquiry({
+        name: trimmedName,
+        phone: qcPhone.trim(),
+        productName: "[효원 회원전용] LG구독 빠른 상담 신청 (제품 상담 시 선택)",
+        appliance: wishText ? `상담 시 선택 (희망: ${wishText})` : "상담 시 제품 선택",
+        message: msgParts.join(" | "),
+        source: "lg_official_member",
+        inflow: "direct",
+        lgSubscribeConsult: "네",
+        gender: !memberSession.isGuest && memberSession.gender ? memberSession.gender : undefined,
+        birth: !memberSession.isGuest && memberSession.birth ? memberSession.birth : undefined,
+        address: !memberSession.isGuest && memberSession.address ? memberSession.address : undefined,
+        detailAddress:
+          !memberSession.isGuest && memberSession.detailAddress ? memberSession.detailAddress : undefined,
+      });
+      setQcDone(true);
+    } catch (err: any) {
+      alert(err?.message || "빠른 상담 신청 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.");
+    } finally {
+      setQcSubmitting(false);
+    }
+  };
 
   const allGroups = catalog?.groups || [];
   const categories = catalog?.categories || [];
@@ -2143,21 +2224,30 @@ export default function LgOfficialMemberPage() {
               </div>
             </div>
 
-            <div className="flex items-center gap-1.5 text-[12.5px] text-[#767676] relative">
-              <span>{todayKstLabel}</span>
-              <button
-                type="button"
-                onClick={() => setBasisTooltipOpen((v) => !v)}
-                className="text-[#999] hover:text-[#333] cursor-pointer"
-                aria-label="가격 산출 기준 안내"
-              >
-                <HelpCircle className="w-3.5 h-3.5" />
-              </button>
-              {basisTooltipOpen && (
-                <div className="absolute left-0 top-6 z-20 max-w-xs p-3 rounded-[10px] bg-white border border-[#e0e2e4] shadow-lg text-[11.5px] text-[#444] leading-relaxed">
-                  효원상조 회원 전용가는 동일 옵션의 공홈 정상 월 구독료에서 10% 할인 후 100원 미만 절사 기준입니다. 제휴카드 청구할인은 별도 조건 충족 시 예상 금액입니다.
-                </div>
-              )}
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[12.5px] text-[#767676] relative">
+              <div className="inline-flex items-center gap-1.5 shrink-0">
+                <span>{todayKstLabel}</span>
+                <button
+                  type="button"
+                  onClick={() => setBasisTooltipOpen((v) => !v)}
+                  className="text-[#999] hover:text-[#333] cursor-pointer"
+                  aria-label="가격 산출 기준 안내"
+                >
+                  <HelpCircle className="w-3.5 h-3.5" />
+                </button>
+                {basisTooltipOpen && (
+                  <div className="absolute left-0 top-6 z-20 max-w-xs p-3 rounded-[10px] bg-white border border-[#e0e2e4] shadow-lg text-[11.5px] text-[#444] leading-relaxed">
+                    효원상조 회원 전용가는 동일 옵션의 공홈 정상 월 구독료에서 10% 할인 후 100원 미만 절사 기준입니다. 제휴카드 청구할인은 별도 조건 충족 시 예상 금액입니다.
+                  </div>
+                )}
+              </div>
+              <span className="hidden sm:inline text-[#d4d8dc]">|</span>
+              <p className="inline-flex items-center gap-1.5 text-[12px] sm:text-[12.5px] text-[#5c6268] break-keep">
+                <Info className="w-3.5 h-3.5 text-[#da0f47] shrink-0" />
+                <span>
+                  조회되는 제품은 LG전자 공식 홈페이지 기준 <strong className="font-semibold text-[#222]">베스트 구독 제품</strong>이며, 이 외 모델도 신청 가능합니다. 자세한 내용은 상담 시 안내해 드립니다.
+                </span>
+              </p>
             </div>
 
             {!catalog ? (
@@ -2353,6 +2443,29 @@ export default function LgOfficialMemberPage() {
                 )}
               </>
             )}
+          </section>
+
+          {/* Bottom Quick Consultation Banner (product selection during consultation) */}
+          <section className="rounded-[20px] bg-[#f8f9fa] border border-[#e6e9ed] p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+            <div className="space-y-1.5">
+              <div className="text-[12px] font-bold text-[#da0f47]">
+                원하시는 모델이 목록에 없으신가요?
+              </div>
+              <h3 className="text-[19px] sm:text-[21px] font-black text-[#111] tracking-tight break-keep">
+                제품 선택은 상담 시 편하게 진행해 드립니다
+              </h3>
+              <p className="text-[13px] text-[#60676d] leading-relaxed break-keep">
+                조회되는 베스트 구독 제품 외 LG전자 공식 홈페이지 모델도 신청 가능하며, 자세한 조건과 혜택은 상담 시 안내해 드립니다.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={openQuickConsult}
+              className="inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-full bg-[#da0f47] hover:bg-[#b80c3b] text-white text-[14.5px] font-extrabold shadow-sm transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+            >
+              <PhoneCall className="w-4 h-4" />
+              빠른 상담 신청하기
+            </button>
           </section>
         </main>
       ) : (
@@ -4318,6 +4431,162 @@ export default function LgOfficialMemberPage() {
                 나가기
               </button>
             </div>
+          </div>
+        </div>
+      )}
+      {/* Quick Consultation Modal (Product Selection During Consultation) */}
+      {quickConsultOpen && (
+        <div
+          className="fixed inset-0 z-[140] bg-black/55 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          onClick={closeQuickConsult}
+        >
+          <div
+            className="bg-white rounded-[20px] w-full max-w-[460px] max-h-[90vh] flex flex-col overflow-hidden shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-6 py-4 border-b border-[#eceff1] flex items-center justify-between shrink-0">
+              <div className="flex items-center gap-2">
+                <PhoneCall className="w-4 h-4 text-[#da0f47]" />
+                <h3 className="text-[17px] font-black text-[#111]">빠른 상담 신청</h3>
+              </div>
+              <button
+                type="button"
+                onClick={closeQuickConsult}
+                className="p-1.5 rounded-lg hover:bg-[#f4f5f6] text-[#555] cursor-pointer"
+                aria-label="닫기"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {qcDone ? (
+              <div className="p-7 text-center space-y-5">
+                <div className="w-14 h-14 mx-auto rounded-full bg-[#eaf7f0] flex items-center justify-center">
+                  <CheckCircle2 className="w-8 h-8 text-[#1a7f4e]" />
+                </div>
+                <div className="space-y-1.5">
+                  <h4 className="text-[19px] font-black text-[#111]">빠른 상담 신청이 접수되었습니다</h4>
+                  <p className="text-[13.5px] text-[#5f666c] leading-relaxed break-keep">
+                    담당 상담사가 빠른 시일 내 연락드려
+                    <br />
+                    원하시는 제품 선택과 회원 혜택을 안내해 드리겠습니다.
+                  </p>
+                </div>
+                <div className="rounded-[12px] bg-[#f7f8fa] p-4 text-left text-[12.5px] space-y-1.5">
+                  <div className="flex justify-between gap-3">
+                    <span className="text-[#767676]">신청자</span>
+                    <strong className="text-[#111]">{qcName.trim()}</strong>
+                  </div>
+                  <div className="flex justify-between gap-3">
+                    <span className="text-[#767676]">연락처</span>
+                    <strong className="text-[#111] tabular-nums">{qcPhone.trim()}</strong>
+                  </div>
+                  <div className="flex justify-between gap-3">
+                    <span className="text-[#767676]">제품 선택</span>
+                    <strong className="text-[#da0f47] text-right">
+                      {qcWishModel.trim() ? `상담 시 진행 (희망: ${qcWishModel.trim()})` : "상담 시 진행"}
+                    </strong>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={closeQuickConsult}
+                  className="w-full py-3 rounded-[12px] bg-[#1a1c1e] hover:bg-[#333638] text-white text-[14px] font-bold cursor-pointer"
+                >
+                  확인
+                </button>
+              </div>
+            ) : (
+              <>
+                <div className="p-6 overflow-y-auto hide-scrollbar space-y-4 text-[13.5px]">
+                  <div className="rounded-[12px] bg-[#fff5f7] border border-[#f5d0da] px-4 py-3 text-[12.5px] text-[#7a1d35] leading-relaxed break-keep">
+                    제품 선택은 <strong>상담 시 전문 상담사와 함께 진행</strong>됩니다. 베스트 목록 외 LG전자 공식 홈페이지 모델도 편하게 문의해 주세요.
+                  </div>
+
+                  <label className="block space-y-1.5">
+                    <span className="text-[12.5px] font-bold text-[#222]">
+                      성함 <span className="text-[#da0f47]">*</span>
+                    </span>
+                    <input
+                      value={qcName}
+                      onChange={(e) => setQcName(e.target.value)}
+                      placeholder="성함을 입력해 주세요"
+                      className="w-full px-3.5 py-2.5 rounded-[10px] border border-[#d6d9dd] outline-none focus:border-[#111]"
+                    />
+                  </label>
+
+                  <label className="block space-y-1.5">
+                    <span className="text-[12.5px] font-bold text-[#222]">
+                      휴대폰 번호 <span className="text-[#da0f47]">*</span>
+                    </span>
+                    <input
+                      value={qcPhone}
+                      onChange={(e) => setQcPhone(formatPhoneNumber(e.target.value))}
+                      inputMode="numeric"
+                      maxLength={13}
+                      placeholder="010-1234-5678"
+                      className="w-full px-3.5 py-2.5 rounded-[10px] border border-[#d6d9dd] outline-none focus:border-[#111] tabular-nums"
+                    />
+                  </label>
+
+                  <label className="block space-y-1.5">
+                    <span className="text-[12.5px] font-bold text-[#222]">
+                      관심 품목 / 모델명 <span className="text-[#888] font-medium">(선택)</span>
+                    </span>
+                    <input
+                      value={qcWishModel}
+                      onChange={(e) => setQcWishModel(e.target.value)}
+                      placeholder="예: 정수기, 냉장고 또는 모델명 (상담 시 선택 가능)"
+                      className="w-full px-3.5 py-2.5 rounded-[10px] border border-[#d6d9dd] outline-none focus:border-[#111]"
+                    />
+                  </label>
+
+                  <label className="block space-y-1.5">
+                    <span className="text-[12.5px] font-bold text-[#222]">
+                      상담 요청 메모 <span className="text-[#888] font-medium">(선택)</span>
+                    </span>
+                    <textarea
+                      value={qcMemo}
+                      onChange={(e) => setQcMemo(e.target.value)}
+                      rows={2}
+                      maxLength={200}
+                      placeholder="예: 오후 통화 희망, 기존 가전 수거 여부 문의 등"
+                      className="w-full px-3.5 py-2.5 rounded-[10px] border border-[#d6d9dd] outline-none focus:border-[#111] resize-none"
+                    />
+                  </label>
+
+                  <label className="flex items-start gap-2 text-[12px] text-[#4c544f] cursor-pointer pt-1">
+                    <input
+                      type="checkbox"
+                      checked={qcAgree}
+                      onChange={(e) => setQcAgree(e.target.checked)}
+                      className="mt-0.5 w-4 h-4 accent-[#da0f47] shrink-0"
+                    />
+                    <span>[필수] 빠른 상담 안내를 위한 성명·연락처 수집 및 이용에 동의합니다.</span>
+                  </label>
+                </div>
+
+                <div className="px-6 py-4 border-t border-[#eceff1] flex items-center gap-2.5 shrink-0 bg-[#fafbfc]">
+                  <button
+                    type="button"
+                    onClick={closeQuickConsult}
+                    className="flex-1 py-3 rounded-[12px] border border-[#d6d9dd] bg-white text-[14px] font-bold text-[#333] hover:bg-[#f4f5f6] cursor-pointer"
+                  >
+                    취소
+                  </button>
+                  <button
+                    type="button"
+                    disabled={qcSubmitting}
+                    onClick={handleSubmitQuickConsult}
+                    className="flex-[1.5] py-3 rounded-[12px] bg-[#da0f47] hover:bg-[#b80c3b] text-white text-[14px] font-extrabold cursor-pointer disabled:opacity-50"
+                  >
+                    {qcSubmitting ? "접수 중..." : "상담 신청하기"}
+                  </button>
+                </div>
+              </>
+            )}
           </div>
         </div>
       )}
