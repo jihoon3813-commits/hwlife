@@ -1589,9 +1589,6 @@ export default function LgOfficialMemberPage() {
                 placeholder="휴대폰 번호 (예: 010-1234-5678)"
                 className="w-full px-3.5 py-2.5 border border-[#d6dcd7] rounded-[10px] text-[14px]"
               />
-              <p className="text-[11.5px] text-[#666e69] -mt-2 px-0.5">
-                비회원 이용 시 이름에 <strong className="text-[#1f2421]">비회원</strong>을 입력하고, 휴대폰 번호는 임의 또는 실제 번호를 입력해 주세요.
-              </p>
               <label className="flex items-start gap-2 text-[12px] text-[#4c544f] cursor-pointer">
                 <input
                   type="checkbox"
