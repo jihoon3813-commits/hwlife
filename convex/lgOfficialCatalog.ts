@@ -2495,3 +2495,65 @@ export const clearAllSampleProducts = mutation({
     return { deleted };
   },
 });
+
+function normalizePhoneDigits(raw?: string | null): string {
+  const digits = (raw || "").replace(/\D/g, "");
+  if (digits.startsWith("82") && digits.length >= 11) {
+    return `0${digits.slice(2)}`;
+  }
+  return digits;
+}
+
+/**
+ * 회원/비회원 로그인 자격 확인
+ * - 비회원: 이름 === "비회원" + 유효한 휴대폰 번호(10자리 이상)면 조회 없이 허용
+ * - 효원 어드민 회원: 고객관리 / 고객관리(LG구독)(inquiries 테이블)에서 성명 + 휴대폰 숫자 일치 시 허용
+ * - 효원상조 회원: TODO(효원전산 연동) 미매칭 시 효원전산 회원 API와 추가 대조
+ */
+export const verifyMemberEligibility = query({
+  args: {
+    name: v.string(),
+    phone: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const trimmedName = args.name.trim();
+    const phoneDigits = normalizePhoneDigits(args.phone);
+    if (!trimmedName || phoneDigits.length < 10) {
+      return { ok: false as const, matchType: null, reason: "invalid_input" as const, prefill: null };
+    }
+
+    if (trimmedName === "비회원") {
+      return { ok: true as const, matchType: "guest" as const, reason: null, prefill: null };
+    }
+
+    const candidates = await ctx.db
+      .query("inquiries")
+      .withIndex("by_name", (q) => q.eq("name", trimmedName))
+      .order("desc")
+      .take(50);
+
+    const matchedRows = candidates.filter(
+      (row) => normalizePhoneDigits(row.phone) === phoneDigits
+    );
+
+    if (matchedRows.length > 0) {
+      const pick = (key: "gender" | "birth" | "address" | "detailAddress") =>
+        matchedRows.find((r) => (r[key] || "").trim())?.[key]?.trim() || "";
+      return {
+        ok: true as const,
+        matchType: "admin_member" as const,
+        reason: null,
+        prefill: {
+          gender: pick("gender"),
+          birth: pick("birth"),
+          address: pick("address"),
+          detailAddress: pick("detailAddress"),
+        },
+      };
+    }
+
+    // TODO(효원전산 연동): 어드민 고객관리에 등록되지 않은 성명은 효원상조 전산 회원 API와 대조 후
+    // 일치 시 { ok: true, matchType: "hyowon_member", reason: null, prefill } 반환하도록 연결
+    return { ok: false as const, matchType: null, reason: "not_found" as const, prefill: null };
+  },
+});

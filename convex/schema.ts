@@ -183,7 +183,9 @@ export default defineSchema({
     ),
     lgOfficialReceiptNo: v.optional(v.string()),
     lgOfficialSummary: v.optional(v.any()),
-  }).index("by_requestKey", ["requestKey"]),
+  })
+    .index("by_requestKey", ["requestKey"])
+    .index("by_name", ["name"]),
   shorts: defineTable({
     title: v.string(),
     length: v.string(),

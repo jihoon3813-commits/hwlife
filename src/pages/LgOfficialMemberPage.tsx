@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect, useRef } from "react";
-import { useQuery, useMutation } from "convex/react";
+import { useQuery, useMutation, useConvex } from "convex/react";
 import {
   Search,
   ChevronLeft,
@@ -54,6 +54,7 @@ interface VerifiedMemberSession {
   consentVersion: string;
   isDevMock: boolean;
   isGuest?: boolean;
+  memberType?: "guest" | "admin_member" | "hyowon_member";
 }
 
 const CONSENT_VERSION = "2026-12-v1";
@@ -490,6 +491,7 @@ function LgSubscribeHyowonLogo({ compact = false }: { compact?: boolean }) {
 }
 
 export default function LgOfficialMemberPage() {
+  const convex = useConvex();
   const params = useMemo(() => new URLSearchParams(window.location.search), []);
   const initialEntry = params.get("entry") === "1";
   const initialModel = useMemo(() => {
@@ -544,6 +546,8 @@ export default function LgOfficialMemberPage() {
   const [gateZipcode, setGateZipcode] = useState("");
   const [gateDetailAddress, setGateDetailAddress] = useState("");
   const [gateError, setGateError] = useState<string | null>(null);
+  const [gateChecking, setGateChecking] = useState(false);
+  const [gateMatchedType, setGateMatchedType] = useState<"admin_member" | "hyowon_member" | null>(null);
   const [postcodeTarget, setPostcodeTarget] = useState<"delivery" | "gate" | "contractor" | null>(null);
   const gateDetailInputRef = useRef<HTMLInputElement>(null);
   const recvDetailInputRef = useRef<HTMLInputElement>(null);
@@ -1013,9 +1017,9 @@ export default function LgOfficialMemberPage() {
         action: () => openCardGuide(),
       },
       {
-        eyebrow: "정직한 요금 기준",
-        title: "일반가 · 효원가",
-        highlight: "제휴카드 분리 안내",
+        eyebrow: "추가 할인 혜택",
+        title: "제휴카드 할인 정책",
+        highlight: "한눈에 비교 안내",
         cta: "제휴카드 비교하기",
         image: "/lg-members-assets/hero-home.webp",
         bg: "from-[#edf1ee] via-[#e9eeeb] to-[#dde5e0]",
@@ -1640,7 +1644,8 @@ export default function LgOfficialMemberPage() {
               {gateError && <p className="text-[12px] text-[#c0392b] font-semibold">{gateError}</p>}
               <button
                 type="button"
-                onClick={() => {
+                disabled={gateChecking}
+                onClick={async () => {
                   const trimmedName = gateName.trim();
                   const isGuestLogin = trimmedName === "비회원";
                   if (!trimmedName) {
@@ -1657,7 +1662,7 @@ export default function LgOfficialMemberPage() {
                   }
                   setGateError(null);
                   if (isGuestLogin) {
-                    // 비회원 로그인: 효원전산 대조 없이 즉시 입장하며, 실제 신청자 정보는 신청 모달에서 직접 입력받습니다.
+                    // 비회원 로그인: 효원전산/어드민 조회 없이 즉시 입장하며, 실제 신청자 정보는 신청 모달에서 직접 입력받습니다.
                     setMemberSession({
                       name: "비회원",
                       phone: gatePhone.trim(),
@@ -1668,15 +1673,55 @@ export default function LgOfficialMemberPage() {
                       consentVersion: CONSENT_VERSION,
                       isDevMock: true,
                       isGuest: true,
+                      memberType: "guest",
                     });
                     return;
                   }
-                  // TODO(효원전산 연동): 실제 성명 입력 시 효원전산 회원 DB API와 성명·휴대폰 번호 비교 후 통과하도록 연결
-                  setGateStep("info");
+                  setGateChecking(true);
+                  try {
+                    const result = await convex.query(api.lgOfficialCatalog.verifyMemberEligibility, {
+                      name: trimmedName,
+                      phone: gatePhone.trim(),
+                    });
+                    if (!result?.ok || !result.matchType) {
+                      setGateError(
+                        "등록된 효원상조/어드민 회원 정보를 찾을 수 없습니다. 성함과 휴대폰 번호를 다시 확인해 주세요."
+                      );
+                      return;
+                    }
+                    setGateMatchedType(
+                      result.matchType === "hyowon_member" ? "hyowon_member" : "admin_member"
+                    );
+                    if (result.prefill) {
+                      if (result.prefill.gender === "남성" || result.prefill.gender === "여성") {
+                        setGateGender(result.prefill.gender);
+                      }
+                      if (result.prefill.birth) {
+                        setGateBirth(formatBirthHyphen(result.prefill.birth));
+                      }
+                      if (result.prefill.address) {
+                        const zipMatch = result.prefill.address.match(/^\[(\d{5})\]\s*(.*)$/);
+                        setGateZipcode(zipMatch ? zipMatch[1] : "");
+                        setGateAddress(zipMatch ? zipMatch[2] : result.prefill.address);
+                      }
+                      if (result.prefill.detailAddress) {
+                        setGateDetailAddress(result.prefill.detailAddress);
+                      }
+                    }
+                    setGateStep("info");
+                  } catch (err: any) {
+                    setGateError(err?.message || "회원 확인 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.");
+                  } finally {
+                    setGateChecking(false);
+                  }
                 }}
-                className="w-full py-3 rounded-[10px] bg-[#1f2421] text-white font-bold text-[14px] cursor-pointer hover:bg-[#333b36]"
+                className="w-full py-3 rounded-[10px] bg-[#1f2421] text-white font-bold text-[14px] cursor-pointer hover:bg-[#333b36] disabled:opacity-60 disabled:cursor-wait"
               >
-                {gateName.trim() === "비회원" ? "비회원으로 둘러보기" : "회원 확인하기"}
+                {gateChecking
+                  ? "회원 정보 확인 중..."
+                  : gateName.trim() === "비회원"
+                    ? "비회원으로 둘러보기"
+                    : "회원 확인하기"}
               </button>
             </div>
           ) : (
@@ -1770,7 +1815,9 @@ export default function LgOfficialMemberPage() {
                     address: gateZipcode ? `[${gateZipcode}] ${gateAddress.trim()}` : gateAddress.trim(),
                     detailAddress: gateDetailAddress.trim(),
                     consentVersion: CONSENT_VERSION,
-                    isDevMock: true,
+                    isDevMock: false,
+                    isGuest: false,
+                    memberType: gateMatchedType || "admin_member",
                   });
                 }}
                 className="w-full py-3 rounded-[10px] bg-[#da0f47] text-white font-bold text-[14px] cursor-pointer"
@@ -1864,7 +1911,11 @@ export default function LgOfficialMemberPage() {
                         {memberSession.name}
                       </div>
                       <div className="text-[11px] text-[#777] mt-0.5">
-                        {memberSession.isGuest ? "비회원 로그인 중" : "효원 회원 인증 완료"}
+                        {memberSession.isGuest
+                          ? "비회원 로그인 중"
+                          : memberSession.memberType === "admin_member"
+                            ? "효원 어드민 회원 인증 완료"
+                            : "효원상조 회원 인증 완료"}
                       </div>
                     </div>
                     <button
@@ -1876,6 +1927,7 @@ export default function LgOfficialMemberPage() {
                         setGateName("");
                         setGatePhone("");
                         setGateLookupAgree(false);
+                        setGateMatchedType(null);
                         setGateError(null);
                       }}
                       className="w-full px-3.5 py-2 text-left text-[#c0392b] font-semibold hover:bg-[#faf5f5] flex items-center gap-1.5 cursor-pointer"
