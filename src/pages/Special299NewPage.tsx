@@ -2192,9 +2192,6 @@ export default function Special299NewPage({
       {drawerMode !== null && (
         <div
           className="s299-drawer-backdrop"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) closeDrawer();
-          }}
         >
           <div
             ref={drawerRef}

@@ -203,7 +203,6 @@ export default function LgDiscountInviteSmsModal({
       className="fixed inset-0 z-[160] bg-black/50 flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
-      onClick={onClose}
     >
       <div
         className="bg-white rounded-[16px] w-full max-w-[820px] max-h-[92vh] flex flex-col overflow-hidden shadow-2xl"

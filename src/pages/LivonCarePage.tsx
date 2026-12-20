@@ -1454,9 +1454,6 @@ export default function LivonCarePage({
       {isConsultOpen && (
         <div 
           className="livon-modal-backdrop" 
-          onClick={(e) => {
-            if (e.target === e.currentTarget) closeConsult();
-          }}
         >
           <div className="livon-modal-container" role="dialog" aria-labelledby="consult-title">
             <button 
@@ -1599,9 +1596,6 @@ export default function LivonCarePage({
       {isPrivacyOpen && (
         <div 
           className="livon-modal-backdrop" 
-          onClick={(e) => {
-            if (e.target === e.currentTarget) closePrivacy();
-          }}
         >
           <div className="livon-modal-container" role="dialog" aria-labelledby="privacy-title">
             <button 
@@ -1641,7 +1635,6 @@ export default function LivonCarePage({
         {isSpecModalOpen && selectedSpecProduct && (
           <div 
             className="livon-spec-modal-backdrop"
-            onClick={closeSpecModal}
           >
             <motion.div
               initial={{ opacity: 0, scale: 0.96, y: 15 }}

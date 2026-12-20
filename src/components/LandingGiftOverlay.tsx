@@ -694,7 +694,6 @@ export function GiftDetailModal({
       role="dialog"
       aria-modal="true"
       aria-label={`${gift.name} 상세 안내`}
-      onClick={onClose}
     >
       <div
         className="w-full max-w-xl max-h-[90vh] bg-[#fbf6ee] text-[#2b2119] rounded-2xl overflow-hidden shadow-2xl border border-[#dccfbc] flex flex-col"
@@ -841,7 +840,6 @@ export function GiftConsultModal({
   return (
     <div
       className="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-center justify-center p-4"
-      onClick={onClose}
     >
       <div
         className="w-full max-w-md bg-white rounded-2xl overflow-hidden shadow-2xl border border-[#e6eae3]"

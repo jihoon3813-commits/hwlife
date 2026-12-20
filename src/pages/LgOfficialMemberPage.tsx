@@ -408,7 +408,6 @@ function DaumPostcodeModal({
       role="dialog"
       aria-modal="true"
       aria-label="주소 검색"
-      onClick={onClose}
     >
       <div
         className="bg-white sm:rounded-[18px] w-full max-w-[520px] h-full sm:h-[620px] flex flex-col overflow-hidden shadow-2xl"
@@ -4403,7 +4402,6 @@ export default function LgOfficialMemberPage() {
           className="fixed inset-0 z-[150] bg-black/55 flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
-          onClick={() => setExitConfirmOpen(false)}
         >
           <div
             className="bg-white rounded-[18px] w-full max-w-[340px] p-6 text-center space-y-4 shadow-2xl"
@@ -4442,7 +4440,6 @@ export default function LgOfficialMemberPage() {
           className="fixed inset-0 z-[140] bg-black/55 flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
-          onClick={closeQuickConsult}
         >
           <div
             className="bg-white rounded-[20px] w-full max-w-[460px] max-h-[90vh] flex flex-col overflow-hidden shadow-2xl"

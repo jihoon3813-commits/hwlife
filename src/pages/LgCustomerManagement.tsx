@@ -2050,7 +2050,7 @@ export default function LgCustomerManagement({
 
       {/* Slide-over LG Customer Detail Drawer */}
       {selectedCustomer && (
-        <div className="adm-drawer-overlay" onClick={() => setSelectedCustomer(null)}>
+        <div className="adm-drawer-overlay">
           <div className="adm-drawer !max-w-[820px]" onClick={(e) => e.stopPropagation()}>
             <div className="adm-drawer-head">
               <div>

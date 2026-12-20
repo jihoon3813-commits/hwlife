@@ -836,7 +836,7 @@ ${companyPhone ? `문의: 효원상조 ${companyPhone}` : ''}`.trim(),
 
       {/* Slide-over Detail Drawer */}
       {selectedCustomer && (
-        <div className="adm-drawer-overlay" onClick={() => setSelectedCustomer(null)}>
+        <div className="adm-drawer-overlay">
           <div className="adm-drawer !max-w-[820px]" onClick={(e) => e.stopPropagation()}>
             {/* Drawer Header */}
             <div className="adm-drawer-head">

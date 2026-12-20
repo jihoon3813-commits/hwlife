@@ -832,7 +832,6 @@ export default function LgCareCatalogModal({
       {selectedProduct && (
         <div 
           className="fixed inset-0 z-60 flex items-center justify-center p-0 sm:p-4 bg-black/70 backdrop-blur-xs animate-in fade-in zoom-in duration-200"
-          onClick={handleCloseProductDetail}
         >
           <div 
             className="bg-white rounded-none sm:rounded-3xl w-full max-w-2xl h-[100dvh] sm:h-auto sm:max-h-[92vh] flex flex-col shadow-2xl border-0 sm:border border-[#dce1d9] overflow-hidden"

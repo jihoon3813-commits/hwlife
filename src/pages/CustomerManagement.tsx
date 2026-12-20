@@ -1808,7 +1808,7 @@ export default function CustomerManagement({
 
       {/* Slide-over Customer Detail Drawer (Sono Partner Center Style) */}
       {selectedCustomer && (
-        <div className="adm-drawer-overlay" onClick={() => setSelectedCustomer(null)}>
+        <div className="adm-drawer-overlay">
           <div className="adm-drawer !max-w-[660px]" onClick={(e) => e.stopPropagation()}>
             <div className="adm-drawer-head">
               <div>

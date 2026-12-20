@@ -834,7 +834,6 @@ export default function GiftManagement() {
       {isDrawerOpen && (
         <div
           className="fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-blur-[1px]"
-          onClick={() => setIsDrawerOpen(false)}
         >
           <div
             className="w-full max-w-lg bg-white h-full overflow-y-auto shadow-2xl flex flex-col"

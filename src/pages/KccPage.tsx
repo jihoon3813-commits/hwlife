@@ -1366,7 +1366,6 @@ export default function KccPage({ channelSubdomain }: { channelSubdomain?: strin
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              onClick={() => setIsContactModalOpen(false)}
               className="absolute inset-0 bg-black/60 backdrop-blur-sm"
             />
             <motion.div 

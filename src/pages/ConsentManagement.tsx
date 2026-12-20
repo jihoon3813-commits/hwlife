@@ -484,7 +484,6 @@ export default function ConsentManagement({ channelId }: { channelId?: string })
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              onClick={() => setPreviewCustomer(null)}
               className="absolute inset-0 bg-[#19312b]/40 backdrop-blur-xs"
             />
 

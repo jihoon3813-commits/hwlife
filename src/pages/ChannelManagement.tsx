@@ -422,7 +422,7 @@ export default function ChannelManagement({
 
       {/* Slide-over Drawer for Create / Edit Channel */}
       {isModalOpen && (
-        <div className="adm-drawer-overlay" onClick={() => setIsModalOpen(false)}>
+        <div className="adm-drawer-overlay">
           <form
             onSubmit={handleSubmit}
             className="adm-drawer !max-w-[560px]"

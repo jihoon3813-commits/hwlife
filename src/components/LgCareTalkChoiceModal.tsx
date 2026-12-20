@@ -139,7 +139,6 @@ export default function LgCareTalkChoiceModal({
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/55 backdrop-blur-xs"
-      onClick={handleClose}
     >
       <div
         className="bg-white rounded-[22px] w-full max-w-[820px] shadow-2xl overflow-hidden grid grid-cols-1 md:grid-cols-[310px_1fr] relative"

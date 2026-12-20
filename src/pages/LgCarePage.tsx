@@ -2860,7 +2860,6 @@ export default function LgCarePage({ channelSubdomain, landingPath = '/care' }: 
       {/* Product Detail Interactive Modal ([구독] 탭 vs [효원특가] 탭) */}
       {selectedProduct && (
         <div 
-          onClick={handleCloseProductModal}
           className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-1.5 sm:p-4 overflow-y-auto overscroll-contain"
         >
           <div 
@@ -4395,7 +4394,6 @@ export default function LgCarePage({ channelSubdomain, landingPath = '/care' }: 
       {/* Premium Discount Code Modal */}
       {isDiscountModalOpen && (
         <div 
-          onClick={closeDiscountModal}
           className="fixed inset-0 z-[100] flex items-start sm:items-center justify-center p-3 sm:p-4 bg-black/75 backdrop-blur-md overflow-y-auto pt-6 sm:pt-4 pb-24 sm:pb-4 animate-in fade-in duration-200"
         >
           <div 
@@ -4566,7 +4564,6 @@ export default function LgCarePage({ channelSubdomain, landingPath = '/care' }: 
       {/* Luxury Auth Success Celebration Modal */}
       {authSuccessData && (
         <div 
-          onClick={() => setAuthSuccessData(null)}
           className="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200"
         >
           <div 
