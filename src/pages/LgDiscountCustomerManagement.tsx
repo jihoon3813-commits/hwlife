@@ -113,9 +113,10 @@ export default function LgDiscountCustomerManagement({
 
   // Filters
   const [searchQuery, setSearchQuery] = useState('');
-  const [memberTypeFilter, setMemberTypeFilter] = useState<'all' | 'admin_member' | 'hyowon_existing'>('all');
+  const [memberTypeFilter, setMemberTypeFilter] = useState<'all' | 'admin_member' | 'hyowon_existing' | 'guest'>('all');
   const [proofFilter, setProofFilter] = useState<'all' | 'attached' | 'missing'>('all');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [savedToast, setSavedToast] = useState<string | null>(null);
 
   // Drawer & modal state
   const [selectedCustomer, setSelectedCustomer] = useState<any | null>(null);
@@ -164,8 +165,24 @@ export default function LgDiscountCustomerManagement({
     ? channels?.find((c) => c.subdomain === channelId)?.channelName || channelId
     : '본사 관리자';
 
-  const getMemberType = (c: any): 'admin_member' | 'hyowon_existing' =>
-    c?.lgDiscountMemberType === 'admin_member' ? 'admin_member' : 'hyowon_existing';
+  const getMemberType = (c: any): 'admin_member' | 'hyowon_existing' | 'guest' => {
+    if (c?.lgDiscountMemberType === 'admin_member') return 'admin_member';
+    if (c?.lgDiscountMemberType === 'guest') return 'guest';
+    return 'hyowon_existing';
+  };
+
+  const renderMemberTypeBadge = (type: 'admin_member' | 'hyowon_existing' | 'guest', compact = true) => {
+    const cls = compact
+      ? 'inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold border whitespace-nowrap'
+      : 'px-2 py-0.5 rounded-full text-[10.5px] font-bold border whitespace-nowrap';
+    if (type === 'admin_member') {
+      return <span className={`${cls} bg-[#e6effa] text-[#1f4d82] border-[#c7daf2]`}>어드민 고객</span>;
+    }
+    if (type === 'guest') {
+      return <span className={`${cls} bg-[#f1effb] text-[#5142a1] border-[#d8d2f4]`}>비회원 고객</span>;
+    }
+    return <span className={`${cls} bg-[#e8f4ee] text-[#22594a] border-[#c8e1d5]`}>기존 효원고객</span>;
+  };
 
   const getProofCount = (c: any): number =>
     Array.isArray(c?.hyowonProofFiles) ? c.hyowonProofFiles.length : 0;
@@ -173,9 +190,10 @@ export default function LgDiscountCustomerManagement({
   const summary = useMemo(() => {
     const total = discountCustomers.length;
     const adminMember = discountCustomers.filter((c) => getMemberType(c) === 'admin_member').length;
-    const hyowonExisting = total - adminMember;
+    const guest = discountCustomers.filter((c) => getMemberType(c) === 'guest').length;
+    const hyowonExisting = total - adminMember - guest;
     const proofAttached = discountCustomers.filter((c) => getProofCount(c) > 0).length;
-    return { total, adminMember, hyowonExisting, proofAttached };
+    return { total, adminMember, hyowonExisting, guest, proofAttached };
   }, [discountCustomers]);
 
   const filteredList = useMemo(() => {
@@ -369,7 +387,9 @@ ${companyPhone ? `문의: 효원상조 ${companyPhone}` : ''}`.trim(),
       }
       await updateInquiry(updates);
       setEditMemo('');
-      alert('저장되었습니다.');
+      setSelectedCustomer(null);
+      setSavedToast('수정사항이 저장되었습니다.');
+      setTimeout(() => setSavedToast(null), 2600);
     } catch (err: any) {
       alert(err?.message || '저장 중 오류가 발생했습니다.');
     } finally {
@@ -496,51 +516,67 @@ ${companyPhone ? `문의: 효원상조 ${companyPhone}` : ''}`.trim(),
             </span>
           </h1>
           <p className="text-[12.5px] text-[#6d7c74] mt-1">
-            효원 회원전용 할인 랜딩 신청 고객(기존 효원고객 / 어드민 회원)과 효원계약 증빙 파일을 관리합니다.
+            효원 회원전용 할인 랜딩 신청 고객(기존 효원고객 / 어드민 고객 / 비회원 고객)과 효원계약 증빙 파일을 관리합니다.
           </p>
         </div>
+        {savedToast && (
+          <div className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[10px] bg-[#eaf7f0] border border-[#a9dbb9] text-[12.5px] font-bold text-[#175e38]">
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            {savedToast}
+          </div>
+        )}
       </div>
 
       {/* KPI Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
         <div className="adm-panel p-4 bg-white">
           <div className="flex items-center justify-between text-[12px] text-[#68776f] font-semibold">
-            <span>전체 구독할인 신청</span>
+            <span>전체 신청</span>
             <Users className="w-4 h-4 text-[#295e52]" />
           </div>
-          <div className="text-[26px] font-extrabold text-[#1f332c] mt-1.5 tabular-nums">
+          <div className="text-[24px] font-extrabold text-[#1f332c] mt-1.5 tabular-nums">
             {summary.total}
-            <span className="text-[13px] font-semibold text-[#7a877f] ml-1">명</span>
+            <span className="text-[12.5px] font-semibold text-[#7a877f] ml-1">명</span>
           </div>
         </div>
         <div className="adm-panel p-4 !bg-[#f5f8fd] !border-[#d4e0f0]">
           <div className="flex items-center justify-between text-[12px] text-[#2f5580] font-semibold">
-            <span>어드민 회원 (결합 연동)</span>
+            <span>어드민 고객</span>
             <UserCheck className="w-4 h-4 text-[#2f5580]" />
           </div>
-          <div className="text-[26px] font-extrabold text-[#1d3e63] mt-1.5 tabular-nums">
+          <div className="text-[24px] font-extrabold text-[#1d3e63] mt-1.5 tabular-nums">
             {summary.adminMember}
-            <span className="text-[13px] font-semibold text-[#557394] ml-1">명</span>
+            <span className="text-[12.5px] font-semibold text-[#557394] ml-1">명</span>
           </div>
         </div>
         <div className="adm-panel p-4 !bg-[#f3f8f5] !border-[#cfe0d5]">
           <div className="flex items-center justify-between text-[12px] text-[#295e52] font-semibold">
-            <span>기존 효원고객 (단독)</span>
+            <span>기존 효원고객</span>
             <ShieldCheck className="w-4 h-4 text-[#295e52]" />
           </div>
-          <div className="text-[26px] font-extrabold text-[#1e463b] mt-1.5 tabular-nums">
+          <div className="text-[24px] font-extrabold text-[#1e463b] mt-1.5 tabular-nums">
             {summary.hyowonExisting}
-            <span className="text-[13px] font-semibold text-[#567a6e] ml-1">명</span>
+            <span className="text-[12.5px] font-semibold text-[#567a6e] ml-1">명</span>
+          </div>
+        </div>
+        <div className="adm-panel p-4 !bg-[#f6f4fc] !border-[#ddd7f2]">
+          <div className="flex items-center justify-between text-[12px] text-[#5142a1] font-semibold">
+            <span>비회원 고객</span>
+            <Users className="w-4 h-4 text-[#5142a1]" />
+          </div>
+          <div className="text-[24px] font-extrabold text-[#3c2f80] mt-1.5 tabular-nums">
+            {summary.guest}
+            <span className="text-[12.5px] font-semibold text-[#7669bd] ml-1">명</span>
           </div>
         </div>
         <div className="adm-panel p-4 !bg-[#fdf9f0] !border-[#e8dcc0]">
           <div className="flex items-center justify-between text-[12px] text-[#8a601b] font-semibold">
-            <span>효원계약 증빙 첨부</span>
+            <span>효원계약 증빙</span>
             <Paperclip className="w-4 h-4 text-[#8a601b]" />
           </div>
-          <div className="text-[26px] font-extrabold text-[#6b4810] mt-1.5 tabular-nums">
+          <div className="text-[24px] font-extrabold text-[#6b4810] mt-1.5 tabular-nums">
             {summary.proofAttached}
-            <span className="text-[13px] font-semibold text-[#9a7942] ml-1">/ {summary.total}</span>
+            <span className="text-[12.5px] font-semibold text-[#9a7942] ml-1">/ {summary.total}</span>
           </div>
         </div>
       </div>
@@ -558,12 +594,13 @@ ${companyPhone ? `문의: 효원상조 ${companyPhone}` : ''}`.trim(),
             />
           </div>
 
-          <div className="inline-flex bg-[#f1f4f1] p-1 rounded-[9px] gap-1">
+          <div className="inline-flex bg-[#f1f4f1] p-1 rounded-[9px] gap-1 flex-wrap">
             {(
               [
                 { id: 'all', label: `전체 (${summary.total})` },
-                { id: 'admin_member', label: `어드민 회원 (${summary.adminMember})` },
+                { id: 'admin_member', label: `어드민 고객 (${summary.adminMember})` },
                 { id: 'hyowon_existing', label: `기존 효원고객 (${summary.hyowonExisting})` },
+                { id: 'guest', label: `비회원 고객 (${summary.guest})` },
               ] as const
             ).map((tab) => (
               <button
@@ -609,20 +646,20 @@ ${companyPhone ? `문의: 효원상조 ${companyPhone}` : ''}`.trim(),
       {/* Table */}
       <div className="adm-panel overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="adm-table table-fixed w-full min-w-[1240px] text-[12.5px]">
+          <table className="adm-table table-fixed w-full min-w-[1260px] text-[12.5px]">
             <thead>
               <tr>
-                <th className="text-center w-[46px]">순번</th>
-                <th className="text-center w-[104px]">회원 구분</th>
-                <th className="text-left w-[114px]">접수일시</th>
-                <th className="text-left w-[84px]">고객명</th>
-                <th className="text-left w-[116px]">연락처</th>
-                <th className="text-left">신청 제품 · 조건</th>
-                <th className="text-right w-[96px]">효원 월액</th>
-                <th className="text-center w-[98px]">효원계약 증빙</th>
-                {isMasterAdmin && <th className="text-left w-[180px]">최근 문자</th>}
-                <th className="text-center w-[78px]">진행상태</th>
-                <th className="text-center w-[120px]">구독할인문자</th>
+                <th className="text-center w-[48px]">순번</th>
+                <th className="text-center w-[112px]">회원 구분</th>
+                <th className="text-left w-[124px]">접수일시</th>
+                <th className="text-left w-[94px]">고객명</th>
+                <th className="text-left w-[124px]">연락처</th>
+                <th className={isMasterAdmin ? 'text-left w-[24%]' : 'text-left'}>신청 제품 · 조건</th>
+                <th className="text-right w-[104px]">효원 월액</th>
+                <th className="text-center w-[104px]">효원계약 증빙</th>
+                {isMasterAdmin && <th className="text-left w-[19%]">최근 문자</th>}
+                <th className="text-center w-[88px]">진행상태</th>
+                <th className="text-center w-[124px]">구독할인문자</th>
               </tr>
             </thead>
             <tbody>
@@ -671,15 +708,7 @@ ${companyPhone ? `문의: 효원상조 ${companyPhone}` : ''}`.trim(),
                         {filteredList.length - idx}
                       </td>
                       <td className="text-center">
-                        {mType === 'admin_member' ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#e6effa] text-[#1f4d82] border border-[#c7daf2] whitespace-nowrap">
-                            어드민 회원
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#e8f4ee] text-[#22594a] border border-[#c8e1d5] whitespace-nowrap">
-                            기존 효원고객
-                          </span>
-                        )}
+                        {renderMemberTypeBadge(mType)}
                       </td>
                       <td className="text-[11.5px] text-[#55645c] tabular-nums whitespace-nowrap">
                         {formatDateTime(customer.createdAt)}
@@ -760,7 +789,7 @@ ${companyPhone ? `문의: 효원상조 ${companyPhone}` : ''}`.trim(),
                         )}
                       </td>
                       {isMasterAdmin && (
-                        <td className="w-[180px] max-w-[180px] overflow-hidden">
+                        <td className="overflow-hidden">
                           <RecentSmsCell
                             latestSms={latestSmsMap[String(customer._id)]}
                             unreadCount={unreadCount}
@@ -823,15 +852,7 @@ ${companyPhone ? `문의: 효원상조 ${companyPhone}` : ''}`.trim(),
                   >
                     {editStatus}
                   </span>
-                  {getMemberType(selectedCustomer) === 'admin_member' ? (
-                    <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#e6effa] text-[#1f4d82] border border-[#c7daf2]">
-                      어드민 회원
-                    </span>
-                  ) : (
-                    <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#e8f4ee] text-[#22594a] border border-[#c8e1d5]">
-                      기존 효원고객
-                    </span>
-                  )}
+                  {renderMemberTypeBadge(getMemberType(selectedCustomer))}
                 </div>
                 <p>
                   효원 회원전용 · 접수일시 {formatDateTime(selectedCustomer.createdAt)}
@@ -916,7 +937,7 @@ ${companyPhone ? `문의: 효원상조 ${companyPhone}` : ''}`.trim(),
                         </span>
                         {getMemberType(selectedCustomer) === 'admin_member' && (
                           <span className="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-[#e6effa] text-[#1f4d82]">
-                            어드민 회원 · 기존 고객관리 연동
+                            어드민 고객 · 기존 고객관리 연동
                           </span>
                         )}
                       </div>
@@ -974,17 +995,32 @@ ${companyPhone ? `문의: 효원상조 ${companyPhone}` : ''}`.trim(),
               {/* Status & Memo Quick Bar */}
               <div className="rounded-[14px] border border-[#d6ddd6] bg-white p-4 shadow-sm space-y-2.5">
                 <div className="text-[12px] font-bold text-[#263d36]">진행상태 변경 및 상담 메모</div>
-                <div className="grid grid-cols-1 sm:grid-cols-[150px_1fr] gap-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-[135px_145px_1fr] gap-2.5">
                   <select
                     value={editStatus}
                     onChange={(e) => setEditStatus(e.target.value)}
                     className="px-3 py-2 border border-[#d6ddd4] rounded-[8px] text-[12.5px] bg-[#fafbfa]"
+                    aria-label="진행상태"
                   >
                     {statusOptions.map((s: any) => (
                       <option key={s.name} value={s.name}>
                         {s.name}
                       </option>
                     ))}
+                  </select>
+                  <select
+                    value={editLgStatus}
+                    onChange={(e) => setEditLgStatus(e.target.value)}
+                    className="px-3 py-2 border border-[#d6ddd4] rounded-[8px] text-[12.5px] bg-[#fafbfa]"
+                    aria-label="구독 진행상태"
+                  >
+                    <option value="">구독상태: 미지정</option>
+                    <option value="LG 전달 대기">LG 전달 대기</option>
+                    <option value="안내중">안내중</option>
+                    <option value="구독진행">구독진행</option>
+                    <option value="배송완료">배송완료</option>
+                    <option value="구독불가">구독불가</option>
+                    <option value="구독취소">구독취소</option>
                   </select>
                   <input
                     value={editMemo}
@@ -1295,15 +1331,7 @@ ${companyPhone ? `문의: 효원상조 ${companyPhone}` : ''}`.trim(),
                   <div className="rounded-[14px] border border-[#d2dfee] bg-[#f4f8fc] p-4 shadow-sm space-y-3">
                     <div className="flex items-center justify-between">
                       <div className="text-[13px] font-bold text-[#1d3e63]">신청자 (계약자) 정보</div>
-                      <span
-                        className={`px-2 py-0.5 rounded-full text-[10.5px] font-bold ${
-                          getMemberType(selectedCustomer) === 'admin_member'
-                            ? 'bg-[#dce9f9] text-[#1d3e63]'
-                            : 'bg-[#e3f1ea] text-[#22594a]'
-                        }`}
-                      >
-                        {getMemberType(selectedCustomer) === 'admin_member' ? '어드민 회원' : '기존 효원고객'}
-                      </span>
+                      {renderMemberTypeBadge(getMemberType(selectedCustomer), false)}
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-[12.5px]">
                       <label className="space-y-1">
@@ -1432,44 +1460,6 @@ ${companyPhone ? `문의: 효원상조 ${companyPhone}` : ''}`.trim(),
                         폐가전 무료 수거 요청
                       </label>
                     </div>
-                  </div>
-
-                  {/* Product & Message Summary (soft rose shading) */}
-                  <div className="rounded-[14px] border border-[#ebd7dc] bg-[#fcf6f7] p-4 shadow-sm space-y-2.5 text-[12.5px]">
-                    <div className="text-[13px] font-bold text-[#6e2438] flex items-center gap-1.5">
-                      <Sparkles className="w-4 h-4" /> 신청 제품 · 접수 내용
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <label className="space-y-1 sm:col-span-2">
-                        <span className="text-[11px] font-bold text-[#7c4856]">신청 제품 / 모델</span>
-                        <input
-                          value={editData.appliance || ''}
-                          onChange={(e) => setEditData({ ...editData, appliance: e.target.value })}
-                          className="w-full px-3 py-2 bg-white border border-[#e7cdd4] rounded-[8px]"
-                        />
-                      </label>
-                      <label className="space-y-1">
-                        <span className="text-[11px] font-bold text-[#7c4856]">구독 진행상태</span>
-                        <select
-                          value={editLgStatus}
-                          onChange={(e) => setEditLgStatus(e.target.value)}
-                          className="w-full px-3 py-2 bg-white border border-[#e7cdd4] rounded-[8px]"
-                        >
-                          <option value="">미지정</option>
-                          <option value="LG 전달 대기">LG 전달 대기</option>
-                          <option value="안내중">안내중</option>
-                          <option value="구독진행">구독진행</option>
-                          <option value="배송완료">배송완료</option>
-                          <option value="구독불가">구독불가</option>
-                          <option value="구독취소">구독취소</option>
-                        </select>
-                      </label>
-                    </div>
-                    {selectedCustomer.message && (
-                      <div className="rounded-[10px] bg-white border border-[#eedae0] p-3 text-[12px] text-[#45554e] whitespace-pre-wrap leading-relaxed">
-                        {selectedCustomer.message}
-                      </div>
-                    )}
                   </div>
                 </div>
               )}

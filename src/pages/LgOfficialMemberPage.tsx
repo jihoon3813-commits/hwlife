@@ -988,6 +988,7 @@ export default function LgOfficialMemberPage() {
         source: "lg_official_member",
         inflow: "direct",
         lgSubscribeConsult: "네",
+        loginMemberType: memberSession.memberType || (memberSession.isGuest ? "guest" : "admin_member"),
         gender: !memberSession.isGuest && memberSession.gender ? memberSession.gender : undefined,
         birth: !memberSession.isGuest && memberSession.birth ? memberSession.birth : undefined,
         address: !memberSession.isGuest && memberSession.address ? memberSession.address : undefined,
@@ -1634,6 +1635,7 @@ export default function LgOfficialMemberPage() {
         deliveryAddress: finalAddress,
         deliveryRequest: deliveryRequest.slice(0, 50),
         oldAppliancePickup,
+        loginMemberType: memberSession.memberType || (memberSession.isGuest ? "guest" : "admin_member"),
         consentVersion: CONSENT_VERSION,
       });
 

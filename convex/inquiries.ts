@@ -19,16 +19,20 @@ export function normalizeInquiryPhoneDigits(raw?: string | null): string {
 export async function matchAndMarkExistingAdminMember(
   ctx: MutationCtx,
   name: string,
-  phone: string
+  phone: string,
+  loginMemberType?: "guest" | "admin_member" | "hyowon_member"
 ): Promise<{
-  memberType: "admin_member" | "hyowon_existing";
+  memberType: "admin_member" | "hyowon_existing" | "guest";
   linkedInquiryId?: Id<"inquiries">;
   markedCount: number;
 }> {
   const trimmedName = (name || "").trim();
   const phoneDigits = normalizeInquiryPhoneDigits(phone);
   if (!trimmedName || trimmedName === "비회원" || phoneDigits.length < 10) {
-    return { memberType: "hyowon_existing", markedCount: 0 };
+    return {
+      memberType: loginMemberType === "guest" ? "guest" : "hyowon_existing",
+      markedCount: 0,
+    };
   }
 
   const candidates = await ctx.db
@@ -44,7 +48,10 @@ export async function matchAndMarkExistingAdminMember(
   );
 
   if (matched.length === 0) {
-    return { memberType: "hyowon_existing", markedCount: 0 };
+    return {
+      memberType: loginMemberType === "guest" ? "guest" : "hyowon_existing",
+      markedCount: 0,
+    };
   }
 
   for (const row of matched) {
@@ -130,6 +137,9 @@ export const create = mutation({
     selectedGift: v.optional(v.string()),
     selectedGiftId: v.optional(v.string()),
     lgSubscribeConsult: v.optional(v.string()),
+    loginMemberType: v.optional(
+      v.union(v.literal("guest"), v.literal("admin_member"), v.literal("hyowon_member"))
+    ),
   },
   handler: async (ctx, args) => {
     const effectiveChannelId = args.channelId || args.subdomain;
@@ -199,9 +209,14 @@ export const create = mutation({
     if (args.referrer) insertData.referrer = args.referrer;
     if (args.deviceType) insertData.deviceType = args.deviceType;
 
-    let discountMemberType: "admin_member" | "hyowon_existing" | undefined;
+    let discountMemberType: "admin_member" | "hyowon_existing" | "guest" | undefined;
     if (args.source === "lg_official_member") {
-      const match = await matchAndMarkExistingAdminMember(ctx, args.name, formattedPhone);
+      const match = await matchAndMarkExistingAdminMember(
+        ctx,
+        args.name,
+        formattedPhone,
+        args.loginMemberType
+      );
       discountMemberType = match.memberType;
       insertData.lgDiscountMemberType = match.memberType;
       if (match.linkedInquiryId) {
@@ -210,8 +225,10 @@ export const create = mutation({
       if (!args.trafficLabel) {
         insertData.trafficLabel =
           match.memberType === "admin_member"
-            ? "효원 회원전용 (어드민 회원)"
-            : "효원 회원전용 (기존 효원고객)";
+            ? "효원 회원전용 (어드민 고객)"
+            : match.memberType === "guest"
+              ? "효원 회원전용 (비회원 고객)"
+              : "효원 회원전용 (기존 효원고객)";
       }
     }
 
@@ -233,10 +250,12 @@ export const create = mutation({
       productName: args.productName,
       message: `${
         discountMemberType === "admin_member"
-          ? "[어드민 회원 · 기존 고객관리 LG구독10% '네' 자동 반영]\n"
-          : discountMemberType === "hyowon_existing"
-            ? "[기존 효원고객]\n"
-            : ""
+          ? "[어드민 고객 · 기존 고객관리 LG구독10% '네' 자동 반영]\n"
+          : discountMemberType === "guest"
+            ? "[비회원 고객]\n"
+            : discountMemberType === "hyowon_existing"
+              ? "[기존 효원고객]\n"
+              : ""
       }${combinedMessage || ""}`.trim() || undefined,
       channelName: channelName,
       trafficLabel: insertData.trafficLabel || undefined,

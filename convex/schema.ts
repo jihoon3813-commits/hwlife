@@ -186,7 +186,9 @@ export default defineSchema({
     lgOfficialSummary: v.optional(v.any()),
     lgDiscountSmsSentAt: v.optional(v.number()),
     lgDiscountSmsSentCount: v.optional(v.number()),
-    lgDiscountMemberType: v.optional(v.union(v.literal("admin_member"), v.literal("hyowon_existing"))),
+    lgDiscountMemberType: v.optional(
+      v.union(v.literal("admin_member"), v.literal("hyowon_existing"), v.literal("guest"))
+    ),
     linkedInquiryId: v.optional(v.id("inquiries")),
     hyowonProofFiles: v.optional(
       v.array(
