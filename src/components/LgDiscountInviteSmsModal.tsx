@@ -14,8 +14,7 @@ export function buildLgDiscountInviteSmsMessage(customerName: string, companyPho
   return `[효원상조] ${safeName}님, LG 가전구독 매월 10% 할인 대상 안내
 
 ${safeName}님께만 적용되는 효원 회원 전용 혜택 안내드립니다!
-정수기·냉장고·세탁기·식기세척기 등 LG전자 가전구독을
-일반회원가 대비 매월 10% 할인된 금액으로 만나보실 수 있습니다.
+정수기·냉장고·세탁기·식기세척기 등 LG전자 가전구독을 일반회원가 대비 매월 10% 할인된 금액으로 만나보실 수 있습니다.
 
 ▶ 제품 보러 가기 / 신청하기
 https://hyowon-life.com/lg-members
