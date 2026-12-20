@@ -1,7 +1,7 @@
-import { action, internalAction, internalMutation, mutation, query, MutationCtx } from "./_generated/server";
+import { action, internalAction, internalMutation, mutation, query, MutationCtx, QueryCtx } from "./_generated/server";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
-import { Id } from "./_generated/dataModel";
+import { Doc, Id } from "./_generated/dataModel";
 import { formatKoreanPhone } from "./sms";
 
 export function normalizeInquiryPhoneDigits(raw?: string | null): string {
@@ -10,6 +10,76 @@ export function normalizeInquiryPhoneDigits(raw?: string | null): string {
     return `0${digits.slice(2)}`;
   }
   return digits;
+}
+
+/**
+ * 이름 비교용 기본 성명 정규화 (괄호/대괄호 메모 태그 및 공백 제거)
+ * 예: "김지훈(no상조)" -> "김지훈", "이지훈" -> "이지훈" (서로 불일치 보장)
+ */
+export function normalizeBaseName(raw?: string | null): string {
+  return (raw || "")
+    .replace(/\([^)]*\)/g, "")
+    .replace(/\[[^\]]*\]/g, "")
+    .replace(/\s+/g, "")
+    .trim();
+}
+
+/**
+ * 성명(괄호 메모 제외 기본 성명) + 휴대폰 숫자로 기존 어드민 고객관리(source !== "lg_official_member")
+ * 행을 조회합니다. 동일 연락처를 쓰는 다른 이름(예: "이지훈")은 절대 매칭하지 않습니다.
+ */
+export async function findMatchingAdminInquiries(
+  ctx: QueryCtx | MutationCtx,
+  name: string,
+  phone: string
+): Promise<Doc<"inquiries">[]> {
+  const trimmedName = (name || "").trim();
+  const baseName = normalizeBaseName(trimmedName);
+  const phoneDigits = normalizeInquiryPhoneDigits(phone);
+  if (!baseName || trimmedName === "비회원" || baseName === "비회원" || phoneDigits.length < 10) {
+    return [];
+  }
+
+  const candidateMap = new Map<string, Doc<"inquiries">>();
+  const addAll = (rows: Doc<"inquiries">[]) => {
+    for (const row of rows) {
+      candidateMap.set(String(row._id), row);
+    }
+  };
+
+  addAll(
+    await ctx.db
+      .query("inquiries")
+      .withIndex("by_name", (q) => q.eq("name", trimmedName))
+      .order("desc")
+      .take(50)
+  );
+
+  const phoneVariants = new Set<string>();
+  const formattedPhone = formatKoreanPhone(phone);
+  if (formattedPhone) phoneVariants.add(formattedPhone);
+  const trimmedPhone = (phone || "").trim();
+  if (trimmedPhone) phoneVariants.add(trimmedPhone);
+  if (phoneDigits) phoneVariants.add(phoneDigits);
+
+  for (const phoneKey of phoneVariants) {
+    addAll(
+      await ctx.db
+        .query("inquiries")
+        .withIndex("by_phone", (q) => q.eq("phone", phoneKey))
+        .order("desc")
+        .take(50)
+    );
+  }
+
+  return Array.from(candidateMap.values())
+    .filter(
+      (row) =>
+        row.source !== "lg_official_member" &&
+        normalizeInquiryPhoneDigits(row.phone) === phoneDigits &&
+        normalizeBaseName(row.name) === baseName
+    )
+    .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
 }
 
 /**
@@ -26,26 +96,7 @@ export async function matchAndMarkExistingAdminMember(
   linkedInquiryId?: Id<"inquiries">;
   markedCount: number;
 }> {
-  const trimmedName = (name || "").trim();
-  const phoneDigits = normalizeInquiryPhoneDigits(phone);
-  if (!trimmedName || trimmedName === "비회원" || phoneDigits.length < 10) {
-    return {
-      memberType: loginMemberType === "guest" ? "guest" : "hyowon_existing",
-      markedCount: 0,
-    };
-  }
-
-  const candidates = await ctx.db
-    .query("inquiries")
-    .withIndex("by_name", (q) => q.eq("name", trimmedName))
-    .order("desc")
-    .take(50);
-
-  const matched = candidates.filter(
-    (row) =>
-      row.source !== "lg_official_member" &&
-      normalizeInquiryPhoneDigits(row.phone) === phoneDigits
-  );
+  const matched = await findMatchingAdminInquiries(ctx, name, phone);
 
   if (matched.length === 0) {
     return {
@@ -63,9 +114,11 @@ export async function matchAndMarkExistingAdminMember(
     }
   }
 
+  const preferred = matched.find((row) => !isLgCareInquiry(row)) ?? matched[0];
+
   return {
     memberType: "admin_member",
-    linkedInquiryId: matched[0]._id,
+    linkedInquiryId: preferred._id,
     markedCount: matched.length,
   };
 }

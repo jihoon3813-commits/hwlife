@@ -11,7 +11,7 @@ import {
 } from "./lgOfficialPricing";
 import { Doc, Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
-import { matchAndMarkExistingAdminMember } from "./inquiries";
+import { findMatchingAdminInquiries, matchAndMarkExistingAdminMember } from "./inquiries";
 
 const optionValidator = v.object({
   months: v.union(v.literal(60), v.literal(72)),
@@ -2556,15 +2556,7 @@ export const verifyMemberEligibility = query({
       return { ok: true as const, matchType: "guest" as const, reason: null, prefill: null };
     }
 
-    const candidates = await ctx.db
-      .query("inquiries")
-      .withIndex("by_name", (q) => q.eq("name", trimmedName))
-      .order("desc")
-      .take(50);
-
-    const matchedRows = candidates.filter(
-      (row) => normalizePhoneDigits(row.phone) === phoneDigits
-    );
+    const matchedRows = await findMatchingAdminInquiries(ctx, trimmedName, args.phone);
 
     if (matchedRows.length > 0) {
       const pick = (key: "gender" | "birth" | "address" | "detailAddress") =>

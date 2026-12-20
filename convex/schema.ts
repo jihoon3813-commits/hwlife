@@ -204,7 +204,8 @@ export default defineSchema({
     ),
   })
     .index("by_requestKey", ["requestKey"])
-    .index("by_name", ["name"]),
+    .index("by_name", ["name"])
+    .index("by_phone", ["phone"]),
   shorts: defineTable({
     title: v.string(),
     length: v.string(),
