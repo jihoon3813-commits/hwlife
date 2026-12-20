@@ -2223,8 +2223,23 @@ export default function LgCustomerManagement({
                         </div>
                         <div className="rounded-[10px] bg-[#f8faf7] px-3 py-2">
                           <div className="text-[10.5px] text-[#7a877f]">구독 옵션</div>
-                          <div className="font-bold text-[#263d36] mt-0.5 truncate">
-                            {selectedCustomer.subscriptionPeriod || '-'} · {selectedCustomer.careCycle || '-'}
+                          <div
+                            className="font-bold text-[#263d36] mt-0.5 leading-snug break-keep"
+                            title={[
+                              selectedCustomer.subscriptionPeriod,
+                              selectedCustomer.careCycle,
+                              selectedCustomer.careType,
+                            ]
+                              .filter((v) => v && v !== '-')
+                              .join(' · ')}
+                          >
+                            {[
+                              selectedCustomer.subscriptionPeriod,
+                              selectedCustomer.careCycle,
+                              selectedCustomer.careType,
+                            ]
+                              .filter((v) => v && v !== '-')
+                              .join(' · ') || '-'}
                           </div>
                         </div>
                         <div
