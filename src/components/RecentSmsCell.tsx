@@ -45,7 +45,7 @@ export const RecentSmsCell: React.FC<RecentSmsCellProps> = ({ latestSms, unreadC
   }
 
   return (
-    <div className="min-w-0 space-y-0.5" title={latestSms.message}>
+    <div className="w-full min-w-0 overflow-hidden space-y-0.5" title={latestSms.message}>
       <div className="flex items-center justify-between gap-1.5">
         <span className={`adm-pill ${badgeClass} !py-0 !px-1.5 !text-[10px]`}>{badgeLabel}</span>
         <span className="text-[10px] font-mono text-[#86918a] shrink-0">

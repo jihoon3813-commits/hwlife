@@ -231,8 +231,22 @@
 }
 
 .sono-admin-theme .adm-nav-count.alert {
-  background: #c96453;
+  margin-left: 0;
+  background: #e11d48;
   color: #fff;
+  border-radius: 9999px;
+  min-width: 20px;
+  padding: 2px 6.5px;
+  box-shadow: 0 0 0 2px rgba(225, 29, 72, 0.28);
+}
+
+.sono-admin-theme .adm-nav-count.sms-alert {
+  margin-left: 0;
+  background: #f59e0b;
+  color: #fff;
+  border-radius: 9999px;
+  min-width: 18px;
+  padding: 2px 5.5px;
 }
 
 .sono-admin-theme .adm-nav-link.active .adm-nav-count {
@@ -241,7 +255,12 @@
 }
 
 .sono-admin-theme .adm-nav-link.active .adm-nav-count.alert {
-  background: #c96453;
+  background: #e11d48;
+  color: #fff;
+}
+
+.sono-admin-theme .adm-nav-link.active .adm-nav-count.sms-alert {
+  background: #f59e0b;
   color: #fff;
 }
 
@@ -1733,6 +1752,15 @@
 .sono-admin-theme .adm-modal-body .rounded-\[14px\].bg-white {
   border-color: #d3dcd6;
   box-shadow: 0 1px 3px rgba(25, 49, 43, 0.045);
+}
+
+/* --- 24시간 이내 신규(빨간띠) / 수정(파란띠) 행 좌측 세로 라벨 --- */
+.sono-admin-theme tr.adm-row-new > td:first-child {
+  box-shadow: inset 4px 0 0 #e11d48;
+}
+
+.sono-admin-theme tr.adm-row-updated > td:first-child {
+  box-shadow: inset 4px 0 0 #2563eb;
 }
 
 .sono-admin-theme .adm-flow-mini {

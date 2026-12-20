@@ -107,6 +107,7 @@ export default defineSchema({
     message: v.optional(v.string()),
     status: v.string(), // "대기", "상담완료", "거절"
     createdAt: v.number(),
+    updatedAt: v.optional(v.number()),
     
     // Additional Detail Fields
     gender: v.optional(v.string()),

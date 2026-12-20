@@ -51,6 +51,7 @@ export async function matchAndMarkExistingAdminMember(
     if (row.lgSubscribeConsult !== "네") {
       await ctx.db.patch("inquiries", row._id, {
         lgSubscribeConsult: "네",
+        updatedAt: Date.now(),
       });
     }
   }
@@ -472,7 +473,7 @@ export const update = mutation({
     if (updates.lgSubscribeProduct === null) {
       (updates as any).lgSubscribeProduct = undefined;
     }
-    await ctx.db.patch(id, updates);
+    await ctx.db.patch(id, { ...updates, updatedAt: Date.now() });
 
     if (updates.status !== undefined && existing) {
       const prevStatus = (existing.status || "").trim();

@@ -34,6 +34,11 @@ import LgDiscountInviteSmsModal, {
   buildLgDiscountInviteSmsMessage,
 } from '../components/LgDiscountInviteSmsModal';
 import { formatPhoneNumber } from '../utils/phone';
+import {
+  getInquiryActivityBadge,
+  getInquiryActivityTime,
+  useNowTick,
+} from '../utils/inquiryActivity';
 
 interface LgDiscountCustomerManagementProps {
   channelId?: string;
@@ -76,6 +81,7 @@ export default function LgDiscountCustomerManagement({
   userType = 'admin',
 }: LgDiscountCustomerManagementProps) {
   const isMasterAdmin = userType === 'admin';
+  const nowTick = useNowTick(60_000);
 
   const settings = useQuery(api.settings.get);
   const channels = useQuery(api.channels.get);
@@ -150,7 +156,7 @@ export default function LgDiscountCustomerManagement({
     if (!inquiries) return [];
     return inquiries
       .filter((i: any) => i.source === 'lg_official_member')
-      .sort((a: any, b: any) => (b.createdAt || 0) - (a.createdAt || 0));
+      .sort((a: any, b: any) => getInquiryActivityTime(b) - getInquiryActivityTime(a));
   }, [inquiries]);
 
   const companyPhone = (settings as any)?.footer?.phone || (settings as any)?.sms?.sender || '';
@@ -603,20 +609,20 @@ ${companyPhone ? `문의: 효원상조 ${companyPhone}` : ''}`.trim(),
       {/* Table */}
       <div className="adm-panel overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="adm-table w-full min-w-[1160px] text-[12.5px]">
+          <table className="adm-table table-fixed w-full min-w-[1240px] text-[12.5px]">
             <thead>
               <tr>
-                <th className="text-center w-[54px]">순번</th>
-                <th className="text-center w-[124px]">회원 구분</th>
-                <th className="text-left w-[128px]">접수일시</th>
-                <th className="text-left w-[112px]">고객명</th>
-                <th className="text-left w-[126px]">연락처</th>
-                <th className="text-left min-w-[250px]">신청 제품 · 조건</th>
-                <th className="text-right w-[118px]">효원 월액</th>
-                <th className="text-center w-[118px]">효원계약 증빙</th>
-                {isMasterAdmin && <th className="text-left w-[200px]">최근 문자</th>}
-                <th className="text-center w-[90px]">진행상태</th>
-                <th className="text-center w-[136px]">구독할인문자</th>
+                <th className="text-center w-[46px]">순번</th>
+                <th className="text-center w-[104px]">회원 구분</th>
+                <th className="text-left w-[114px]">접수일시</th>
+                <th className="text-left w-[84px]">고객명</th>
+                <th className="text-left w-[116px]">연락처</th>
+                <th className="text-left">신청 제품 · 조건</th>
+                <th className="text-right w-[96px]">효원 월액</th>
+                <th className="text-center w-[98px]">효원계약 증빙</th>
+                {isMasterAdmin && <th className="text-left w-[180px]">최근 문자</th>}
+                <th className="text-center w-[78px]">진행상태</th>
+                <th className="text-center w-[120px]">구독할인문자</th>
               </tr>
             </thead>
             <tbody>
@@ -640,12 +646,26 @@ ${companyPhone ? `문의: 효원상조 ${companyPhone}` : ''}`.trim(),
                   const proofCount = getProofCount(customer);
                   const isQuickConsult = !offSum && String(customer.productName || '').includes('빠른 상담');
                   const unreadCount = isMasterAdmin ? unreadSmsCounts[String(customer._id)] || 0 : 0;
+                  const activityBadge = getInquiryActivityBadge(customer, nowTick);
 
                   return (
                     <tr
                       key={customer._id}
+                      title={
+                        activityBadge === 'updated'
+                          ? '최근 수정됨 (24시간 이내)'
+                          : activityBadge === 'new'
+                            ? '신규 등록 (24시간 이내)'
+                            : undefined
+                      }
                       onClick={() => setSelectedCustomer(customer)}
-                      className="cursor-pointer hover:bg-[#f6f9f7]"
+                      className={`cursor-pointer hover:bg-[#f6f9f7] ${
+                        activityBadge === 'updated'
+                          ? 'adm-row-updated'
+                          : activityBadge === 'new'
+                            ? 'adm-row-new'
+                            : ''
+                      }`}
                     >
                       <td className="text-center text-[#7d8879] tabular-nums">
                         {filteredList.length - idx}
@@ -740,7 +760,7 @@ ${companyPhone ? `문의: 효원상조 ${companyPhone}` : ''}`.trim(),
                         )}
                       </td>
                       {isMasterAdmin && (
-                        <td className="truncate">
+                        <td className="w-[180px] max-w-[180px] overflow-hidden">
                           <RecentSmsCell
                             latestSms={latestSmsMap[String(customer._id)]}
                             unreadCount={unreadCount}

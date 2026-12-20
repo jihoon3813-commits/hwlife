@@ -30,6 +30,7 @@ import { useQuery } from 'convex/react';
 import { api } from '../../convex/_generated/api';
 import { isLgCareCustomer, isLgDiscountCustomer } from '../pages/LgCustomerManagement';
 import { DEFAULT_PARTNER_MENUS } from '../constants/partnerMenus';
+import { isRecentNewWaiting, useNowTick } from '../utils/inquiryActivity';
 
 interface AdminLayoutProps {
   children: React.ReactNode;
@@ -66,6 +67,7 @@ export default function AdminLayout({
 }: AdminLayoutProps) {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isNotifOpen, setIsNotifOpen] = useState(false);
+  const nowTick = useNowTick(60_000);
 
   const subChannelIds = useQuery(
     api.channels.getSubChannelIds,
@@ -78,16 +80,21 @@ export default function AdminLayout({
   );
 
   const channels = useQuery(api.channels.get);
-  const unreadSmsCounts = useQuery(api.sms.getUnreadInboundCounts) ?? {};
+  const unreadSmsCounts = useQuery(
+    api.sms.getUnreadInboundCounts,
+    userType === 'admin' ? {} : 'skip'
+  ) ?? {};
 
   const counts = useMemo(() => {
     const list = inquiries || [];
     const nonLgWaiting = list.filter(
-      (i) => !isLgCareCustomer(i) && !isLgDiscountCustomer(i) && (!i.status || i.status === '대기')
+      (i) => !isLgCareCustomer(i) && !isLgDiscountCustomer(i) && isRecentNewWaiting(i, nowTick)
     ).length;
-    const lgWaiting = list.filter((i) => isLgCareCustomer(i) && (!i.status || i.status === '대기')).length;
+    const lgWaiting = list.filter(
+      (i) => isLgCareCustomer(i) && isRecentNewWaiting(i, nowTick)
+    ).length;
     const lgDiscountWaiting = list.filter(
-      (i) => isLgDiscountCustomer(i) && (!i.status || i.status === '대기')
+      (i) => isLgDiscountCustomer(i) && isRecentNewWaiting(i, nowTick)
     ).length;
 
     const lgIdSet = new Set<string>();
@@ -139,7 +146,7 @@ export default function AdminLayout({
         totalUnreadSms +
         (userType === 'admin' ? pendingChannels : 0),
     };
-  }, [inquiries, unreadSmsCounts, channels, userType]);
+  }, [inquiries, unreadSmsCounts, channels, userType, nowTick]);
 
   const allMenuItems: MenuItem[] = [
     { id: 'dashboard', label: '대시보드', group: 'WORKSPACE', icon: LayoutDashboard },
@@ -201,6 +208,110 @@ export default function AdminLayout({
       setActiveMenu(visibleMenuItems[0].id);
     }
   }, [userType, activeMenu, visibleMenuItems, setActiveMenu]);
+
+  const visibleMenuIds = useMemo(
+    () => new Set(visibleMenuItems.map((m) => m.id)),
+    [visibleMenuItems]
+  );
+
+  // 브라우저 탭 제목 & 파비콘 숫자 배지 (보이는 메뉴의 신규 대기 고객 + 총괄관리자 미읽음 문자)
+  const tabAlertCount = useMemo(() => {
+    let total = 0;
+    if (visibleMenuIds.has('customers')) {
+      total += counts.nonLgWaiting + (userType === 'admin' ? counts.nonLgUnreadSms : 0);
+    }
+    if (visibleMenuIds.has('lg_customers')) {
+      total += counts.lgWaiting + (userType === 'admin' ? counts.lgUnreadSms : 0);
+    }
+    if (visibleMenuIds.has('lg_discount_customers')) {
+      total += counts.lgDiscountWaiting + (userType === 'admin' ? counts.lgDiscountUnreadSms : 0);
+    }
+    return total;
+  }, [visibleMenuIds, counts, userType]);
+
+  const baseTitleRef = React.useRef<string>('');
+  const baseFaviconRef = React.useRef<string>('');
+
+  useEffect(() => {
+    if (!baseTitleRef.current) {
+      baseTitleRef.current =
+        (document.title || '효원상조 파트너센터').replace(/^\(\d+\+?\)\s*/, '') ||
+        '효원상조 파트너센터';
+    }
+    const baseTitle = baseTitleRef.current;
+    document.title =
+      tabAlertCount > 0
+        ? `(${tabAlertCount > 99 ? '99+' : tabAlertCount}) ${baseTitle}`
+        : baseTitle;
+
+    const iconLink = document.querySelector('link[rel="icon"]') as HTMLLinkElement | null;
+    if (iconLink && !baseFaviconRef.current) {
+      baseFaviconRef.current = iconLink.href;
+    }
+    const originalHref = baseFaviconRef.current;
+    if (!iconLink || !originalHref) {
+      return () => {
+        document.title = baseTitle;
+      };
+    }
+
+    let cancelled = false;
+    if (tabAlertCount <= 0) {
+      iconLink.href = originalHref;
+    } else {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        if (cancelled) return;
+        try {
+          const canvas = document.createElement('canvas');
+          canvas.width = 64;
+          canvas.height = 64;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) return;
+          ctx.drawImage(img, 0, 0, 64, 64);
+
+          const label = tabAlertCount > 99 ? '99+' : String(tabAlertCount);
+          const badgeR = label.length >= 3 ? 21 : 19;
+          const cx = 64 - badgeR - 1;
+          const cy = badgeR + 1;
+
+          ctx.beginPath();
+          ctx.arc(cx, cy, badgeR + 2, 0, Math.PI * 2);
+          ctx.fillStyle = '#ffffff';
+          ctx.fill();
+
+          ctx.beginPath();
+          ctx.arc(cx, cy, badgeR, 0, Math.PI * 2);
+          ctx.fillStyle = '#dc2626';
+          ctx.fill();
+
+          ctx.fillStyle = '#ffffff';
+          ctx.font = `900 ${label.length >= 3 ? 17 : label.length === 2 ? 21 : 24}px sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(label, cx, cy + 1);
+
+          iconLink.href = canvas.toDataURL('image/png');
+        } catch {
+          // CORS 차단 시 기본 파비콘 유지 (탭 제목 숫자는 정상 표시됨)
+        }
+      };
+      img.src = originalHref;
+    }
+
+    return () => {
+      cancelled = true;
+    };
+  }, [tabAlertCount]);
+
+  useEffect(() => {
+    return () => {
+      if (baseTitleRef.current) document.title = baseTitleRef.current;
+      const iconLink = document.querySelector('link[rel="icon"]') as HTMLLinkElement | null;
+      if (iconLink && baseFaviconRef.current) iconLink.href = baseFaviconRef.current;
+    };
+  }, []);
 
   const groupedMenus = useMemo(() => {
     const groups: { name: string; items: MenuItem[] }[] = [];
@@ -310,24 +421,39 @@ export default function AdminLayout({
                 const isActive = activeMenu === item.id;
 
                 let badgeNode: React.ReactNode = null;
+                const renderCustomerBadges = (waiting: number, unreadSms: number) => {
+                  const safeUnread = userType === 'admin' ? unreadSms : 0;
+                  if (waiting <= 0 && safeUnread <= 0) return null;
+                  return (
+                    <span className="ml-auto inline-flex items-center gap-1 shrink-0">
+                      {waiting > 0 && (
+                        <span
+                          className="adm-nav-count alert"
+                          title={`신규 대기 고객 ${waiting}건`}
+                        >
+                          {waiting > 99 ? '99+' : waiting}
+                        </span>
+                      )}
+                      {safeUnread > 0 && (
+                        <span
+                          className="adm-nav-count sms-alert"
+                          title={`읽지 않은 문자 ${safeUnread}건`}
+                        >
+                          {safeUnread > 99 ? '99+' : safeUnread}
+                        </span>
+                      )}
+                    </span>
+                  );
+                };
                 if (item.id === 'customers') {
-                  if (counts.nonLgUnreadSms > 0) {
-                    badgeNode = <span className="adm-nav-count alert">{counts.nonLgUnreadSms}</span>;
-                  } else if (counts.nonLgWaiting > 0) {
-                    badgeNode = <span className="adm-nav-count">{counts.nonLgWaiting}</span>;
-                  }
+                  badgeNode = renderCustomerBadges(counts.nonLgWaiting, counts.nonLgUnreadSms);
                 } else if (item.id === 'lg_customers') {
-                  if (counts.lgUnreadSms > 0) {
-                    badgeNode = <span className="adm-nav-count alert">{counts.lgUnreadSms}</span>;
-                  } else if (counts.lgWaiting > 0) {
-                    badgeNode = <span className="adm-nav-count">{counts.lgWaiting}</span>;
-                  }
+                  badgeNode = renderCustomerBadges(counts.lgWaiting, counts.lgUnreadSms);
                 } else if (item.id === 'lg_discount_customers') {
-                  if (counts.lgDiscountUnreadSms > 0) {
-                    badgeNode = <span className="adm-nav-count alert">{counts.lgDiscountUnreadSms}</span>;
-                  } else if (counts.lgDiscountWaiting > 0) {
-                    badgeNode = <span className="adm-nav-count">{counts.lgDiscountWaiting}</span>;
-                  }
+                  badgeNode = renderCustomerBadges(
+                    counts.lgDiscountWaiting,
+                    counts.lgDiscountUnreadSms
+                  );
                 } else if (item.id === 'channels' && counts.channelCount > 0 && !channelId) {
                   badgeNode = <span className="adm-nav-count">{counts.channelCount}</span>;
                 }

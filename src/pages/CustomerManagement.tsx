@@ -34,6 +34,11 @@ import {
 import { isLgCareCustomer, isLgDiscountCustomer } from './LgCustomerManagement';
 import { RecentSmsCell, LatestSmsSummary } from '../components/RecentSmsCell';
 import { formatPhoneNumber } from '../utils/phone';
+import {
+  getInquiryActivityBadge,
+  getInquiryActivityTime,
+  useNowTick,
+} from '../utils/inquiryActivity';
 
 const getFilterDateRange = (filter: string, customStart?: string, customEnd?: string) => {
   const now = new Date();
@@ -99,6 +104,7 @@ export default function CustomerManagement({
   userType?: 'admin' | 'channel' | 'head_office';
 }) {
   const isMasterAdmin = userType === 'admin' && !channelId;
+  const nowTick = useNowTick(60_000);
   const [selectedCustomer, setSelectedCustomer] = useState<any>(null);
   const [drawerTab, setDrawerTab] = useState<'info' | 'sms' | 'history'>('info');
   const [memo, setMemo] = useState('');
@@ -991,7 +997,7 @@ export default function CustomerManagement({
       (inq.appliance || '').toLowerCase().includes(search) ||
       sup.includes(search)
     );
-  });
+  }).sort((a, b) => getInquiryActivityTime(b) - getInquiryActivityTime(a));
 
   const toggleSelectAll = () => {
     if (selectedIds.length === filteredInquiries.length) {
@@ -1532,11 +1538,25 @@ export default function CustomerManagement({
                   const supplierName = getSupplier(customer);
                   const unreadSmsCount = isMasterAdmin ? (unreadSmsCounts[String(customer._id)] || 0) : 0;
                   const isRowSelected = selectedIds.includes(customer._id);
+                  const activityBadge = getInquiryActivityBadge(customer as any, nowTick);
 
                   return (
                     <tr
                       key={customer._id}
+                      title={
+                        activityBadge === 'updated'
+                          ? '최근 수정됨 (24시간 이내)'
+                          : activityBadge === 'new'
+                            ? '신규 등록 (24시간 이내)'
+                            : undefined
+                      }
                       className={`adm-clickable-row ${
+                        activityBadge === 'updated'
+                          ? 'adm-row-updated'
+                          : activityBadge === 'new'
+                            ? 'adm-row-new'
+                            : ''
+                      } ${
                         isRowSelected ? '!bg-[#f2f6ef]' : unreadSmsCount > 0 ? '!bg-[#fdf5f3]' : ''
                       }`}
                       onClick={() => setSelectedCustomer(customer)}
