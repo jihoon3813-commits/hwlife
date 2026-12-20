@@ -175,6 +175,38 @@ export const create = mutation({
   },
 });
 
+const clampDiscordField = (val: string | undefined, fallback: string) => {
+  const trimmed = (val || "").trim();
+  return (trimmed || fallback).slice(0, 1024);
+};
+
+const getKstTimestampLabel = () =>
+  new Date(Date.now() + 9 * 60 * 60 * 1000)
+    .toISOString()
+    .replace("T", " ")
+    .slice(0, 19);
+
+const postDiscordEmbed = async (embed: Record<string, unknown>) => {
+  const rawWebhookUrl = process.env.DISCORD_WEBHOOK_URL;
+  if (!rawWebhookUrl) {
+    console.error("DISCORD_WEBHOOK_URL is not configured");
+    return;
+  }
+  const webhookUrl = rawWebhookUrl.replace("https://discordapp.com/", "https://discord.com/");
+
+  const res = await fetch(webhookUrl, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ embeds: [embed] }),
+  });
+
+  if (!res.ok) {
+    const errorText = await res.text().catch(() => "");
+    console.error(`Discord webhook failed (${res.status}):`, errorText);
+    throw new Error(`Discord webhook failed (${res.status}): ${errorText}`);
+  }
+};
+
 export const sendDiscordNotification = internalAction({
   args: {
     name: v.string(),
@@ -185,52 +217,70 @@ export const sendDiscordNotification = internalAction({
     trafficLabel: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const rawWebhookUrl = process.env.DISCORD_WEBHOOK_URL;
-    if (!rawWebhookUrl) {
-      console.error("DISCORD_WEBHOOK_URL is not configured");
-      return;
-    }
-    const webhookUrl = rawWebhookUrl.replace("https://discordapp.com/", "https://discord.com/");
-
-    const clampField = (val: string | undefined, fallback: string) => {
-      const trimmed = (val || "").trim();
-      return (trimmed || fallback).slice(0, 1024);
-    };
-
     const fields = [
-      { name: "👤 성함", value: clampField(args.name, "미입력"), inline: true },
-      { name: "📞 연락처", value: clampField(args.phone, "미입력"), inline: true },
-      { name: "🏢 유입 채널", value: clampField(args.channelName, "기본"), inline: true },
+      { name: "👤 성함", value: clampDiscordField(args.name, "미입력"), inline: true },
+      { name: "📞 연락처", value: clampDiscordField(args.phone, "미입력"), inline: true },
+      { name: "🏢 유입 채널", value: clampDiscordField(args.channelName, "기본"), inline: true },
     ];
     if (args.trafficLabel?.trim()) {
-      fields.push({ name: "🧭 상세 유입경로", value: clampField(args.trafficLabel, "-"), inline: true });
+      fields.push({ name: "🧭 상세 유입경로", value: clampDiscordField(args.trafficLabel, "-"), inline: true });
     }
     fields.push(
-      { name: "📦 신청 상품", value: clampField(args.productName, "미지정"), inline: false },
-      { name: "💬 문의 내용", value: clampField(args.message, "내용 없음"), inline: false },
+      { name: "📦 신청 상품", value: clampDiscordField(args.productName, "미지정"), inline: false },
+      { name: "💬 문의 내용", value: clampDiscordField(args.message, "내용 없음"), inline: false },
     );
 
-    const discordMessage = {
-      embeds: [{
-        title: "🔔 새로운 상담 신청이 접수되었습니다!",
-        color: 0x3182F6,
-        fields,
-        footer: { text: `효원결합 상담 관리 시스템 | 접수시간: ${new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().replace('T', ' ').slice(0, 19)} (KST)` },
-        timestamp: new Date().toISOString(),
-      }]
-    };
+    await postDiscordEmbed({
+      title: "🔔 새로운 상담 신청이 접수되었습니다!",
+      color: 0x3182F6,
+      fields,
+      footer: { text: `효원결합 상담 관리 시스템 | 접수시간: ${getKstTimestampLabel()} (KST)` },
+      timestamp: new Date().toISOString(),
+    });
+  },
+});
 
-    const res = await fetch(webhookUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(discordMessage),
+export const sendContractProgressDiscordNotification = internalAction({
+  args: {
+    name: v.string(),
+    phone: v.string(),
+    productName: v.string(),
+    appliance: v.optional(v.string()),
+    account: v.optional(v.string()),
+    channelName: v.optional(v.string()),
+    previousStatus: v.optional(v.string()),
+    latestMemo: v.optional(v.string()),
+  },
+  handler: async (_ctx, args) => {
+    const fields = [
+      { name: "👤 성함", value: clampDiscordField(args.name, "미입력"), inline: true },
+      { name: "📞 연락처", value: clampDiscordField(args.phone, "미입력"), inline: true },
+      { name: "🏢 유입 채널", value: clampDiscordField(args.channelName, "본사"), inline: true },
+      { name: "📦 신청 상품", value: clampDiscordField(args.productName, "미지정"), inline: false },
+    ];
+
+    const applianceAccount = [args.appliance, args.account].filter(Boolean).join(" / ");
+    if (applianceAccount) {
+      fields.push({ name: "🔌 가전 / 구좌", value: clampDiscordField(applianceAccount, "-"), inline: false });
+    }
+
+    fields.push({
+      name: "🔄 상태 변경",
+      value: `${clampDiscordField(args.previousStatus, "미지정")} → **계약진행**`,
+      inline: false,
     });
 
-    if (!res.ok) {
-      const errorText = await res.text().catch(() => "");
-      console.error(`Discord webhook failed (${res.status}):`, errorText);
-      throw new Error(`Discord webhook failed (${res.status}): ${errorText}`);
+    if (args.latestMemo?.trim()) {
+      fields.push({ name: "📝 최근 메모", value: clampDiscordField(args.latestMemo, "-"), inline: false });
     }
+
+    await postDiscordEmbed({
+      title: "🎉 고객 상태가 [계약진행]으로 변경되었습니다!",
+      color: 0x10B981,
+      fields,
+      footer: { text: `효원결합 상담 관리 시스템 | 변경시간: ${getKstTimestampLabel()} (KST)` },
+      timestamp: new Date().toISOString(),
+    });
   },
 });
 
@@ -329,9 +379,12 @@ export const update = mutation({
         })
       )
     ),
+    lgOfficialSummary: v.optional(v.any()),
   },
   handler: async (ctx, args) => {
     const { id, ...updates } = args;
+    const existing = updates.status !== undefined ? await ctx.db.get(id) : null;
+
     if (updates.phone !== undefined) {
       updates.phone = formatKoreanPhone(updates.phone);
     }
@@ -339,6 +392,37 @@ export const update = mutation({
       (updates as any).lgSubscribeProduct = undefined;
     }
     await ctx.db.patch(id, updates);
+
+    if (updates.status !== undefined && existing) {
+      const prevStatus = (existing.status || "").trim();
+      const nextStatus = updates.status.trim();
+      if (nextStatus === "계약진행" && prevStatus !== "계약진행") {
+        const effectiveChannelId = updates.channelId ?? existing.channelId;
+        let channelName = "본사";
+        if (effectiveChannelId && effectiveChannelId !== "본사" && effectiveChannelId !== "default") {
+          const channel = await ctx.db
+            .query("channels")
+            .withIndex("by_subdomain", (q) => q.eq("subdomain", effectiveChannelId))
+            .first();
+          channelName = channel?.channelName || effectiveChannelId;
+        }
+
+        const memoList = updates.memoHistory ?? existing.memoHistory;
+        const latestMemo =
+          memoList && memoList.length > 0 ? memoList[memoList.length - 1]?.memo : undefined;
+
+        await ctx.scheduler.runAfter(0, internal.inquiries.sendContractProgressDiscordNotification, {
+          name: updates.name ?? existing.name,
+          phone: updates.phone ?? existing.phone,
+          productName: updates.productName ?? existing.productName,
+          appliance: updates.appliance ?? existing.appliance,
+          account: updates.account ?? existing.account,
+          channelName,
+          previousStatus: prevStatus || undefined,
+          latestMemo,
+        });
+      }
+    }
   },
 });
 

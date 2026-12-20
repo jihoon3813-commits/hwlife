@@ -181,6 +181,8 @@ export default defineSchema({
         refUrl: v.optional(v.string()),
       })
     ),
+    lgOfficialReceiptNo: v.optional(v.string()),
+    lgOfficialSummary: v.optional(v.any()),
   }).index("by_requestKey", ["requestKey"]),
   shorts: defineTable({
     title: v.string(),
@@ -522,4 +524,282 @@ export default defineSchema({
     .index("by_shortId", ["shortId"])
     .index("by_createdAt", ["createdAt"])
     .index("by_channelId", ["channelId"]),
+
+  // =========================================================================
+  // LG구독 제품관리(공홈) 전용 격리 테이블 (기존 lg_products / lg_categories 보존)
+  // =========================================================================
+  lg_official_categories: defineTable({
+    key: v.string(),
+    name: v.string(),
+    icon: v.string(),
+    group: v.optional(v.string()),
+    badge: v.optional(v.string()),
+    order: v.number(),
+    isVisible: v.boolean(),
+    isDefault: v.boolean(),
+    isDeleted: v.optional(v.boolean()),
+    officialRankTab: v.optional(v.string()),
+  })
+    .index("by_order", ["order"])
+    .index("by_key", ["key"]),
+
+  lg_official_products: defineTable({
+    productGroupId: v.string(),
+    sku: v.string(),
+    name: v.string(),
+    brand: v.string(),
+    categoryKey: v.string(),
+    categoryName: v.string(),
+    meta: v.optional(v.string()),
+    installType: v.optional(v.string()),
+    releaseYear: v.optional(v.number()),
+    colorName: v.string(),
+    colorHex: v.optional(v.string()),
+    isPopular: v.optional(v.boolean()),
+    image: v.string(),
+    galleryImages: v.array(
+      v.object({
+        url: v.string(),
+        thumbUrl: v.optional(v.string()),
+        kind: v.optional(v.string()),
+        alt: v.optional(v.string()),
+        isPrimary: v.optional(v.boolean()),
+        order: v.number(),
+      })
+    ),
+    galleryClips: v.array(
+      v.object({
+        index: v.number(),
+        url: v.string(),
+        poster: v.optional(v.string()),
+        title: v.optional(v.string()),
+      })
+    ),
+    detailSections: v.array(
+      v.object({
+        url: v.string(),
+        title: v.string(),
+        poster: v.optional(v.string()),
+        kind: v.optional(v.string()),
+        text: v.optional(v.string()),
+        notice: v.optional(v.string()),
+        order: v.number(),
+      })
+    ),
+    specifications: v.array(
+      v.object({
+        category: v.optional(v.string()),
+        name: v.string(),
+        value: v.string(),
+      })
+    ),
+    officialUrl: v.string(),
+    reviewUrl: v.string(),
+    overviewUrl: v.optional(v.string()),
+    purchaseMaxBenefit: v.optional(v.union(v.number(), v.null())),
+    purchaseBenefitNote: v.optional(v.string()),
+    purchaseCheckedAt: v.optional(v.number()),
+    repCardKey: v.optional(v.string()),
+    repCardName: v.optional(v.string()),
+    repCardMinSpend: v.optional(v.number()),
+    repCardDiscount: v.optional(v.number()),
+    repCardEligible: v.optional(v.boolean()),
+    options: v.array(
+      v.object({
+        months: v.union(v.literal(60), v.literal(72)),
+        careCycle: v.string(),
+        careType: v.string(),
+        normalMonthly: v.number(),
+        hyowonMonthly: v.number(),
+        isDefault: v.optional(v.boolean()),
+        isPopular: v.optional(v.boolean()),
+        sourceOptionId: v.optional(v.string()),
+      })
+    ),
+    defaultMonths: v.optional(v.union(v.literal(60), v.literal(72))),
+    defaultCareCycle: v.optional(v.string()),
+    defaultCareType: v.optional(v.string()),
+    officialRankAll: v.optional(v.number()),
+    officialRankCategory: v.optional(v.number()),
+    rankStatus: v.string(), // "active" | "out_of_rank" | "discontinued" | "sold_out" | "pending_review"
+    isDotcomOnly: v.optional(v.boolean()),
+    isVisible: v.boolean(),
+    isOfficialVerified: v.boolean(),
+    isManualClone: v.optional(v.boolean()),
+    clonedFromId: v.optional(v.string()),
+    lockedFields: v.optional(
+      v.array(
+        v.object({
+          field: v.string(),
+          reason: v.string(),
+          lockedBy: v.string(),
+          lockedAt: v.number(),
+          expiresAt: v.optional(v.number()),
+        })
+      )
+    ),
+    lastSyncedAt: v.optional(v.number()),
+    lastSourceSnapshot: v.optional(v.any()),
+    hasPendingDiff: v.optional(v.boolean()),
+    diffNote: v.optional(v.string()),
+    order: v.number(),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_order", ["order"])
+    .index("by_categoryKey_and_order", ["categoryKey", "order"])
+    .index("by_sku", ["sku"])
+    .index("by_productGroupId", ["productGroupId"])
+    .index("by_isVisible_and_order", ["isVisible", "order"]),
+
+  lg_official_exclusions: defineTable({
+    sku: v.string(),
+    name: v.optional(v.string()),
+    categoryKey: v.optional(v.string()),
+    reason: v.optional(v.string()),
+    deletedBy: v.optional(v.string()),
+    deletedAt: v.number(),
+    restoredAt: v.optional(v.number()),
+    isActive: v.boolean(),
+    snapshot: v.optional(v.any()),
+  })
+    .index("by_sku", ["sku"])
+    .index("by_isActive", ["isActive"]),
+
+  lg_official_cards: defineTable({
+    cardKey: v.string(),
+    cardCompany: v.string(),
+    cardName: v.string(),
+    brandNote: v.optional(v.string()),
+    issuanceType: v.string(),
+    validityYears: v.number(),
+    effectiveMonth: v.string(),
+    status: v.string(), // "유효" | "예정" | "만료" | "확인 필요"
+    annualFeeText: v.string(),
+    autoPayRequired: v.boolean(),
+    applyLimitText: v.optional(v.string()),
+    officialUrl: v.string(),
+    arsNumber: v.optional(v.string()),
+    imageUrl: v.optional(v.string()),
+    imageStorageId: v.optional(v.id("_storage")),
+    imageAlt: v.optional(v.string()),
+    spendIncluded: v.optional(v.array(v.string())),
+    spendExcluded: v.optional(v.array(v.string())),
+    promoCondition: v.optional(v.string()),
+    promoPeriod: v.optional(v.string()),
+    channelEligible: v.boolean(),
+    tiers: v.array(
+      v.object({
+        minSpend: v.number(),
+        baseDiscount: v.number(),
+        promoDiscount: v.number(),
+        totalDiscount: v.number(),
+        startMonth: v.optional(v.number()),
+        endMonth: v.optional(v.number()),
+        afterStartMonth: v.optional(v.number()),
+        afterEndMonth: v.optional(v.number()),
+        afterDiscount: v.optional(v.number()),
+        note: v.optional(v.string()),
+      })
+    ),
+    isRepresentativeEligible: v.boolean(),
+    isVisible: v.boolean(),
+    order: v.number(),
+    lastSyncedAt: v.optional(v.number()),
+    version: v.number(),
+    history: v.optional(
+      v.array(
+        v.object({
+          version: v.number(),
+          updatedAt: v.number(),
+          updatedBy: v.string(),
+          summary: v.string(),
+          snapshot: v.optional(v.any()),
+        })
+      )
+    ),
+    updatedAt: v.number(),
+  })
+    .index("by_cardKey", ["cardKey"])
+    .index("by_order", ["order"])
+    .index("by_effectiveMonth", ["effectiveMonth"]),
+
+  lg_official_sync_runs: defineTable({
+    runKey: v.string(),
+    targetType: v.string(), // "products" | "cards" | "category" | "single_product" | "retry_failed" | "sample_import"
+    scopeLabel: v.string(),
+    triggerType: v.string(), // "scheduled" | "manual" | "retry"
+    triggeredBy: v.string(),
+    status: v.string(), // "running" | "completed" | "partial" | "held" | "failed"
+    sourceDate: v.string(),
+    startedAt: v.number(),
+    finishedAt: v.optional(v.number()),
+    discoveredCount: v.number(),
+    createdCount: v.number(),
+    updatedCount: v.number(),
+    excludedCount: v.number(),
+    failedCount: v.number(),
+    summary: v.optional(v.string()),
+    errorMessage: v.optional(v.string()),
+    failedItems: v.optional(
+      v.array(
+        v.object({
+          key: v.string(),
+          reason: v.string(),
+        })
+      )
+    ),
+    restoreVersion: v.optional(v.string()),
+    isActiveLock: v.optional(v.boolean()),
+  })
+    .index("by_startedAt", ["startedAt"])
+    .index("by_targetType_and_startedAt", ["targetType", "startedAt"]),
+
+  lg_official_applications: defineTable({
+    receiptNo: v.string(),
+    requestKey: v.string(),
+    inquiryId: v.optional(v.id("inquiries")),
+    memberTokenRef: v.string(),
+    isDevMock: v.boolean(),
+    productId: v.optional(v.id("lg_official_products")),
+    sku: v.string(),
+    productName: v.string(),
+    colorName: v.string(),
+    months: v.union(v.literal(60), v.literal(72)),
+    careCycle: v.string(),
+    careType: v.string(),
+    normalMonthly: v.number(),
+    hyowonMonthly: v.number(),
+    contractTotal: v.number(),
+    repCardKey: v.optional(v.string()),
+    repCardNetTotal: v.optional(v.number()),
+    selectedCardKey: v.optional(v.string()),
+    selectedCardLabel: v.optional(v.string()),
+    selectedCardEstFirstMonth: v.optional(v.number()),
+    selectedCardEstTotal: v.optional(v.number()),
+    purchaseMaxBenefit: v.optional(v.union(v.number(), v.null())),
+    consentVersion: v.string(),
+    agreedAt: v.number(),
+    applicantNameMasked: v.string(),
+    applicantPhoneMasked: v.string(),
+    contractorAddressSummary: v.string(),
+    sameAsContractor: v.boolean(),
+    deliveryAddressSummary: v.string(),
+    deliveryRequest: v.optional(v.string()),
+    oldAppliancePickup: v.optional(v.boolean()),
+    deliveryStatus: v.string(),
+    externalReceiptNo: v.optional(v.string()),
+    statusHistory: v.array(
+      v.object({
+        status: v.string(),
+        at: v.number(),
+        actor: v.string(),
+        note: v.optional(v.string()),
+      })
+    ),
+    createdAt: v.number(),
+  })
+    .index("by_requestKey", ["requestKey"])
+    .index("by_receiptNo", ["receiptNo"])
+    .index("by_createdAt", ["createdAt"]),
 });

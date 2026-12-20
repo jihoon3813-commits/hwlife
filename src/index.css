@@ -20,6 +20,25 @@ html, body {
 }
 .hide-scrollbar::-webkit-scrollbar {
   display: none; /* Chrome, Safari, Opera */
+  width: 0;
+  height: 0;
+}
+
+/* 모든 모달의 세로/가로 스크롤바 시각 요소 숨김 (스크롤 기능 유지) */
+.fixed .overflow-y-auto,
+.fixed.overflow-y-auto,
+[role="dialog"] .overflow-y-auto,
+[role="dialog"].overflow-y-auto {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.fixed .overflow-y-auto::-webkit-scrollbar,
+.fixed.overflow-y-auto::-webkit-scrollbar,
+[role="dialog"] .overflow-y-auto::-webkit-scrollbar,
+[role="dialog"].overflow-y-auto::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
 }
 
 /* Custom Scrollbar */
@@ -93,4 +112,25 @@ html, body {
 .animate-highlighter-sweep {
   transform-origin: left center;
   animation: highlighter-sweep-pulse 3.5s cubic-bezier(0.25, 1, 0.5, 1) infinite;
+}
+
+@keyframes lg-compare-shimmer {
+  0% { transform: translateX(-100%); }
+  60%, 100% { transform: translateX(220%); }
+}
+
+.lg-gold-bar-shimmer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.38), transparent);
+  animation: lg-compare-shimmer 2.8s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lg-gold-bar-shimmer::after {
+    animation: none;
+  }
 }

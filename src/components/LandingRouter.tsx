@@ -19,6 +19,7 @@ import LgPlusPage from '../pages/LgPlusPage';
 import LivonCarePage from '../pages/LivonCarePage';
 import Special299NewPage from '../pages/Special299NewPage';
 import LgComparePage from '../pages/LgComparePage';
+import LgOfficialMemberPage from '../pages/LgOfficialMemberPage';
 import LandingGiftOverlay from './LandingGiftOverlay';
 
 function PremiumStaticRedirect() {
@@ -62,6 +63,11 @@ export default function LandingRouter() {
     const rawParts = window.location.pathname.split('/').filter(Boolean);
     const shortId = rawParts[1] || '';
     return <LgComparePage shortId={shortId} />;
+  }
+
+  // /lg-members → 효원상조 회원전용 LG 가전구독(공홈) 화면 (기존 /lg, /lgplus와 분리)
+  if (path === '/lg-members' || path.startsWith('/lg-members/')) {
+    return <LgOfficialMemberPage />;
   }
 
   // /package60, /special-new, /special299, /special299_new, /special_299 경로 → 해피효원 스페셜299(new) 최신 랜딩페이지

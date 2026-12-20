@@ -16,6 +16,8 @@ import {
   MessageCircle,
   Users,
   Phone,
+  ExternalLink,
+  Recycle,
 } from 'lucide-react';
 import { useQuery, useMutation, useAction } from 'convex/react';
 import { api } from '../../convex/_generated/api';
@@ -100,6 +102,7 @@ export const isLgCareCustomer = (customer: any): boolean => {
   }
   return (
     customer.source === 'lg_care' ||
+    customer.source === 'lg_official_member' ||
     productName.includes('LG구독') ||
     productName.includes('구독144') ||
     productName.includes('LG가전구독') ||
@@ -511,6 +514,7 @@ export default function LgCustomerManagement({
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [inflowFilter, setInflowFilter] = useState<'all' | InflowType>('all');
+  const [officialSourceOnly, setOfficialSourceOnly] = useState(false);
   const [consultTypeFilter, setConsultTypeFilter] = useState<'all' | 'kakao' | 'phone'>('all');
   const [isDaangnModalOpen, setIsDaangnModalOpen] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -641,7 +645,7 @@ export default function LgCustomerManagement({
     () => [
       { id: 'index', label: '순번', minWidth: 45, defaultWidth: 55, align: 'center' as const },
       { id: 'checkbox', label: '', minWidth: 40, defaultWidth: 45, align: 'center' as const },
-      { id: 'source', label: '유입 · 방식', minWidth: 75, defaultWidth: 95, align: 'center' as const },
+      { id: 'source', label: '유입 · 방식', minWidth: 120, defaultWidth: 138, align: 'center' as const },
       { id: 'createdAt', label: '등록일시', minWidth: 100, defaultWidth: 125, align: 'left' as const },
       { id: 'channel', label: '채널명', minWidth: 80, defaultWidth: 100, align: 'left' as const },
       { id: 'name', label: '고객명', minWidth: 95, defaultWidth: 125, align: 'left' as const },
@@ -666,7 +670,7 @@ export default function LgCustomerManagement({
         [
           { id: 'index', defaultWidth: 55 },
           { id: 'checkbox', defaultWidth: 45 },
-          { id: 'source', defaultWidth: 95 },
+          { id: 'source', defaultWidth: 138 },
           { id: 'createdAt', defaultWidth: 125 },
           { id: 'channel', defaultWidth: 100 },
           { id: 'name', defaultWidth: 125 },
@@ -677,7 +681,10 @@ export default function LgCustomerManagement({
           { id: 'recentSms', defaultWidth: 240 },
           { id: 'status', defaultWidth: 95 },
         ].forEach((col) => {
-          initial[col.id] = parsed[col.id] || col.defaultWidth;
+          initial[col.id] =
+            col.id === 'source'
+              ? Math.max(Number(parsed[col.id] || 0), col.defaultWidth)
+              : parsed[col.id] || col.defaultWidth;
         });
         return initial;
       }
@@ -685,7 +692,7 @@ export default function LgCustomerManagement({
     return {
       index: 55,
       checkbox: 45,
-      source: 95,
+      source: 138,
       createdAt: 125,
       channel: 100,
       name: 125,
@@ -741,7 +748,7 @@ export default function LgCustomerManagement({
     const defaults = {
       index: 55,
       checkbox: 45,
-      source: 95,
+      source: 138,
       createdAt: 125,
       channel: 100,
       name: 125,
@@ -777,7 +784,7 @@ export default function LgCustomerManagement({
 
   useEffect(() => {
     const script = document.createElement('script');
-    script.src = '//t1.daumcdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js';
+    script.src = 'https://t1.kakaocdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js';
     script.async = true;
     document.body.appendChild(script);
     return () => {
@@ -790,10 +797,17 @@ export default function LgCustomerManagement({
       const resolvedCategoryName = selectedCustomer.productName || 'LG구독할인(new)';
       const resolvedAccount = selectedCustomer.account || '1구좌';
       let initialAppliance = selectedCustomer.appliance || '';
+      if (!initialAppliance && (selectedCustomer as any).lgSubscribeProduct?.name) {
+        const lp = (selectedCustomer as any).lgSubscribeProduct;
+        initialAppliance = `${lp.category ? `[${lp.category}] ` : ''}${lp.name}${lp.model ? ` (${lp.model})` : ''}`;
+      } else if (!initialAppliance && selectedCustomer.lgSubscribeModel) {
+        initialAppliance = selectedCustomer.lgSubscribeModel;
+      }
       if (initialAppliance) {
         initialAppliance = initialAppliance.replace(/\s*\[효원상조\s*\d+구좌\s*결합[^\]]*\]/g, '').trim();
       }
       const initialSupplier = selectedCustomer.supplier || getSupplier(selectedCustomer) || '라이프앤조이';
+      const offSum = (selectedCustomer as any).lgOfficialSummary;
 
       setEditData({
         ...selectedCustomer,
@@ -812,6 +826,12 @@ export default function LgCustomerManagement({
         subscriptionPeriod: selectedCustomer.subscriptionPeriod || '',
         careCycle: selectedCustomer.careCycle || '',
         careType: selectedCustomer.careType || '',
+        _sameAsContractor:
+          offSum?.sameAsContractor !== undefined ? Boolean(offSum.sameAsContractor) : true,
+        _contractorAddress: offSum?.contractorAddress || '',
+        _recipientName: offSum?.recipientName || selectedCustomer.name || '',
+        _recipientPhone: formatPhoneNumber(offSum?.recipientPhone || selectedCustomer.phone || ''),
+        _deliveryRequest: offSum?.deliveryRequest || '',
       });
       setStatus(selectedCustomer.status || '대기');
       setMemo('');
@@ -819,21 +839,24 @@ export default function LgCustomerManagement({
   }, [selectedCustomer]);
 
   const openPostcode = () => {
-    if (!(window as any).daum || !(window as any).daum.Postcode) {
+    const PostcodeCtor = (window as any).kakao?.Postcode || (window as any).daum?.Postcode;
+    if (!PostcodeCtor) {
       alert('주소 검색 서비스를 불러오는 중입니다. 잠시 후 다시 시도해주세요.');
       return;
     }
-    new (window as any).daum.Postcode({
+    new PostcodeCtor({
       oncomplete: function (data: any) {
-        let fullAddr = data.roadAddress || data.jibunAddress;
-        let extraAddr = '';
-        if (data.addressType === 'R') {
-          if (data.bname !== '') extraAddr += data.bname;
-          if (data.buildingName !== '') {
-            extraAddr += extraAddr !== '' ? ', ' + data.buildingName : data.buildingName;
-          }
-          fullAddr += extraAddr !== '' ? ' (' + extraAddr + ')' : '';
+        let fullAddr = String(data.roadAddress || data.jibunAddress || '').trim();
+        const parts: string[] = [];
+        const dong = String(data.bname || '').trim();
+        const bldg = String(data.buildingName || '').trim();
+        if (data.roadAddress) {
+          if (dong) parts.push(dong);
+          if (bldg && bldg !== dong && !fullAddr.includes(bldg)) parts.push(bldg);
+        } else if (bldg && !fullAddr.includes(bldg)) {
+          parts.push(bldg);
         }
+        if (parts.length > 0) fullAddr += ` (${parts.join(', ')})`;
         setEditData((prev: any) => ({ ...prev, address: fullAddr }));
       },
     }).open();
@@ -999,6 +1022,24 @@ export default function LgCustomerManagement({
         }
       }
 
+      if (selectedCustomer.source === 'lg_official_member' || (selectedCustomer as any).lgOfficialSummary) {
+        const prevSum = (selectedCustomer as any).lgOfficialSummary || {};
+        const same = Boolean(editData._sameAsContractor);
+        updates.lgOfficialSummary = {
+          ...prevSum,
+          sameAsContractor: same,
+          contractorAddress: String(editData._contractorAddress || '').trim() || undefined,
+          recipientName: same
+            ? String(editData.name || selectedCustomer.name || '').trim()
+            : String(editData._recipientName || '').trim(),
+          recipientPhone: same
+            ? String(editData.phone || selectedCustomer.phone || '').trim()
+            : String(editData._recipientPhone || '').trim(),
+          deliveryAddress: `${editData.address || ''} ${editData.detailAddress || ''}`.trim(),
+          deliveryRequest: String(editData._deliveryRequest || '').trim().slice(0, 50) || undefined,
+        };
+      }
+
       if (memo.trim()) {
         const writerName = getCurrentWriterName();
         const newHistory = {
@@ -1153,6 +1194,10 @@ export default function LgCustomerManagement({
     }
 
     if (statusFilter !== 'all' && (inq.status || '대기') !== statusFilter) {
+      return false;
+    }
+
+    if (officialSourceOnly && inq.source !== 'lg_official_member') {
       return false;
     }
 
@@ -1542,6 +1587,19 @@ export default function LgCustomerManagement({
             })}
           </div>
 
+          {/* Official Member Source Filter */}
+          <button
+            type="button"
+            onClick={() => setOfficialSourceOnly((prev) => !prev)}
+            className={`px-3 py-1.5 rounded-[8px] text-[11.5px] font-bold border transition-colors cursor-pointer whitespace-nowrap ${
+              officialSourceOnly
+                ? 'bg-[#295e52] text-white border-[#295e52]'
+                : 'bg-white text-[#295e52] border-[#cfd9d2] hover:bg-[#f2f6f3]'
+            }`}
+          >
+            효원 회원전용 ({lgInquiries.filter((i) => i.source === 'lg_official_member').length})
+          </button>
+
           {/* Inflow Segmented */}
           <div className="adm-segmented">
             {(['all', 'landing', 'direct', 'daangn'] as const).map((type) => {
@@ -1666,8 +1724,17 @@ export default function LgCustomerManagement({
                 </tr>
               ) : (
                 filteredInquiries.map((customer, index) => {
+                  const isOfficialMemberRow = customer.source === 'lg_official_member';
+                  const rowLgProduct = (customer as any).lgSubscribeProduct;
+                  const rowOfficialSummary = (customer as any).lgOfficialSummary;
                   let displayPlan = customer.productName;
-                  let displayAppliance = customer.appliance || '-';
+                  let displayAppliance =
+                    customer.appliance ||
+                    (rowLgProduct?.name
+                      ? `${rowLgProduct.category ? `[${rowLgProduct.category}] ` : ''}${rowLgProduct.name}${
+                          rowLgProduct.model ? ` (${rowLgProduct.model})` : ''
+                        }`
+                      : customer.lgSubscribeModel || '-');
 
                   if (displayAppliance !== '-') {
                     displayAppliance = displayAppliance.replace(/\s*\[효원상조\s*\d+구좌\s*결합[^\]]*\]/g, '').trim();
@@ -1682,7 +1749,9 @@ export default function LgCustomerManagement({
 
                   const lgLanding = landings?.find((l) => l.path === '/care_new' || l.path === '/care');
                   const baseLandingTitle = lgLanding?.name || 'LG가전 구독 할인 전용 (new)';
-                  if (!customer.productName || customer.productName.startsWith('[')) {
+                  if (isOfficialMemberRow) {
+                    displayPlan = '효원 회원전용 LG구독';
+                  } else if (!customer.productName || customer.productName.startsWith('[')) {
                     displayPlan = baseLandingTitle;
                   } else {
                     displayPlan = customer.productName;
@@ -1726,20 +1795,34 @@ export default function LgCustomerManagement({
                         />
                       </td>
 
-                      <td style={{ width: `${Math.max(columnWidths.source, 85)}px` }} className="text-center truncate">
+                      <td style={{ width: `${Math.max(columnWidths.source, 128)}px` }} className="text-center">
                         {(() => {
                           const inflow = getCustomerInflow(customer);
                           const meta = INFLOW_META[inflow];
                           const detail = getCustomerTrafficDetail(customer);
                           const consultType = getLgConsultType(customer);
+                          const isOfficialMember = customer.source === 'lg_official_member';
+                          const receiptNo = (customer as any).lgOfficialReceiptNo;
                           return (
-                            <div className="flex flex-col items-center gap-0.5">
-                              <span className={`adm-pill ${consultType === 'kakao' ? 'orange' : 'green'}`}>
-                                {consultType === 'kakao' ? '카톡 안내' : '전화 상담'}
-                              </span>
-                              <span className="text-[10px] font-medium text-[#7d8879]">
-                                {meta.label}
-                                {detail && !detail.label?.includes('카톡') && !detail.label?.includes('전화') ? ` · ${detail.label}` : ''}
+                            <div className="flex flex-col items-center gap-0.5 min-w-0">
+                              {isOfficialMember ? (
+                                <span className="adm-pill teal">효원 회원전용</span>
+                              ) : (
+                                <span className={`adm-pill ${consultType === 'kakao' ? 'orange' : 'green'}`}>
+                                  {consultType === 'kakao' ? '카톡 안내' : '전화 상담'}
+                                </span>
+                              )}
+                              <span
+                                className={`max-w-full truncate ${
+                                  isOfficialMember && receiptNo
+                                    ? 'text-[9.5px] font-mono text-[#6a7870]'
+                                    : 'text-[10px] font-medium text-[#7d8879]'
+                                }`}
+                                title={isOfficialMember && receiptNo ? receiptNo : undefined}
+                              >
+                                {isOfficialMember && receiptNo
+                                  ? receiptNo
+                                  : `${meta.label}${detail && !detail.label?.includes('카톡') && !detail.label?.includes('전화') ? ` · ${detail.label}` : ''}`}
                               </span>
                             </div>
                           );
@@ -1849,10 +1932,13 @@ export default function LgCustomerManagement({
                       </td>
 
                       <td style={{ width: `${columnWidths.appliance}px` }} className="whitespace-normal">
-                        <div className="line-clamp-2 text-[12px] text-[#45554e] leading-snug break-keep" title={displayAppliance}>
+                        <div className="line-clamp-2 text-[12px] font-medium text-[#2c4038] leading-snug break-keep" title={displayAppliance}>
                           {displayAppliance}
                         </div>
-                        {(customer.subscriptionPeriod || customer.careCycle || customer.careType) && (
+                        {(customer.subscriptionPeriod ||
+                          customer.careCycle ||
+                          customer.careType ||
+                          (isOfficialMemberRow && rowOfficialSummary?.oldAppliancePickup !== undefined)) && (
                           <div className="flex flex-wrap gap-1 mt-1">
                             {customer.subscriptionPeriod && (
                               <span className="adm-pill gray">{customer.subscriptionPeriod}</span>
@@ -1861,6 +1947,15 @@ export default function LgCustomerManagement({
                             {customer.careType && (
                               <span className="adm-pill teal truncate max-w-[130px]" title={customer.careType}>
                                 {customer.careType}
+                              </span>
+                            )}
+                            {isOfficialMemberRow && rowOfficialSummary?.oldAppliancePickup !== undefined && (
+                              <span
+                                className={`adm-pill ${
+                                  rowOfficialSummary.oldAppliancePickup ? 'orange' : 'gray'
+                                }`}
+                              >
+                                {rowOfficialSummary.oldAppliancePickup ? '폐가전 수거' : '수거 미요청'}
                               </span>
                             )}
                           </div>
@@ -2018,32 +2113,104 @@ export default function LgCustomerManagement({
               </button>
             </div>
 
-            <div className="adm-drawer-scroll space-y-5">
-              {/* Customer Header Card */}
-              <div className="flex items-center gap-3.5 p-4 rounded-[12px] bg-white border border-[#e6eae3]">
-                <div className="w-11 h-11 rounded-full bg-[#f2ede3] text-[#8a7957] font-bold text-[15px] grid place-items-center shrink-0">
-                  {(editData.name || selectedCustomer.name || '고').slice(0, 1)}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-[15px] font-bold text-[#263d36]">
-                      {editData.name || selectedCustomer.name}
-                    </span>
-                    <span className="text-[12.5px] font-mono font-medium text-[#6d786c]">
-                      {formatPhoneNumber(editData.phone || selectedCustomer.phone || '')}
-                    </span>
-                    <span className={`adm-pill ${getLgConsultType(selectedCustomer) === 'kakao' ? 'orange' : 'green'}`}>
-                      {getLgConsultType(selectedCustomer) === 'kakao' ? '카톡 안내 희망' : '전화 상담 희망'}
-                    </span>
+            <div className="adm-drawer-scroll space-y-4">
+              {/* Customer Header Card — Upgraded visual hierarchy */}
+              {(() => {
+                const isOfficial = selectedCustomer.source === 'lg_official_member';
+                const offSum = (selectedCustomer as any).lgOfficialSummary;
+                const lgProd = (selectedCustomer as any).lgSubscribeProduct;
+                const receiptNo = (selectedCustomer as any).lgOfficialReceiptNo;
+                const headerAppliance =
+                  editData.appliance ||
+                  (lgProd?.name
+                    ? `${lgProd.category ? `[${lgProd.category}] ` : ''}${lgProd.name}${lgProd.model ? ` (${lgProd.model})` : ''}`
+                    : selectedCustomer.lgSubscribeModel || '결합가전 미지정');
+                return (
+                  <div className="rounded-[14px] bg-white border border-[#dfe6df] p-4 shadow-[0_1px_4px_rgba(38,61,54,0.04)] space-y-3">
+                    <div className="flex items-start gap-3.5">
+                      <div className="w-12 h-12 rounded-2xl bg-[#eaf3ee] text-[#1f6b50] font-extrabold text-[17px] grid place-items-center shrink-0">
+                        {(editData.name || selectedCustomer.name || '고').slice(0, 1)}
+                      </div>
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-[16px] font-extrabold text-[#1f342d]">
+                            {editData.name || selectedCustomer.name}
+                          </span>
+                          <span className="text-[12.5px] font-mono font-medium text-[#5c6b63]">
+                            {formatPhoneNumber(editData.phone || selectedCustomer.phone || '')}
+                          </span>
+                          {isOfficial ? (
+                            <span className="adm-pill teal">효원 회원전용</span>
+                          ) : (
+                            <span className={`adm-pill ${getLgConsultType(selectedCustomer) === 'kakao' ? 'orange' : 'green'}`}>
+                              {getLgConsultType(selectedCustomer) === 'kakao' ? '카톡 안내 희망' : '전화 상담 희망'}
+                            </span>
+                          )}
+                          {isOfficial && offSum?.isDevMock && (
+                            <span className="adm-pill orange">모의 접수</span>
+                          )}
+                          {editData._sameAsContractor === false && (
+                            <span className="adm-pill red">신청자 ≠ 설치자</span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2 flex-wrap text-[12px] text-[#66756d]">
+                          <span className="truncate max-w-full font-medium text-[#32463d]">
+                            {headerAppliance}
+                          </span>
+                          {receiptNo && (
+                            <span className="font-mono text-[11px] px-1.5 py-0.5 rounded bg-[#f2f4f1] text-[#55645c]">
+                              {receiptNo}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Key Quick Badges for Official Member Subscriptions */}
+                    {isOfficial && offSum && (
+                      <div className="pt-3 border-t border-[#eef1ec] grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-[12px]">
+                        <div className="rounded-[10px] bg-[#f8faf7] px-3 py-2">
+                          <div className="text-[10.5px] text-[#7a877f]">효원 계약 월액</div>
+                          <div className="font-extrabold text-[#d61844] text-[13.5px] mt-0.5 tabular-nums">
+                            월 {Number(offSum.hyowonMonthly || 0).toLocaleString('ko-KR')}원
+                          </div>
+                        </div>
+                        <div className="rounded-[10px] bg-[#f8faf7] px-3 py-2">
+                          <div className="text-[10.5px] text-[#7a877f]">약정 총액</div>
+                          <div className="font-bold text-[#263d36] mt-0.5 tabular-nums">
+                            {Number(offSum.contractTotal || 0).toLocaleString('ko-KR')}원
+                          </div>
+                        </div>
+                        <div className="rounded-[10px] bg-[#f8faf7] px-3 py-2">
+                          <div className="text-[10.5px] text-[#7a877f]">구독 옵션</div>
+                          <div className="font-bold text-[#263d36] mt-0.5 truncate">
+                            {selectedCustomer.subscriptionPeriod || '-'} · {selectedCustomer.careCycle || '-'}
+                          </div>
+                        </div>
+                        <div
+                          className={`rounded-[10px] px-3 py-2 flex flex-col justify-center ${
+                            offSum.oldAppliancePickup ? 'bg-[#fff4e6]' : 'bg-[#f4f6f4]'
+                          }`}
+                        >
+                          <div className="text-[10.5px] text-[#7a877f] flex items-center gap-1">
+                            <Recycle className="w-3 h-3" /> 폐가전 수거
+                          </div>
+                          <div
+                            className={`font-extrabold mt-0.5 ${
+                              offSum.oldAppliancePickup ? 'text-[#b45309]' : 'text-[#5f6b64]'
+                            }`}
+                          >
+                            {offSum.oldAppliancePickup ? '수거 요청' : '미요청'}
+                          </div>
+                        </div>
+                      </div>
+                    )}
                   </div>
-                  <div className="text-[12px] text-[#7d877f] truncate mt-0.5">
-                    {editData.appliance || '결합가전 미지정'} · {editData.account || '1구좌'}
-                  </div>
-                </div>
-              </div>
+                );
+              })()}
 
               {/* Quick Status & Memo Update */}
-              <div className="adm-note-card space-y-3">
+              <div className="rounded-[14px] bg-white border border-[#e6eae3] p-4 space-y-2.5">
                 <div className="text-[12px] font-bold text-[#263d36]">진행상태 변경 및 상담 메모</div>
                 <div className="flex flex-col sm:flex-row gap-2.5">
                   <select
@@ -2396,14 +2563,116 @@ export default function LgCustomerManagement({
               )}
 
               {drawerTab === 'info' && (
-                <div className="space-y-5">
-                  <div>
+                <div className="space-y-4">
+                  {/* Applied Product Showcase Card (for official member / structured LG product orders) */}
+                  {(() => {
+                    const lgProd = (selectedCustomer as any).lgSubscribeProduct;
+                    const offSum = (selectedCustomer as any).lgOfficialSummary;
+                    if (!lgProd && !offSum) return null;
+                    return (
+                      <div className="rounded-[14px] bg-gradient-to-br from-[#f8fbf9] to-white border border-[#d6e2db] p-4 sm:p-5 space-y-4 shadow-[0_1px_4px_rgba(38,61,54,0.04)]">
+                        <div className="flex items-start justify-between gap-3 flex-wrap">
+                          <div className="flex items-center gap-3.5 min-w-0">
+                            {lgProd?.thumbnail && (
+                              <div className="w-16 h-16 rounded-[10px] bg-white border border-[#e7ede9] p-1.5 flex items-center justify-center shrink-0 overflow-hidden">
+                                <img
+                                  src={lgProd.thumbnail}
+                                  alt={lgProd.name || ''}
+                                  className="w-full h-full object-contain mix-blend-multiply"
+                                />
+                              </div>
+                            )}
+                            <div className="min-w-0 space-y-1">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                {lgProd?.category && (
+                                  <span className="adm-pill teal">{lgProd.category}</span>
+                                )}
+                                {offSum?.colorName && offSum.colorName !== '기본' && (
+                                  <span className="adm-pill gray">{offSum.colorName}</span>
+                                )}
+                                {offSum?.oldAppliancePickup !== undefined && (
+                                  <span
+                                    className={`adm-pill ${
+                                      offSum.oldAppliancePickup ? 'orange' : 'gray'
+                                    }`}
+                                  >
+                                    {offSum.oldAppliancePickup ? '폐가전 수거 요청' : '폐가전 미요청'}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-[14.5px] font-extrabold text-[#1f342d] leading-snug break-keep">
+                                {lgProd?.name || editData.appliance || '-'}
+                              </div>
+                              <div className="text-[11.5px] font-mono text-[#6a7870]">
+                                {lgProd?.model || offSum?.sku || selectedCustomer.lgSubscribeModel || '-'}
+                                {selectedCustomer.subscriptionPeriod
+                                  ? ` · ${selectedCustomer.subscriptionPeriod}`
+                                  : ''}
+                                {selectedCustomer.careCycle ? ` · ${selectedCustomer.careCycle}` : ''}
+                                {selectedCustomer.careType ? ` · ${selectedCustomer.careType}` : ''}
+                              </div>
+                            </div>
+                          </div>
+                          {lgProd?.refUrl && (
+                            <a
+                              href={lgProd.refUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="adm-btn small shrink-0"
+                            >
+                              <ExternalLink className="w-3.5 h-3.5" />
+                              <span>공식 제품 보기</span>
+                            </a>
+                          )}
+                        </div>
+
+                        {offSum && (
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-3 border-t border-[#e6ede8] text-[12px]">
+                            <div className="flex items-center justify-between sm:block rounded-[10px] bg-white border border-[#edf1ee] px-3 py-2">
+                              <span className="text-[#78867e] block text-[11px]">일반회원가</span>
+                              <span className="text-[#78867e] line-through font-semibold tabular-nums">
+                                월 {Number(offSum.normalMonthly || 0).toLocaleString('ko-KR')}원
+                              </span>
+                            </div>
+                            <div className="flex items-center justify-between sm:block rounded-[10px] bg-[#fff5f7] border border-[#f5d5dc] px-3 py-2">
+                              <span className="text-[#b81138] block text-[11px] font-semibold">
+                                효원 계약 월액 (10% 할인)
+                              </span>
+                              <strong className="text-[#d61844] font-black text-[14px] tabular-nums">
+                                월 {Number(offSum.hyowonMonthly || 0).toLocaleString('ko-KR')}원
+                              </strong>
+                            </div>
+                            <div className="flex items-center justify-between sm:block rounded-[10px] bg-white border border-[#edf1ee] px-3 py-2">
+                              <span className="text-[#78867e] block text-[11px]">약정 총액</span>
+                              <strong className="text-[#263d36] font-bold tabular-nums">
+                                {Number(offSum.contractTotal || 0).toLocaleString('ko-KR')}원
+                              </strong>
+                            </div>
+                            {offSum.selectedCardLabel && (
+                              <div className="sm:col-span-3 rounded-[10px] bg-[#f4f6f4] px-3 py-2 text-[11.5px] text-[#45554e] flex items-center justify-between flex-wrap gap-2">
+                                <span>
+                                  <strong>개인 카드 예상 (계약액 분리):</strong> {offSum.selectedCardLabel}
+                                </span>
+                                {offSum.selectedCardEstFirstMonth !== undefined && (
+                                  <strong className="text-[#263d36] tabular-nums">
+                                    예상 월 {Number(offSum.selectedCardEstFirstMonth).toLocaleString('ko-KR')}원
+                                  </strong>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
+
+                  <div className="rounded-[14px] bg-white border border-[#e6eae3] p-5 space-y-4">
                     <div className="adm-section-label !mt-0">
-                      <span>기본 고객 정보</span>
+                      <span>신청자 (계약자) 정보</span>
                     </div>
                     <div className="adm-field-grid">
                       <div className="adm-field">
-                        <label>고객명</label>
+                        <label>고객명 (신청자)</label>
                         <input
                           type="text"
                           value={editData.name || ''}
@@ -2412,7 +2681,7 @@ export default function LgCustomerManagement({
                         />
                       </div>
                       <div className="adm-field">
-                        <label>연락처</label>
+                        <label>연락처 (신청자)</label>
                         <input
                           type="text"
                           value={editData.phone || ''}
@@ -2433,15 +2702,29 @@ export default function LgCustomerManagement({
                         </select>
                       </div>
                       <div className="adm-field">
-                        <label>생년월일 (6자리)</label>
+                        <label>생년월일</label>
                         <input
                           type="text"
                           value={editData.birth || ''}
                           onChange={(e) => setEditData({ ...editData, birth: e.target.value })}
                           className="adm-input font-mono"
-                          placeholder="YYMMDD"
+                          placeholder="YYYY.MM.DD"
                         />
                       </div>
+                      {(selectedCustomer.source === 'lg_official_member' || editData._contractorAddress) && (
+                        <div className="adm-field full">
+                          <label>계약자 주소</label>
+                          <input
+                            type="text"
+                            value={editData._contractorAddress || ''}
+                            onChange={(e) =>
+                              setEditData({ ...editData, _contractorAddress: e.target.value })
+                            }
+                            className="adm-input"
+                            placeholder="계약자(신청자) 등록 주소"
+                          />
+                        </div>
+                      )}
                       {isMasterAdmin && !channelId && (
                         <div className="adm-field full">
                           <label>담당 파트너 (채널 배정)</label>
@@ -2466,6 +2749,87 @@ export default function LgCustomerManagement({
                           </select>
                         </div>
                       )}
+                    </div>
+                  </div>
+
+                  {/* Installer / Recipient & Delivery Info Card */}
+                  <div className="rounded-[14px] bg-white border border-[#e6eae3] p-5 space-y-4">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <div className="adm-section-label !mt-0 !mb-0 flex items-center gap-2">
+                        <span>설치자 (인수자) · 배송 정보</span>
+                        {editData._sameAsContractor === false ? (
+                          <span className="adm-pill red">신청자 ≠ 설치자</span>
+                        ) : (
+                          <span className="adm-pill gray">신청자와 동일</span>
+                        )}
+                      </div>
+                      <label className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[#32463d] cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={editData._sameAsContractor !== false}
+                          onChange={(e) => {
+                            const checked = e.target.checked;
+                            setEditData((prev: any) => ({
+                              ...prev,
+                              _sameAsContractor: checked,
+                              ...(checked
+                                ? {
+                                    _recipientName: prev.name || '',
+                                    _recipientPhone: prev.phone || '',
+                                  }
+                                : {}),
+                            }));
+                          }}
+                          className="w-4 h-4 rounded accent-[#295e52] cursor-pointer"
+                        />
+                        <span>신청자와 동일</span>
+                      </label>
+                    </div>
+
+                    <div className="adm-field-grid">
+                      <div className="adm-field">
+                        <label>설치자 (인수자) 성명</label>
+                        <input
+                          type="text"
+                          value={
+                            editData._sameAsContractor !== false
+                              ? editData.name || ''
+                              : editData._recipientName || ''
+                          }
+                          readOnly={editData._sameAsContractor !== false}
+                          disabled={editData._sameAsContractor !== false}
+                          onChange={(e) =>
+                            setEditData({ ...editData, _recipientName: e.target.value })
+                          }
+                          placeholder="설치자 이름 입력"
+                          className={`adm-input ${
+                            editData._sameAsContractor !== false ? '!bg-[#f4f6f3] text-[#6d786c]' : ''
+                          }`}
+                        />
+                      </div>
+                      <div className="adm-field">
+                        <label>설치자 (인수자) 연락처</label>
+                        <input
+                          type="text"
+                          value={
+                            editData._sameAsContractor !== false
+                              ? editData.phone || ''
+                              : editData._recipientPhone || ''
+                          }
+                          readOnly={editData._sameAsContractor !== false}
+                          disabled={editData._sameAsContractor !== false}
+                          onChange={(e) =>
+                            setEditData({
+                              ...editData,
+                              _recipientPhone: formatPhoneNumber(e.target.value),
+                            })
+                          }
+                          placeholder="설치자 연락처 입력"
+                          className={`adm-input font-mono ${
+                            editData._sameAsContractor !== false ? '!bg-[#f4f6f3] text-[#6d786c]' : ''
+                          }`}
+                        />
+                      </div>
                       <div className="adm-field full">
                         <div className="flex items-center justify-between">
                           <label>설치 주소</label>
@@ -2489,11 +2853,27 @@ export default function LgCustomerManagement({
                           placeholder="상세 주소 입력"
                         />
                       </div>
+                      {(selectedCustomer.source === 'lg_official_member' ||
+                        editData._deliveryRequest) && (
+                        <div className="adm-field full">
+                          <label>배송 요청사항</label>
+                          <input
+                            type="text"
+                            maxLength={50}
+                            value={editData._deliveryRequest || ''}
+                            onChange={(e) =>
+                              setEditData({ ...editData, _deliveryRequest: e.target.value })
+                            }
+                            className="adm-input"
+                            placeholder="희망 배송일 또는 요청사항"
+                          />
+                        </div>
+                      )}
                     </div>
                   </div>
 
-                  <div>
-                    <div className="adm-section-label">
+                  <div className="rounded-[14px] bg-white border border-[#e6eae3] p-5 space-y-4">
+                    <div className="adm-section-label !mt-0">
                       <span>상담 · 구독 계약 일정</span>
                     </div>
                     <div className="adm-field-grid">
@@ -2563,8 +2943,8 @@ export default function LgCustomerManagement({
                     </div>
                   </div>
 
-                  <div>
-                    <div className="adm-section-label">
+                  <div className="rounded-[14px] bg-white border border-[#e6eae3] p-5 space-y-4">
+                    <div className="adm-section-label !mt-0">
                       <span>LG구독 상품 및 케어서비스 설정</span>
                     </div>
                     <div className="space-y-4">

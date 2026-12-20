@@ -131,6 +131,7 @@ export default function AdminLayout({
     { id: 'channels', label: '파트너 관리', group: '영업 관리', icon: LayoutGrid },
     { id: 'products', label: '제품 관리', group: '운영 관리', icon: Box },
     { id: 'lg_products', label: 'LG구독 제품관리', group: '운영 관리', icon: Sparkles },
+    { id: 'lg_products_official', label: 'LG구독 제품관리(공홈)', group: '운영 관리', icon: Globe },
     { id: 'discount_codes', label: '할인코드 관리', group: '운영 관리', icon: KeyRound },
     { id: 'landings', label: '랜딩페이지 관리', group: '운영 관리', icon: Globe },
     { id: 'gifts', label: '사은품 관리', group: '운영 관리', icon: Gift },
@@ -155,6 +156,9 @@ export default function AdminLayout({
   }, [userType, channels, channelId, subdomain]);
 
   const visibleMenuItems = allMenuItems.filter((item) => {
+    if (item.id === 'lg_products_official') {
+      return userType === 'admin';
+    }
     if (userType === 'head_office') {
       return ['customers', 'lg_customers'].includes(item.id);
     }

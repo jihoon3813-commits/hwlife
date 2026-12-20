@@ -1524,3 +1524,117 @@ export const sendLgAutoGuideSms = internalAction({
     }
   },
 });
+
+export const sendLgOfficialApplicationAutoSms = internalAction({
+  args: {
+    inquiryId: v.optional(v.id("inquiries")),
+    customerName: v.string(),
+    customerPhone: v.string(),
+    receiptNo: v.string(),
+    productName: v.string(),
+    sku: v.string(),
+    months: v.number(),
+    careCycle: v.string(),
+    careType: v.string(),
+    hyowonMonthly: v.number(),
+    sameAsContractor: v.optional(v.boolean()),
+    recipientName: v.optional(v.string()),
+    recipientPhone: v.optional(v.string()),
+    deliveryAddress: v.string(),
+    oldAppliancePickup: v.boolean(),
+  },
+  handler: async (ctx, args) => {
+    const settings = await ctx.runQuery(api.settings.get);
+    const smsConfig = (settings as any)?.sms;
+    const provider = smsConfig?.provider || "aligo";
+
+    const receiver = args.customerPhone.replace(/[^0-9]/g, "");
+    if (receiver.length < 10 || /^0100{8}$/.test(receiver)) {
+      return { success: false, skipped: true, reason: "invalid_or_mock_phone" };
+    }
+
+    const safeName = args.customerName.trim() || "고객";
+    const termLabel = args.months === 60 ? "5년(60개월)" : args.months === 72 ? "6년(72개월)" : `${args.months}개월`;
+    const optionParts = [termLabel, args.careCycle || "-", args.careType || ""].filter(Boolean);
+    const title = "[효원상조 회원전용 LG 가전구독] 신청 완료 안내";
+    const message = [
+      title,
+      "",
+      `${safeName}님, 안녕하세요.`,
+      "효원상조 회원전용 LG 가전구독 신청이 완료되어 안내드립니다.",
+      "",
+      "▶ 접수 정보",
+      `· 접수번호: ${args.receiptNo}`,
+      `· 제품명: ${args.productName} (${args.sku})`,
+      `· 구독 조건: ${optionParts.join(" · ")}`,
+      `· 월 구독료: 월 ${args.hyowonMonthly.toLocaleString("ko-KR")}원 (회원 전용 10% 할인가)`,
+      ...(args.sameAsContractor === false && args.recipientName
+        ? [`· 설치자(인수자): ${args.recipientName} (${args.recipientPhone || "-"})`]
+        : []),
+      `· 배송지: ${args.deliveryAddress}`,
+      `· 폐가전 수거: ${args.oldAppliancePickup ? "수거 요청" : "미요청"}`,
+      "",
+      "▶ 앞으로 이렇게 진행돼요",
+      "1. 해피콜 안내: 신청 당일 또는 다음 날 LG전자 고객센터(1544-7777)에서 전화드립니다.",
+      "2. 통화 녹취 계약: 제품·요금·계약 조건을 확인하신 후 녹취로 계약이 진행됩니다. (신용 심사 기준 미달 시 청약이 어려울 수 있습니다.)",
+      "3. 희망일 배송: 계약 완료 후 원하시는 배송일과 설치 일정을 맞춰 방문드립니다.",
+      "",
+      "※ 본 문자는 신청 접수 확인용이며, 최종 계약은 해피콜 통화 완료 시 확정됩니다.",
+    ].join("\n");
+
+    if (provider === "phone_bridge" && smsConfig?.bridgeSecret) {
+      await ctx.runMutation(internal.sms.enqueuePhoneOutbox, {
+        inquiryId: args.inquiryId,
+        customerName: args.customerName,
+        customerPhone: args.customerPhone,
+        smsType: "자동안내",
+        title,
+        message,
+        senderName: "자동발송",
+      });
+      return { success: true, queued: true };
+    }
+
+    if (!hasAligoCredentials(smsConfig)) {
+      return { success: false, skipped: true, reason: "no_aligo_credentials" };
+    }
+
+    try {
+      const sendRes = await sendViaAligoApi({
+        apiKey: smsConfig.apiKey,
+        userId: smsConfig.userId,
+        sender: smsConfig.sender,
+        receiver,
+        title,
+        message,
+        msgType: "LMS",
+      });
+      await ctx.runMutation(internal.sms.logSms, {
+        inquiryId: args.inquiryId,
+        customerName: args.customerName,
+        customerPhone: args.customerPhone,
+        smsType: "자동안내",
+        title,
+        message,
+        status: sendRes.ok ? "성공" : "실패",
+        errorMessage: sendRes.ok ? undefined : sendRes.errorMessage,
+        senderName: "자동발송",
+      });
+      return { success: sendRes.ok, result: sendRes.raw };
+    } catch (error: any) {
+      console.error("sendLgOfficialApplicationAutoSms failed:", error);
+      await ctx.runMutation(internal.sms.logSms, {
+        inquiryId: args.inquiryId,
+        customerName: args.customerName,
+        customerPhone: args.customerPhone,
+        smsType: "자동안내",
+        title,
+        message,
+        status: "실패",
+        errorMessage: error?.message || "알 수 없는 오류",
+        senderName: "자동발송",
+      });
+      return { success: false, error: error?.message };
+    }
+  },
+});

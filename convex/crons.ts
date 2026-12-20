@@ -11,4 +11,20 @@ crons.interval(
   {}
 );
 
+// 매일 KST 03:00 (UTC 18:00) LG구독 공홈 제품 자동 동기화 (실제 공홈 베스트랭킹 + PDP)
+crons.cron(
+  "daily lg official product sync",
+  "0 18 * * *",
+  internal.lgOfficialSync.internalRunOfficialProductSync,
+  {}
+);
+
+// 매월 2일 KST 02:00 (UTC 매월 1일 17:00) LG구독 공홈 제휴카드 정책 자동 동기화
+crons.cron(
+  "monthly lg official card sync",
+  "0 17 1 * *",
+  internal.lgOfficialCatalog.internalMonthlyCardSync,
+  {}
+);
+
 export default crons;

@@ -13,6 +13,7 @@ import Settings from './pages/Settings';
 import LandingManagement from './pages/LandingManagement';
 import ConsentManagement from './pages/ConsentManagement';
 import LgProductManagement from './pages/LgProductManagement';
+import LgOfficialProductManagement from './pages/LgOfficialProductManagement';
 import DiscountCodeManagement from './pages/DiscountCodeManagement';
 import GiftManagement from './pages/GiftManagement';
 import SEO from './components/SEO';
@@ -160,6 +161,14 @@ export default function AdminApp() {
             onOpenLandingSetting={() => {
               setActiveMenu('landings');
             }}
+          />
+        );
+      case 'lg_products_official':
+        if (user.type !== 'admin') return <CustomerManagement channelId={channelScopeId} userType={user.type} />;
+        return (
+          <LgOfficialProductManagement
+            adminToken={user.adminToken}
+            userType={user.type}
           />
         );
       case 'discount_codes':
