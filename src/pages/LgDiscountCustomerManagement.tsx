@@ -117,6 +117,8 @@ export default function LgDiscountCustomerManagement({
   const [proofFilter, setProofFilter] = useState<'all' | 'attached' | 'missing'>('all');
   const [statusFilter, setStatusFilter] = useState('all');
   const [savedToast, setSavedToast] = useState<string | null>(null);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
 
   // Drawer & modal state
   const [selectedCustomer, setSelectedCustomer] = useState<any | null>(null);
@@ -402,9 +404,50 @@ ${companyPhone ? `문의: 효원상조 ${companyPhone}` : ''}`.trim(),
     if (!confirm(`'${selectedCustomer.name}' 고객의 구독할인 신청 내역을 삭제하시겠습니까?`)) return;
     try {
       await removeInquiry({ id: selectedCustomer._id });
+      setSelectedIds((prev) => prev.filter((id) => id !== String(selectedCustomer._id)));
       setSelectedCustomer(null);
+      setSavedToast('고객 내역이 삭제되었습니다.');
+      setTimeout(() => setSavedToast(null), 2600);
     } catch (err: any) {
       alert(err?.message || '삭제 중 오류가 발생했습니다.');
+    }
+  };
+
+  const visibleIds = useMemo(() => filteredList.map((c: any) => String(c._id)), [filteredList]);
+  const allVisibleSelected =
+    visibleIds.length > 0 && visibleIds.every((id) => selectedIds.includes(id));
+
+  const toggleSelectAll = () => {
+    if (allVisibleSelected) {
+      setSelectedIds((prev) => prev.filter((id) => !visibleIds.includes(id)));
+    } else {
+      setSelectedIds(visibleIds);
+    }
+  };
+
+  const toggleSelectOne = (id: string) => {
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]));
+  };
+
+  const handleBulkDelete = async () => {
+    if (selectedIds.length === 0 || bulkDeleting) return;
+    if (!confirm(`선택한 ${selectedIds.length}명의 구독할인 신청 내역을 삭제하시겠습니까?`)) return;
+    setBulkDeleting(true);
+    try {
+      const targetIds = [...selectedIds];
+      for (const id of targetIds) {
+        await removeInquiry({ id: id as Id<'inquiries'> });
+      }
+      if (selectedCustomer && targetIds.includes(String(selectedCustomer._id))) {
+        setSelectedCustomer(null);
+      }
+      setSelectedIds([]);
+      setSavedToast(`선택한 ${targetIds.length}건이 삭제되었습니다.`);
+      setTimeout(() => setSavedToast(null), 2600);
+    } catch (err: any) {
+      alert(err?.message || '선택 삭제 중 오류가 발생했습니다.');
+    } finally {
+      setBulkDeleting(false);
     }
   };
 
@@ -643,21 +686,58 @@ ${companyPhone ? `문의: 효원상조 ${companyPhone}` : ''}`.trim(),
         </div>
       </div>
 
+      {/* Bulk Action Bar */}
+      {selectedIds.length > 0 && (
+        <div className="adm-bulk-bar">
+          <div className="text-[12.5px] font-semibold">
+            현재 <strong className="text-white">{selectedIds.length}명</strong>의 구독할인 고객이 선택되었습니다.
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setSelectedIds([])}
+              disabled={bulkDeleting}
+              className="adm-btn small"
+            >
+              선택 해제
+            </button>
+            <button
+              type="button"
+              onClick={handleBulkDelete}
+              disabled={bulkDeleting}
+              className="adm-btn danger small"
+            >
+              <Trash2 />
+              <span>{bulkDeleting ? '삭제 중...' : `선택 삭제 (${selectedIds.length})`}</span>
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Table */}
       <div className="adm-panel overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="adm-table table-fixed w-full min-w-[1260px] text-[12.5px]">
+          <table className="adm-table table-fixed w-full min-w-[1300px] text-[12.5px]">
             <thead>
               <tr>
+                <th className="text-center w-[42px]">
+                  <input
+                    type="checkbox"
+                    checked={allVisibleSelected}
+                    onChange={toggleSelectAll}
+                    aria-label="전체 선택"
+                    className="w-4 h-4 rounded cursor-pointer align-middle"
+                  />
+                </th>
                 <th className="text-center w-[48px]">순번</th>
                 <th className="text-center w-[112px]">회원 구분</th>
                 <th className="text-left w-[124px]">접수일시</th>
                 <th className="text-left w-[94px]">고객명</th>
                 <th className="text-left w-[124px]">연락처</th>
-                <th className={isMasterAdmin ? 'text-left w-[24%]' : 'text-left'}>신청 제품 · 조건</th>
+                <th className={isMasterAdmin ? 'text-left w-[23%]' : 'text-left'}>신청 제품 · 조건</th>
                 <th className="text-right w-[104px]">효원 월액</th>
                 <th className="text-center w-[104px]">효원계약 증빙</th>
-                {isMasterAdmin && <th className="text-left w-[19%]">최근 문자</th>}
+                {isMasterAdmin && <th className="text-left w-[18%]">최근 문자</th>}
                 <th className="text-center w-[88px]">진행상태</th>
                 <th className="text-center w-[124px]">구독할인문자</th>
               </tr>
@@ -665,13 +745,13 @@ ${companyPhone ? `문의: 효원상조 ${companyPhone}` : ''}`.trim(),
             <tbody>
               {!inquiries ? (
                 <tr>
-                  <td colSpan={isMasterAdmin ? 11 : 10} className="text-center !py-16 text-[#86918a]">
+                  <td colSpan={isMasterAdmin ? 12 : 11} className="text-center !py-16 text-[#86918a]">
                     불러오는 중...
                   </td>
                 </tr>
               ) : filteredList.length === 0 ? (
                 <tr>
-                  <td colSpan={isMasterAdmin ? 11 : 10} className="text-center !py-16 text-[#86918a]">
+                  <td colSpan={isMasterAdmin ? 12 : 11} className="text-center !py-16 text-[#86918a]">
                     조건에 일치하는 구독할인 신청 고객이 없습니다.
                   </td>
                 </tr>
@@ -684,6 +764,7 @@ ${companyPhone ? `문의: 효원상조 ${companyPhone}` : ''}`.trim(),
                   const isQuickConsult = !offSum && String(customer.productName || '').includes('빠른 상담');
                   const unreadCount = isMasterAdmin ? unreadSmsCounts[String(customer._id)] || 0 : 0;
                   const activityBadge = getInquiryActivityBadge(customer, nowTick);
+                  const isRowSelected = selectedIds.includes(String(customer._id));
 
                   return (
                     <tr
@@ -702,8 +783,17 @@ ${companyPhone ? `문의: 효원상조 ${companyPhone}` : ''}`.trim(),
                           : activityBadge === 'new'
                             ? 'adm-row-new'
                             : ''
-                      }`}
+                      } ${isRowSelected ? '!bg-[#f2f6ef]' : ''}`}
                     >
+                      <td className="text-center" onClick={(e) => e.stopPropagation()}>
+                        <input
+                          type="checkbox"
+                          checked={isRowSelected}
+                          onChange={() => toggleSelectOne(String(customer._id))}
+                          aria-label={`${customer.name} 선택`}
+                          className="w-4 h-4 rounded cursor-pointer align-middle"
+                        />
+                      </td>
                       <td className="text-center text-[#7d8879] tabular-nums">
                         {filteredList.length - idx}
                       </td>
