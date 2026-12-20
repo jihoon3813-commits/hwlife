@@ -809,6 +809,7 @@ export default defineSchema({
     deliveryAddressSummary: v.string(),
     deliveryRequest: v.optional(v.string()),
     oldAppliancePickup: v.optional(v.boolean()),
+    applyType: v.optional(v.union(v.literal("consult"), v.literal("direct"))),
     deliveryStatus: v.string(),
     externalReceiptNo: v.optional(v.string()),
     statusHistory: v.array(

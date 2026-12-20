@@ -1570,6 +1570,7 @@ export const sendLgOfficialApplicationAutoSms = internalAction({
     recipientPhone: v.optional(v.string()),
     deliveryAddress: v.string(),
     oldAppliancePickup: v.boolean(),
+    applyType: v.optional(v.union(v.literal("consult"), v.literal("direct"))),
   },
   handler: async (ctx, args) => {
     const settings = await ctx.runQuery(api.settings.get);
@@ -1584,15 +1585,22 @@ export const sendLgOfficialApplicationAutoSms = internalAction({
     const safeName = args.customerName.trim() || "고객";
     const termLabel = args.months === 60 ? "5년(60개월)" : args.months === 72 ? "6년(72개월)" : `${args.months}개월`;
     const optionParts = [termLabel, args.careCycle || "-", args.careType || ""].filter(Boolean);
-    const title = "[효원상조 회원전용 LG 가전구독] 신청 완료 안내";
+    const isConsultApply = args.applyType === "consult";
+    const applyTypeLabel = isConsultApply ? "상담받고 신청하기" : "상담없이 다이렉트 접수";
+    const title = isConsultApply
+      ? "[효원상조 회원전용 LG 가전구독] 상담 신청 완료 안내"
+      : "[효원상조 회원전용 LG 가전구독] 신청 완료 안내";
     const message = [
       title,
       "",
       `${safeName}님, 안녕하세요.`,
-      "효원상조 회원전용 LG 가전구독 신청이 완료되어 안내드립니다.",
+      isConsultApply
+        ? "효원상조 회원전용 LG 가전구독 상담 신청이 완료되어 안내드립니다."
+        : "효원상조 회원전용 LG 가전구독 신청이 완료되어 안내드립니다.",
       "",
       "▶ 접수 정보",
       `· 접수번호: ${args.receiptNo}`,
+      `· 접수 구분: ${applyTypeLabel}`,
       `· 제품명: ${args.productName} (${args.sku})`,
       `· 구독 조건: ${optionParts.join(" · ")}`,
       `· 월 구독료: 월 ${args.hyowonMonthly.toLocaleString("ko-KR")}원 (회원 전용 10% 할인가)`,
@@ -1603,7 +1611,9 @@ export const sendLgOfficialApplicationAutoSms = internalAction({
       `· 폐가전 수거: ${args.oldAppliancePickup ? "수거 요청" : "미요청"}`,
       "",
       "▶ 앞으로 이렇게 진행돼요",
-      "1. 해피콜 안내: 신청 당일 또는 다음 날 LG전자 고객센터(1544-7777)에서 전화드립니다.",
+      isConsultApply
+        ? "1. 전문 상담 안내: 신청 당일 또는 다음 날 효원상조 전담 상담사가 연락드려 제품·조건·할인 혜택을 안내드립니다."
+        : "1. 해피콜 안내: 신청 당일 또는 다음 날 LG전자 고객센터(1544-7777)에서 전화드립니다.",
       "2. 통화 녹취 계약: 제품·요금·계약 조건을 확인하신 후 녹취로 계약이 진행됩니다. (신용 심사 기준 미달 시 청약이 어려울 수 있습니다.)",
       "3. 희망일 배송: 계약 완료 후 원하시는 배송일과 설치 일정을 맞춰 방문드립니다.",
       "",

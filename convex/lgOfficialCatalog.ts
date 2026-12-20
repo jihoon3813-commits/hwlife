@@ -1922,6 +1922,7 @@ export const submitMemberApplication = mutation({
     deliveryAddress: v.string(),
     deliveryRequest: v.optional(v.string()),
     oldAppliancePickup: v.optional(v.boolean()),
+    applyType: v.optional(v.union(v.literal("consult"), v.literal("direct"))),
     loginMemberType: v.optional(
       v.union(v.literal("guest"), v.literal("admin_member"), v.literal("hyowon_member"))
     ),
@@ -2006,6 +2007,11 @@ export const submitMemberApplication = mutation({
           ? "비회원 고객"
           : "기존 효원고객";
 
+    const effectiveApplyType: "consult" | "direct" =
+      args.applyType === "consult" ? "consult" : "direct";
+    const applyTypeLabel =
+      effectiveApplyType === "consult" ? "상담받고 신청하기" : "상담없이 다이렉트 접수";
+
     // 고객관리(구독할인) 전용으로 저장 (source="lg_official_member")
     // 주의: 계약 월액에는 반드시 카드 차감 전 효원 할인가만 저장!
     const inquiryId = await ctx.db.insert("inquiries", {
@@ -2015,7 +2021,7 @@ export const submitMemberApplication = mutation({
       birth: args.applicantBirth?.trim() || undefined,
       productName: `[효원 회원전용] ${product.name}`,
       appliance: `[${product.categoryName}] ${product.name} (${product.sku})`,
-      message: `${args.isDevMock ? "[개발 모의 접수] " : ""}[${memberTypeLabel}] 접수번호: ${receiptNo} | 옵션: ${args.months}개월/${args.careCycle}/${args.careType || "-"} | 효원 월액: ${serverQuote.hyowonFee.toLocaleString("ko-KR")}원 | 폐가전수거: ${args.oldAppliancePickup ? "요청" : "미요청"}${
+      message: `${args.isDevMock ? "[개발 모의 접수] " : ""}[${memberTypeLabel}] [${applyTypeLabel}] 접수번호: ${receiptNo} | 옵션: ${args.months}개월/${args.careCycle}/${args.careType || "-"} | 효원 월액: ${serverQuote.hyowonFee.toLocaleString("ko-KR")}원 | 폐가전수거: ${args.oldAppliancePickup ? "요청" : "미요청"}${
         isDiffInstaller ? ` | 설치자(인수자): ${effRecipientName}(${effRecipientPhone})` : ""
       }${
         selectedCardLabel ? ` | 개인카드예상: ${selectedCardLabel}` : ""
@@ -2037,6 +2043,7 @@ export const submitMemberApplication = mutation({
       linkedInquiryId: memberMatch.linkedInquiryId,
       lgOfficialSummary: {
         isDevMock: args.isDevMock,
+        applyType: effectiveApplyType,
         sku: product.sku,
         colorName: product.colorName,
         normalMonthly: option.normalMonthly,
@@ -2099,13 +2106,14 @@ export const submitMemberApplication = mutation({
       deliveryAddressSummary: args.deliveryAddress.trim(),
       deliveryRequest: args.deliveryRequest?.slice(0, 50),
       oldAppliancePickup: Boolean(args.oldAppliancePickup),
+      applyType: effectiveApplyType,
       deliveryStatus: initialStatus,
       statusHistory: [
         {
           status: "내부 접수",
           at: now,
           actor: args.isDevMock ? "dev:mock" : "system:member",
-          note: "효원 회원전용 LG구독 신청 저장 완료",
+          note: `효원 회원전용 LG구독 신청 저장 완료 (${applyTypeLabel})`,
         },
         {
           status: initialStatus,
@@ -2120,6 +2128,7 @@ export const submitMemberApplication = mutation({
     // 기존 디스코드 웹훅 알림 연동 (DISCORD_WEBHOOK_URL 재사용)
     const discordLines = [
       `${args.isDevMock ? "[개발 모의 접수] " : ""}접수번호: ${receiptNo}`,
+      `접수 구분: ${applyTypeLabel}`,
       `회원 구분: ${
         memberMatch.memberType === "admin_member"
           ? `어드민 고객 (기존 고객관리 LG구독10% → '네' 자동 반영${
@@ -2181,6 +2190,7 @@ export const submitMemberApplication = mutation({
       recipientPhone: isDiffInstaller ? effRecipientPhone : undefined,
       deliveryAddress: args.deliveryAddress.trim(),
       oldAppliancePickup: Boolean(args.oldAppliancePickup),
+      applyType: effectiveApplyType,
     });
 
     return {

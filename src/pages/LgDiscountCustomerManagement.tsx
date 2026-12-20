@@ -115,6 +115,7 @@ export default function LgDiscountCustomerManagement({
   const [searchQuery, setSearchQuery] = useState('');
   const [memberTypeFilter, setMemberTypeFilter] = useState<'all' | 'admin_member' | 'hyowon_existing' | 'guest'>('all');
   const [proofFilter, setProofFilter] = useState<'all' | 'attached' | 'missing'>('all');
+  const [applyTypeFilter, setApplyTypeFilter] = useState<'all' | 'consult' | 'direct'>('all');
   const [statusFilter, setStatusFilter] = useState('all');
   const [savedToast, setSavedToast] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -186,6 +187,31 @@ export default function LgDiscountCustomerManagement({
     return <span className={`${cls} bg-[#e8f4ee] text-[#22594a] border-[#c8e1d5]`}>기존 효원고객</span>;
   };
 
+  const getApplyType = (c: any): 'consult' | 'direct' | null => {
+    const raw = c?.lgOfficialSummary?.applyType;
+    if (raw === 'consult' || raw === 'direct') return raw;
+    return null;
+  };
+
+  const renderApplyTypeBadge = (type: 'consult' | 'direct' | null, compact = true) => {
+    if (!type) return null;
+    const cls = compact
+      ? 'inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold border whitespace-nowrap'
+      : 'inline-flex items-center px-2 py-0.5 rounded-full text-[10.5px] font-bold border whitespace-nowrap';
+    if (type === 'consult') {
+      return (
+        <span className={`${cls} bg-[#e6f0fb] text-[#1d4f8a] border-[#c4dbf5]`}>
+          상담받고 신청
+        </span>
+      );
+    }
+    return (
+      <span className={`${cls} bg-[#fdecef] text-[#b4183d] border-[#f4c6d0]`}>
+        다이렉트 접수
+      </span>
+    );
+  };
+
   const getProofCount = (c: any): number =>
     Array.isArray(c?.hyowonProofFiles) ? c.hyowonProofFiles.length : 0;
 
@@ -204,6 +230,7 @@ export default function LgDiscountCustomerManagement({
       if (memberTypeFilter !== 'all' && getMemberType(c) !== memberTypeFilter) return false;
       if (proofFilter === 'attached' && getProofCount(c) === 0) return false;
       if (proofFilter === 'missing' && getProofCount(c) > 0) return false;
+      if (applyTypeFilter !== 'all' && getApplyType(c) !== applyTypeFilter) return false;
       if (statusFilter !== 'all' && (c.status || '대기') !== statusFilter) return false;
       if (q) {
         const hay = [
@@ -222,7 +249,7 @@ export default function LgDiscountCustomerManagement({
       }
       return true;
     });
-  }, [discountCustomers, memberTypeFilter, proofFilter, statusFilter, searchQuery]);
+  }, [discountCustomers, memberTypeFilter, proofFilter, applyTypeFilter, statusFilter, searchQuery]);
 
   const statusOptions = useMemo(() => {
     const raw = (settings as any)?.statuses;
@@ -662,6 +689,16 @@ ${companyPhone ? `문의: 효원상조 ${companyPhone}` : ''}`.trim(),
           </div>
 
           <select
+            value={applyTypeFilter}
+            onChange={(e) => setApplyTypeFilter(e.target.value as any)}
+            className="px-3 py-2 border border-[#d6ddd4] rounded-[8px] text-[12.5px] bg-white"
+          >
+            <option value="all">접수유형: 전체</option>
+            <option value="consult">상담받고 신청</option>
+            <option value="direct">다이렉트 접수</option>
+          </select>
+
+          <select
             value={proofFilter}
             onChange={(e) => setProofFilter(e.target.value as any)}
             className="px-3 py-2 border border-[#d6ddd4] rounded-[8px] text-[12.5px] bg-white"
@@ -834,6 +871,7 @@ ${companyPhone ? `문의: 효원상조 ${companyPhone}` : ''}`.trim(),
                                 {customer.careType ? ` · ${customer.careType}` : ''}
                               </span>
                             )}
+                            {renderApplyTypeBadge(getApplyType(customer))}
                             {offSum?.oldAppliancePickup !== undefined && (
                               <span
                                 className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
@@ -944,6 +982,7 @@ ${companyPhone ? `문의: 효원상조 ${companyPhone}` : ''}`.trim(),
                     {editStatus}
                   </span>
                   {renderMemberTypeBadge(getMemberType(selectedCustomer))}
+                  {renderApplyTypeBadge(getApplyType(selectedCustomer), false)}
                 </div>
                 <p>
                   효원 회원전용 · 접수일시 {formatDateTime(selectedCustomer.createdAt)}
@@ -1031,6 +1070,7 @@ ${companyPhone ? `문의: 효원상조 ${companyPhone}` : ''}`.trim(),
                             어드민 고객 · 기존 고객관리 연동
                           </span>
                         )}
+                        {renderApplyTypeBadge(getApplyType(selectedCustomer), false)}
                       </div>
                       <div className="text-[12px] text-[#55645c] mt-0.5 truncate">
                         {selectedCustomer.appliance || selectedCustomer.productName || '-'}

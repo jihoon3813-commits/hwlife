@@ -619,8 +619,10 @@ export default function LgOfficialMemberPage() {
   const [appAgree, setAppAgree] = useState<boolean>(false);
   const [appConsentOpen, setAppConsentOpen] = useState<boolean>(false);
   const [submitting, setSubmitting] = useState<boolean>(false);
+  const [submittingType, setSubmittingType] = useState<"consult" | "direct" | null>(null);
   const [submitReceipt, setSubmitReceipt] = useState<{
     receiptNo: string;
+    applyType?: "consult" | "direct";
     hyowonMonthly: number;
     normalMonthly: number;
     contractTotal: number;
@@ -1526,7 +1528,7 @@ export default function LgOfficialMemberPage() {
     }
   };
 
-  const handleSubmitApp = async () => {
+  const handleSubmitApp = async (applyType: "consult" | "direct") => {
     if (!activeVariant || !activeOption || !calcBundle || !memberSession) return;
     const isGuestSession = Boolean(memberSession.isGuest);
     if (!isGuestSession && editingApplicant) {
@@ -1610,6 +1612,7 @@ export default function LgOfficialMemberPage() {
     }
 
     setSubmitting(true);
+    setSubmittingType(applyType);
     try {
       const res = await submitApplication({
         requestKey: reqKeyRef.current,
@@ -1634,6 +1637,7 @@ export default function LgOfficialMemberPage() {
         deliveryAddress: finalAddress,
         deliveryRequest: deliveryRequest.slice(0, 50),
         oldAppliancePickup,
+        applyType,
         loginMemberType: memberSession.memberType || (memberSession.isGuest ? "guest" : "admin_member"),
         consentVersion: CONSENT_VERSION,
       });
@@ -1641,6 +1645,7 @@ export default function LgOfficialMemberPage() {
       setReceiptCopied(false);
       setSubmitReceipt({
         receiptNo: res.receiptNo,
+        applyType,
         hyowonMonthly: calcBundle.repQuote.hyowonFee,
         normalMonthly: calcBundle.repQuote.normalMonthly,
         contractTotal: calcBundle.repQuote.contractTotal,
@@ -1669,6 +1674,7 @@ export default function LgOfficialMemberPage() {
       alert(err?.message || "신청 접수 중 오류가 발생했습니다.");
     } finally {
       setSubmitting(false);
+      setSubmittingType(null);
     }
   };
 
@@ -3632,14 +3638,24 @@ export default function LgOfficialMemberPage() {
                         <CheckCircle2 className="w-8 h-8 text-[#1f6b50]" strokeWidth={2} />
                       </div>
                       <div className="space-y-1.5">
-                        <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#e9f5ef] text-[#1f6b50] text-[11.5px] font-bold">
-                          효원상조 회원전용 접수 완료
+                        <div className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11.5px] font-bold ${
+                          submitReceipt.applyType === "consult"
+                            ? "bg-[#e6f0fb] text-[#1d4f8a]"
+                            : "bg-[#e9f5ef] text-[#1f6b50]"
+                        }`}>
+                          {submitReceipt.applyType === "consult"
+                            ? "효원상조 회원전용 상담 신청 완료"
+                            : "효원상조 회원전용 다이렉트 접수 완료"}
                         </div>
                         <h4 className="text-[22px] sm:text-[26px] font-black text-[#111] leading-tight tracking-tight">
-                          구독 신청이 접수되었습니다.
+                          {submitReceipt.applyType === "consult"
+                            ? "상담 후 신청이 접수되었습니다."
+                            : "구독 신청이 접수되었습니다."}
                         </h4>
                         <p className="text-[13.5px] text-[#555] leading-relaxed break-keep">
-                          아직 계약이 체결된 단계는 아닙니다. LG전자 고객센터(<strong className="text-[#111]">1544-7777</strong>)에서 걸려 오는 계약 안내 전화를 받아 주세요.
+                          {submitReceipt.applyType === "consult"
+                            ? "효원상조 전담 상담사가 확인 후 제품·조건·할인 혜택을 안내드리겠습니다."
+                            : <>아직 계약이 체결된 단계는 아닙니다. LG전자 고객센터(<strong className="text-[#111]">1544-7777</strong>)에서 걸려 오는 계약 안내 전화를 받아 주세요.</>}
                         </p>
                       </div>
                     </div>
@@ -4359,37 +4375,65 @@ export default function LgOfficialMemberPage() {
                       <p className="text-[11.5px] text-[#767676] leading-relaxed">
                         {memberSession.isDevMock
                           ? "체험용 정보만 사용해 주세요. 입력값은 외부로 전송되지 않습니다."
-                          : "신청 접수 후 해피콜 통화 녹취로 최종 계약이 진행됩니다."}
+                          : "원하시는 진행 방식을 선택해 주세요. 최종 계약은 해피콜 통화 녹취로 진행됩니다."}
                       </p>
 
-                      <button
-                        type="button"
-                        disabled={submitting}
-                        onClick={handleSubmitApp}
-                        className="w-full py-3.5 rounded-[12px] bg-[#d61844] hover:bg-[#b81138] text-white font-bold text-[15px] cursor-pointer transition-colors disabled:opacity-50 hidden lg:block"
-                      >
-                        {submitting ? "접수 중..." : "구독 신청 접수하기"}
-                      </button>
+                      <div className="hidden lg:flex flex-col gap-2.5">
+                        <button
+                          type="button"
+                          disabled={submitting}
+                          onClick={() => handleSubmitApp("consult")}
+                          className="w-full py-3 px-4 rounded-[12px] border-[1.5px] border-[#1f2421] bg-white hover:bg-[#f6f7f6] text-[#1f2421] font-bold text-[14.5px] cursor-pointer transition-colors disabled:opacity-50"
+                        >
+                          {submitting && submittingType === "consult"
+                            ? "접수 중..."
+                            : "상담받고 신청하기"}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={submitting}
+                          onClick={() => handleSubmitApp("direct")}
+                          className="w-full py-3.5 px-4 rounded-[12px] bg-[#d61844] hover:bg-[#b81138] text-white font-bold text-[14.5px] cursor-pointer transition-colors disabled:opacity-50"
+                        >
+                          {submitting && submittingType === "direct"
+                            ? "접수 중..."
+                            : "상담없이 다이렉트 접수"}
+                        </button>
+                      </div>
                     </aside>
                   </div>
                 </div>
 
                 {/* Mobile sticky bottom CTA only */}
-                <div className="lg:hidden px-5 py-3.5 border-t border-[#efefef] bg-white flex items-center justify-between gap-4 shrink-0">
-                  <div>
-                    <div className="text-[11px] text-[#767676]">효원 할인가</div>
-                    <div className="text-[17px] font-black text-[#d61844] tabular-nums">
+                <div className="lg:hidden px-4 py-3 border-t border-[#efefef] bg-white space-y-2.5 shrink-0">
+                  <div className="flex items-baseline justify-between">
+                    <span className="text-[11.5px] text-[#767676]">효원 할인가</span>
+                    <span className="text-[16px] font-black text-[#d61844] tabular-nums">
                       월 {formatKrw(calcBundle.repQuote.hyowonFee)}
-                    </div>
+                    </span>
                   </div>
-                  <button
-                    type="button"
-                    disabled={submitting}
-                    onClick={handleSubmitApp}
-                    className="flex-1 max-w-[220px] py-3 rounded-[12px] bg-[#d61844] hover:bg-[#b81138] text-white font-bold text-[14.5px] cursor-pointer disabled:opacity-50"
-                  >
-                    {submitting ? "접수 중..." : "구독 신청 접수하기"}
-                  </button>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      disabled={submitting}
+                      onClick={() => handleSubmitApp("consult")}
+                      className="py-3 px-2 rounded-[11px] border-[1.5px] border-[#1f2421] bg-white hover:bg-[#f6f7f6] text-[#1f2421] font-bold text-[12.5px] leading-tight cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                    >
+                      {submitting && submittingType === "consult"
+                        ? "접수 중..."
+                        : "상담받고 신청하기"}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={submitting}
+                      onClick={() => handleSubmitApp("direct")}
+                      className="py-3 px-2 rounded-[11px] bg-[#d61844] hover:bg-[#b81138] text-white font-bold text-[12.5px] leading-tight cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                    >
+                      {submitting && submittingType === "direct"
+                        ? "접수 중..."
+                        : "상담없이 다이렉트 접수"}
+                    </button>
+                  </div>
                 </div>
               </>
             )}
