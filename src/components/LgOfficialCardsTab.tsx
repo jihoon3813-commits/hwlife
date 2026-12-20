@@ -549,8 +549,8 @@ export default function LgOfficialCardsTab({
                 <X className="w-5 h-5 text-[#45554e]" />
               </button>
             </div>
-            <div className="p-6 overflow-y-auto space-y-4 text-[12.5px]">
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div className="p-6 overflow-y-auto space-y-4 text-[12.5px] bg-[#eef2ef]">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 p-4 rounded-[12px] bg-white border border-[#d6dfd8] shadow-sm">
                 <label className="space-y-1">
                   <span className="font-semibold text-[#45554e]">카드 고유 키 (cardKey)*</span>
                   <input
@@ -895,7 +895,7 @@ export default function LgOfficialCardsTab({
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <div className="p-5 overflow-y-auto space-y-2.5 text-[12px]">
+            <div className="p-5 overflow-y-auto space-y-2.5 text-[12px] bg-[#eef2ef]">
               {(historyCard.history || []).length === 0 ? (
                 <p className="text-[#86918a] text-center py-6">저장된 이전 버전이 없습니다.</p>
               ) : (

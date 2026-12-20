@@ -3530,13 +3530,13 @@ export default function LgOfficialMemberPage() {
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <div className="p-6 overflow-y-auto hide-scrollbar space-y-3 text-[12.5px]">
+            <div className="p-6 overflow-y-auto hide-scrollbar space-y-3 text-[12.5px] bg-[#f4f6f8]">
               {cards.map((c: any) => {
                 const imgUrl = getOfficialCardImageUrl(c);
                 return (
                   <div
                     key={c.cardKey}
-                    className="p-4 rounded-[14px] border border-[#e3e7e3] flex flex-col sm:flex-row sm:items-center gap-4 hover:border-[#cfd6d0] transition-colors"
+                    className="p-4 rounded-[14px] bg-white border border-[#dce1e5] shadow-sm flex flex-col sm:flex-row sm:items-center gap-4 hover:border-[#c3ccd3] transition-colors"
                   >
                     {/* Card Image Thumbnail (Official LG card art or clean fallback) */}
                     <div className="w-[96px] h-[62px] rounded-[8px] bg-[#f7f8fa] border border-[#eceef0] flex items-center justify-center overflow-hidden shrink-0">
@@ -4500,62 +4500,64 @@ export default function LgOfficialMemberPage() {
               </div>
             ) : (
               <>
-                <div className="p-6 overflow-y-auto hide-scrollbar space-y-4 text-[13.5px]">
+                <div className="p-6 overflow-y-auto hide-scrollbar space-y-4 text-[13.5px] bg-[#f4f6f8]">
                   <div className="rounded-[12px] bg-[#fff5f7] border border-[#f5d0da] px-4 py-3 text-[12.5px] text-[#7a1d35] leading-relaxed break-keep">
                     제품 선택은 <strong>상담 시 전문 상담사와 함께 진행</strong>됩니다. 베스트 목록 외 LG전자 공식 홈페이지 모델도 편하게 문의해 주세요.
                   </div>
 
-                  <label className="block space-y-1.5">
-                    <span className="text-[12.5px] font-bold text-[#222]">
-                      성함 <span className="text-[#da0f47]">*</span>
-                    </span>
-                    <input
-                      value={qcName}
-                      onChange={(e) => setQcName(e.target.value)}
-                      placeholder="성함을 입력해 주세요"
-                      className="w-full px-3.5 py-2.5 rounded-[10px] border border-[#d6d9dd] outline-none focus:border-[#111]"
-                    />
-                  </label>
+                  <div className="rounded-[14px] bg-white border border-[#dce1e5] p-4 space-y-3.5 shadow-sm">
+                    <label className="block space-y-1.5">
+                      <span className="text-[12.5px] font-bold text-[#222]">
+                        성함 <span className="text-[#da0f47]">*</span>
+                      </span>
+                      <input
+                        value={qcName}
+                        onChange={(e) => setQcName(e.target.value)}
+                        placeholder="성함을 입력해 주세요"
+                        className="w-full px-3.5 py-2.5 rounded-[10px] border border-[#d6d9dd] outline-none focus:border-[#111]"
+                      />
+                    </label>
 
-                  <label className="block space-y-1.5">
-                    <span className="text-[12.5px] font-bold text-[#222]">
-                      휴대폰 번호 <span className="text-[#da0f47]">*</span>
-                    </span>
-                    <input
-                      value={qcPhone}
-                      onChange={(e) => setQcPhone(formatPhoneNumber(e.target.value))}
-                      inputMode="numeric"
-                      maxLength={13}
-                      placeholder="010-1234-5678"
-                      className="w-full px-3.5 py-2.5 rounded-[10px] border border-[#d6d9dd] outline-none focus:border-[#111] tabular-nums"
-                    />
-                  </label>
+                    <label className="block space-y-1.5">
+                      <span className="text-[12.5px] font-bold text-[#222]">
+                        휴대폰 번호 <span className="text-[#da0f47]">*</span>
+                      </span>
+                      <input
+                        value={qcPhone}
+                        onChange={(e) => setQcPhone(formatPhoneNumber(e.target.value))}
+                        inputMode="numeric"
+                        maxLength={13}
+                        placeholder="010-1234-5678"
+                        className="w-full px-3.5 py-2.5 rounded-[10px] border border-[#d6d9dd] outline-none focus:border-[#111] tabular-nums"
+                      />
+                    </label>
 
-                  <label className="block space-y-1.5">
-                    <span className="text-[12.5px] font-bold text-[#222]">
-                      관심 품목 / 모델명 <span className="text-[#888] font-medium">(선택)</span>
-                    </span>
-                    <input
-                      value={qcWishModel}
-                      onChange={(e) => setQcWishModel(e.target.value)}
-                      placeholder="예: 정수기, 냉장고 또는 모델명 (상담 시 선택 가능)"
-                      className="w-full px-3.5 py-2.5 rounded-[10px] border border-[#d6d9dd] outline-none focus:border-[#111]"
-                    />
-                  </label>
+                    <label className="block space-y-1.5">
+                      <span className="text-[12.5px] font-bold text-[#222]">
+                        관심 품목 / 모델명 <span className="text-[#888] font-medium">(선택)</span>
+                      </span>
+                      <input
+                        value={qcWishModel}
+                        onChange={(e) => setQcWishModel(e.target.value)}
+                        placeholder="예: 정수기, 냉장고 또는 모델명 (상담 시 선택 가능)"
+                        className="w-full px-3.5 py-2.5 rounded-[10px] border border-[#d6d9dd] outline-none focus:border-[#111]"
+                      />
+                    </label>
 
-                  <label className="block space-y-1.5">
-                    <span className="text-[12.5px] font-bold text-[#222]">
-                      상담 요청 메모 <span className="text-[#888] font-medium">(선택)</span>
-                    </span>
-                    <textarea
-                      value={qcMemo}
-                      onChange={(e) => setQcMemo(e.target.value)}
-                      rows={2}
-                      maxLength={200}
-                      placeholder="예: 오후 통화 희망, 기존 가전 수거 여부 문의 등"
-                      className="w-full px-3.5 py-2.5 rounded-[10px] border border-[#d6d9dd] outline-none focus:border-[#111] resize-none"
-                    />
-                  </label>
+                    <label className="block space-y-1.5">
+                      <span className="text-[12.5px] font-bold text-[#222]">
+                        상담 요청 메모 <span className="text-[#888] font-medium">(선택)</span>
+                      </span>
+                      <textarea
+                        value={qcMemo}
+                        onChange={(e) => setQcMemo(e.target.value)}
+                        rows={2}
+                        maxLength={200}
+                        placeholder="예: 오후 통화 희망, 기존 가전 수거 여부 문의 등"
+                        className="w-full px-3.5 py-2.5 rounded-[10px] border border-[#d6d9dd] outline-none focus:border-[#111] resize-none"
+                      />
+                    </label>
+                  </div>
 
                   <label className="flex items-start gap-2 text-[12px] text-[#4c544f] cursor-pointer pt-1">
                     <input

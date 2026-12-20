@@ -5,6 +5,7 @@ import AdminLayout from './components/AdminLayout';
 import AdminDashboard from './pages/AdminDashboard';
 import CustomerManagement from './pages/CustomerManagement';
 import LgCustomerManagement from './pages/LgCustomerManagement';
+import LgDiscountCustomerManagement from './pages/LgDiscountCustomerManagement';
 import LgCompareManagement from './pages/LgCompareManagement';
 import ProductManagement from './pages/ProductManagement';
 import ChannelManagement from './pages/ChannelManagement';
@@ -142,6 +143,8 @@ export default function AdminApp() {
         return <CustomerManagement channelId={channelScopeId} userType={user.type} />;
       case 'lg_customers':
         return <LgCustomerManagement channelId={channelScopeId} userType={user.type} />;
+      case 'lg_discount_customers':
+        return <LgDiscountCustomerManagement channelId={channelScopeId} userType={user.type} />;
       case 'lg_compare':
         if (user.type !== 'admin') return <CustomerManagement channelId={channelScopeId} userType={user.type} />;
         return (

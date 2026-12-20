@@ -11,6 +11,7 @@ import {
 } from "./lgOfficialPricing";
 import { Doc, Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
+import { matchAndMarkExistingAdminMember } from "./inquiries";
 
 const optionValidator = v.object({
   months: v.union(v.literal(60), v.literal(72)),
@@ -1987,7 +1988,14 @@ export const submitMemberApplication = mutation({
     const detailDeliveryAddress = args.deliveryDetailAddress?.trim() || undefined;
     const isDiffInstaller = !args.sameAsContractor;
 
-    // 기존 고객 관리(LG구독)와 연결되도록 inquiries에도 source="lg_official_member"로 저장
+    // 기존 어드민 고객관리 회원 대조 → 일치 시 기존 고객관리 행 LG구독10%='네' 자동 반영 & '어드민 회원' 분류
+    const memberMatch = await matchAndMarkExistingAdminMember(
+      ctx,
+      args.applicantName,
+      args.applicantPhone
+    );
+
+    // 고객관리(구독할인) 전용으로 저장 (source="lg_official_member")
     // 주의: 계약 월액에는 반드시 카드 차감 전 효원 할인가만 저장!
     const inquiryId = await ctx.db.insert("inquiries", {
       name: args.applicantName.trim(),
@@ -1996,7 +2004,9 @@ export const submitMemberApplication = mutation({
       birth: args.applicantBirth?.trim() || undefined,
       productName: `[효원 회원전용] ${product.name}`,
       appliance: `[${product.categoryName}] ${product.name} (${product.sku})`,
-      message: `${args.isDevMock ? "[개발 모의 접수] " : ""}접수번호: ${receiptNo} | 옵션: ${args.months}개월/${args.careCycle}/${args.careType || "-"} | 효원 월액: ${serverQuote.hyowonFee.toLocaleString("ko-KR")}원 | 폐가전수거: ${args.oldAppliancePickup ? "요청" : "미요청"}${
+      message: `${args.isDevMock ? "[개발 모의 접수] " : ""}[${
+        memberMatch.memberType === "admin_member" ? "어드민 회원" : "기존 효원고객"
+      }] 접수번호: ${receiptNo} | 옵션: ${args.months}개월/${args.careCycle}/${args.careType || "-"} | 효원 월액: ${serverQuote.hyowonFee.toLocaleString("ko-KR")}원 | 폐가전수거: ${args.oldAppliancePickup ? "요청" : "미요청"}${
         isDiffInstaller ? ` | 설치자(인수자): ${effRecipientName}(${effRecipientPhone})` : ""
       }${
         selectedCardLabel ? ` | 개인카드예상: ${selectedCardLabel}` : ""
@@ -2014,6 +2024,8 @@ export const submitMemberApplication = mutation({
       lgSubscribeStatus: initialStatus,
       lgSubscribeModel: product.sku,
       lgOfficialReceiptNo: receiptNo,
+      lgDiscountMemberType: memberMatch.memberType,
+      linkedInquiryId: memberMatch.linkedInquiryId,
       lgOfficialSummary: {
         isDevMock: args.isDevMock,
         sku: product.sku,
@@ -2099,6 +2111,13 @@ export const submitMemberApplication = mutation({
     // 기존 디스코드 웹훅 알림 연동 (DISCORD_WEBHOOK_URL 재사용)
     const discordLines = [
       `${args.isDevMock ? "[개발 모의 접수] " : ""}접수번호: ${receiptNo}`,
+      `회원 구분: ${
+        memberMatch.memberType === "admin_member"
+          ? `어드민 회원 (기존 고객관리 LG구독10% → '네' 자동 반영${
+              memberMatch.markedCount > 0 ? ` · ${memberMatch.markedCount}건` : ""
+            })`
+          : "기존 효원고객"
+      }`,
       `옵션: ${args.months === 60 ? "5년(60개월)" : "6년(72개월)"} / ${args.careCycle} / ${args.careType || "-"}`,
       `효원 계약 월액: 월 ${serverQuote.hyowonFee.toLocaleString("ko-KR")}원 (약정 총액 ${serverQuote.contractTotal.toLocaleString("ko-KR")}원)`,
       `폐가전 수거: ${args.oldAppliancePickup ? "요청" : "미요청"}`,

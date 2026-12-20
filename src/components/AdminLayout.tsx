@@ -24,10 +24,11 @@ import {
   RotateCcw,
   Gift,
   Scale,
+  Percent,
 } from 'lucide-react';
 import { useQuery } from 'convex/react';
 import { api } from '../../convex/_generated/api';
-import { isLgCareCustomer } from '../pages/LgCustomerManagement';
+import { isLgCareCustomer, isLgDiscountCustomer } from '../pages/LgCustomerManagement';
 import { DEFAULT_PARTNER_MENUS } from '../constants/partnerMenus';
 
 interface AdminLayoutProps {
@@ -81,13 +82,21 @@ export default function AdminLayout({
 
   const counts = useMemo(() => {
     const list = inquiries || [];
-    const nonLgWaiting = list.filter((i) => !isLgCareCustomer(i) && (!i.status || i.status === '대기')).length;
+    const nonLgWaiting = list.filter(
+      (i) => !isLgCareCustomer(i) && !isLgDiscountCustomer(i) && (!i.status || i.status === '대기')
+    ).length;
     const lgWaiting = list.filter((i) => isLgCareCustomer(i) && (!i.status || i.status === '대기')).length;
+    const lgDiscountWaiting = list.filter(
+      (i) => isLgDiscountCustomer(i) && (!i.status || i.status === '대기')
+    ).length;
 
     const lgIdSet = new Set<string>();
+    const lgDiscountIdSet = new Set<string>();
     const nonLgIdSet = new Set<string>();
     for (const inq of list) {
-      if (isLgCareCustomer(inq)) {
+      if (isLgDiscountCustomer(inq)) {
+        lgDiscountIdSet.add(String(inq._id));
+      } else if (isLgCareCustomer(inq)) {
         lgIdSet.add(String(inq._id));
       } else {
         nonLgIdSet.add(String(inq._id));
@@ -95,30 +104,40 @@ export default function AdminLayout({
     }
 
     let lgUnreadSms = 0;
+    let lgDiscountUnreadSms = 0;
     let nonLgUnreadSms = 0;
     for (const [id, cnt] of Object.entries(unreadSmsCounts as Record<string, number>)) {
       const n = cnt || 0;
       if (n <= 0) continue;
-      if (lgIdSet.has(id)) {
+      if (lgDiscountIdSet.has(id)) {
+        lgDiscountUnreadSms += n;
+      } else if (lgIdSet.has(id)) {
         lgUnreadSms += n;
       } else if (nonLgIdSet.has(id)) {
         nonLgUnreadSms += n;
       }
     }
 
-    const totalUnreadSms = lgUnreadSms + nonLgUnreadSms;
+    const totalUnreadSms = lgUnreadSms + lgDiscountUnreadSms + nonLgUnreadSms;
     const channelCount = channels?.length || 0;
     const pendingChannels = (channels || []).filter((c) => c.status === '승인대기').length;
 
     return {
       nonLgWaiting,
       lgWaiting,
+      lgDiscountWaiting,
       nonLgUnreadSms,
       lgUnreadSms,
+      lgDiscountUnreadSms,
       totalUnreadSms,
       channelCount,
       pendingChannels,
-      totalAlerts: nonLgWaiting + lgWaiting + totalUnreadSms + (userType === 'admin' ? pendingChannels : 0),
+      totalAlerts:
+        nonLgWaiting +
+        lgWaiting +
+        lgDiscountWaiting +
+        totalUnreadSms +
+        (userType === 'admin' ? pendingChannels : 0),
     };
   }, [inquiries, unreadSmsCounts, channels, userType]);
 
@@ -126,6 +145,7 @@ export default function AdminLayout({
     { id: 'dashboard', label: '대시보드', group: 'WORKSPACE', icon: LayoutDashboard },
     { id: 'customers', label: '고객 관리', group: '영업 관리', icon: Users },
     { id: 'lg_customers', label: '고객 관리 (LG구독)', group: '영업 관리', icon: UserCheck },
+    { id: 'lg_discount_customers', label: '고객 관리 (구독할인)', group: '영업 관리', icon: Percent },
     { id: 'lg_compare', label: 'LG구독 비교', group: '영업 관리', icon: Scale },
     { id: 'consent', label: '구매동의 관리', group: '영업 관리', icon: ShieldCheck },
     { id: 'channels', label: '파트너 관리', group: '영업 관리', icon: LayoutGrid },
@@ -160,7 +180,7 @@ export default function AdminLayout({
       return userType === 'admin';
     }
     if (userType === 'head_office') {
-      return ['customers', 'lg_customers'].includes(item.id);
+      return ['customers', 'lg_customers', 'lg_discount_customers'].includes(item.id);
     }
     if (userType === 'channel') {
       const allowed = Array.isArray((currentChannel as any)?.allowedMenus)
@@ -301,6 +321,12 @@ export default function AdminLayout({
                     badgeNode = <span className="adm-nav-count alert">{counts.lgUnreadSms}</span>;
                   } else if (counts.lgWaiting > 0) {
                     badgeNode = <span className="adm-nav-count">{counts.lgWaiting}</span>;
+                  }
+                } else if (item.id === 'lg_discount_customers') {
+                  if (counts.lgDiscountUnreadSms > 0) {
+                    badgeNode = <span className="adm-nav-count alert">{counts.lgDiscountUnreadSms}</span>;
+                  } else if (counts.lgDiscountWaiting > 0) {
+                    badgeNode = <span className="adm-nav-count">{counts.lgDiscountWaiting}</span>;
                   }
                 } else if (item.id === 'channels' && counts.channelCount > 0 && !channelId) {
                   badgeNode = <span className="adm-nav-count">{counts.channelCount}</span>;

@@ -24,13 +24,14 @@ import { api } from '../../convex/_generated/api';
 import { LG_OFFICIAL_PRODUCTS } from '../data/lgCareProducts';
 import { getCustomerInflow, getCustomerTrafficDetail, INFLOW_META, InflowType } from '../utils/inflow';
 import DaangnLeadModal from '../components/DaangnLeadModal';
+import LgDiscountInviteSmsModal, { LgDiscountSmsCell } from '../components/LgDiscountInviteSmsModal';
 import {
   syncCustomersToGoogleContacts,
   syncSingleCustomerWithPrompt,
   getCachedGoogleContactPhones,
   normalizeKoreanPhone,
 } from '../utils/googleContacts';
-import { isLgCareCustomer } from './LgCustomerManagement';
+import { isLgCareCustomer, isLgDiscountCustomer } from './LgCustomerManagement';
 import { RecentSmsCell, LatestSmsSummary } from '../components/RecentSmsCell';
 import { formatPhoneNumber } from '../utils/phone';
 
@@ -157,7 +158,7 @@ export default function CustomerManagement({
 
   const nonLgInquiries = useMemo(() => {
     if (!inquiries) return undefined;
-    return inquiries.filter((inq) => !isLgCareCustomer(inq));
+    return inquiries.filter((inq) => !isLgCareCustomer(inq) && !isLgDiscountCustomer(inq));
   }, [inquiries]);
 
   const updateInquiry = useMutation(api.inquiries.update);
@@ -182,11 +183,12 @@ export default function CustomerManagement({
   const [isSendingQuickReply, setIsSendingQuickReply] = useState(false);
   const [expandedSmsLogId, setExpandedSmsLogId] = useState<string | null>(null);
   const [retryingSmsLogId, setRetryingSmsLogId] = useState<string | null>(null);
+  const [discountSmsTarget, setDiscountSmsTarget] = useState<any>(null);
   const chatScrollRef = useRef<HTMLDivElement | null>(null);
 
   const smsLogs = useQuery(
     api.sms.listByInquiry,
-    selectedCustomer?._id ? { inquiryId: selectedCustomer._id } : 'skip'
+    isMasterAdmin && selectedCustomer?._id ? { inquiryId: selectedCustomer._id } : 'skip'
   );
 
   useEffect(() => {
@@ -267,6 +269,7 @@ export default function CustomerManagement({
         ? [{ id: 'recentSms', label: '최근 문자', minWidth: 150, defaultWidth: 190, align: 'left' as const }]
         : []),
       { id: 'status', label: '진행상태', minWidth: 75, defaultWidth: 95, align: 'center' as const },
+      { id: 'lgDiscountSms', label: '구독할인문자', minWidth: 118, defaultWidth: 136, align: 'center' as const },
     ],
     [isMasterAdmin]
   );
@@ -292,6 +295,7 @@ export default function CustomerManagement({
           { id: 'supplier', defaultWidth: 90 },
           { id: 'recentSms', defaultWidth: 190 },
           { id: 'status', defaultWidth: 95 },
+          { id: 'lgDiscountSms', defaultWidth: 136 },
         ].forEach((col) => {
           initial[col.id] = parsed[col.id] || col.defaultWidth;
         });
@@ -313,6 +317,7 @@ export default function CustomerManagement({
       supplier: 90,
       recentSms: 190,
       status: 95,
+      lgDiscountSms: 136,
     };
   });
 
@@ -371,6 +376,7 @@ export default function CustomerManagement({
       supplier: 90,
       recentSms: 190,
       status: 95,
+      lgDiscountSms: 136,
     };
     setColumnWidths(defaults);
     try {
@@ -1753,6 +1759,17 @@ export default function CustomerManagement({
                           {customer.status || '대기'}
                         </span>
                       </td>
+
+                      <td
+                        style={{ width: `${columnWidths.lgDiscountSms || 136}px` }}
+                        className="text-center"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <LgDiscountSmsCell
+                          customer={customer as any}
+                          onOpen={(c) => setDiscountSmsTarget(c)}
+                        />
+                      </td>
                     </tr>
                   );
                 })
@@ -3071,6 +3088,17 @@ export default function CustomerManagement({
         isOpen={isDaangnModalOpen}
         onClose={() => setIsDaangnModalOpen(false)}
         defaultIsLgCare={false}
+      />
+
+      <LgDiscountInviteSmsModal
+        customer={discountSmsTarget}
+        companyPhone={(settings as any)?.footer?.phone || (settings as any)?.sms?.sender || ''}
+        senderName={
+          channelId
+            ? channels?.find((c) => c.subdomain === channelId)?.channelName || channelId
+            : '본사 관리자'
+        }
+        onClose={() => setDiscountSmsTarget(null)}
       />
     </div>
   );

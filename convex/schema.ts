@@ -183,6 +183,22 @@ export default defineSchema({
     ),
     lgOfficialReceiptNo: v.optional(v.string()),
     lgOfficialSummary: v.optional(v.any()),
+    lgDiscountSmsSentAt: v.optional(v.number()),
+    lgDiscountSmsSentCount: v.optional(v.number()),
+    lgDiscountMemberType: v.optional(v.union(v.literal("admin_member"), v.literal("hyowon_existing"))),
+    linkedInquiryId: v.optional(v.id("inquiries")),
+    hyowonProofFiles: v.optional(
+      v.array(
+        v.object({
+          storageId: v.id("_storage"),
+          fileName: v.string(),
+          contentType: v.optional(v.string()),
+          size: v.optional(v.number()),
+          uploadedAt: v.number(),
+          uploadedBy: v.optional(v.string()),
+        })
+      )
+    ),
   })
     .index("by_requestKey", ["requestKey"])
     .index("by_name", ["name"]),

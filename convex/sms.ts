@@ -1362,6 +1362,12 @@ export const sendCustomGuideSms = action({
         message: args.message,
         senderName: args.senderName,
       });
+      if (args.inquiryId && smsType === "구독할인안내") {
+        await ctx.runMutation(internal.sms.markLgDiscountSmsSent, {
+          inquiryId: args.inquiryId,
+          sentAt: Date.now(),
+        });
+      }
       return {
         success: true,
         message: "회사폰으로 문자 발송 요청을 전달했습니다. (절전·지연 시 알리고 자동 백업 발송)",
@@ -1393,6 +1399,12 @@ export const sendCustomGuideSms = action({
           status: "성공",
           senderName: args.senderName,
         });
+        if (args.inquiryId && smsType === "구독할인안내") {
+          await ctx.runMutation(internal.sms.markLgDiscountSmsSent, {
+            inquiryId: args.inquiryId,
+            sentAt: Date.now(),
+          });
+        }
         return { success: true, message: "문자 발송이 완료되었습니다." };
       }
       const errMsg = sendRes.errorMessage || "알리고 발송 실패";
@@ -1424,6 +1436,22 @@ export const sendCustomGuideSms = action({
       }
       throw new Error(`SMS 발송 중 오류: ${error.message}`);
     }
+  },
+});
+
+export const markLgDiscountSmsSent = internalMutation({
+  args: {
+    inquiryId: v.id("inquiries"),
+    sentAt: v.number(),
+  },
+  handler: async (ctx, args) => {
+    const existing = await ctx.db.get("inquiries", args.inquiryId);
+    if (!existing) return null;
+    await ctx.db.patch("inquiries", args.inquiryId, {
+      lgDiscountSmsSentAt: args.sentAt,
+      lgDiscountSmsSentCount: (existing.lgDiscountSmsSentCount ?? 0) + 1,
+    });
+    return null;
   },
 });
 

@@ -1,7 +1,66 @@
-import { action, internalAction, internalMutation, mutation, query } from "./_generated/server";
+import { action, internalAction, internalMutation, mutation, query, MutationCtx } from "./_generated/server";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
+import { Id } from "./_generated/dataModel";
 import { formatKoreanPhone } from "./sms";
+
+export function normalizeInquiryPhoneDigits(raw?: string | null): string {
+  const digits = (raw || "").replace(/\D/g, "");
+  if (digits.startsWith("82") && digits.length >= 11) {
+    return `0${digits.slice(2)}`;
+  }
+  return digits;
+}
+
+/**
+ * 효원 회원전용(구독할인) 신청 고객이 기존 어드민 고객관리(source !== "lg_official_member")에
+ * 이미 등록된 고객인지 이름 + 휴대폰 숫자로 대조하고, 일치 시 기존 행의 lgSubscribeConsult를 "네"로 갱신합니다.
+ */
+export async function matchAndMarkExistingAdminMember(
+  ctx: MutationCtx,
+  name: string,
+  phone: string
+): Promise<{
+  memberType: "admin_member" | "hyowon_existing";
+  linkedInquiryId?: Id<"inquiries">;
+  markedCount: number;
+}> {
+  const trimmedName = (name || "").trim();
+  const phoneDigits = normalizeInquiryPhoneDigits(phone);
+  if (!trimmedName || trimmedName === "비회원" || phoneDigits.length < 10) {
+    return { memberType: "hyowon_existing", markedCount: 0 };
+  }
+
+  const candidates = await ctx.db
+    .query("inquiries")
+    .withIndex("by_name", (q) => q.eq("name", trimmedName))
+    .order("desc")
+    .take(50);
+
+  const matched = candidates.filter(
+    (row) =>
+      row.source !== "lg_official_member" &&
+      normalizeInquiryPhoneDigits(row.phone) === phoneDigits
+  );
+
+  if (matched.length === 0) {
+    return { memberType: "hyowon_existing", markedCount: 0 };
+  }
+
+  for (const row of matched) {
+    if (row.lgSubscribeConsult !== "네") {
+      await ctx.db.patch("inquiries", row._id, {
+        lgSubscribeConsult: "네",
+      });
+    }
+  }
+
+  return {
+    memberType: "admin_member",
+    linkedInquiryId: matched[0]._id,
+    markedCount: matched.length,
+  };
+}
 
 const isLgCareInquiry = (fields: {
   source?: string;
@@ -139,6 +198,22 @@ export const create = mutation({
     if (args.referrer) insertData.referrer = args.referrer;
     if (args.deviceType) insertData.deviceType = args.deviceType;
 
+    let discountMemberType: "admin_member" | "hyowon_existing" | undefined;
+    if (args.source === "lg_official_member") {
+      const match = await matchAndMarkExistingAdminMember(ctx, args.name, formattedPhone);
+      discountMemberType = match.memberType;
+      insertData.lgDiscountMemberType = match.memberType;
+      if (match.linkedInquiryId) {
+        insertData.linkedInquiryId = match.linkedInquiryId;
+      }
+      if (!args.trafficLabel) {
+        insertData.trafficLabel =
+          match.memberType === "admin_member"
+            ? "효원 회원전용 (어드민 회원)"
+            : "효원 회원전용 (기존 효원고객)";
+      }
+    }
+
     const id = await ctx.db.insert("inquiries", insertData as any);
 
     // Add channel name to discord notification if available
@@ -155,7 +230,13 @@ export const create = mutation({
       name: args.name,
       phone: args.phone,
       productName: args.productName,
-      message: combinedMessage || undefined,
+      message: `${
+        discountMemberType === "admin_member"
+          ? "[어드민 회원 · 기존 고객관리 LG구독10% '네' 자동 반영]\n"
+          : discountMemberType === "hyowon_existing"
+            ? "[기존 효원고객]\n"
+            : ""
+      }${combinedMessage || ""}`.trim() || undefined,
       channelName: channelName,
       trafficLabel: insertData.trafficLabel || undefined,
     });
@@ -713,5 +794,90 @@ export const normalizeAllInquiryPhones = internalMutation({
       isDone: page.isDone,
       continueCursor: page.continueCursor,
     };
+  },
+});
+
+export const generateProofFileUploadUrl = mutation({
+  args: {},
+  handler: async (ctx) => {
+    return await ctx.storage.generateUploadUrl();
+  },
+});
+
+export const attachProofFile = mutation({
+  args: {
+    inquiryId: v.id("inquiries"),
+    storageId: v.id("_storage"),
+    fileName: v.string(),
+    contentType: v.optional(v.string()),
+    size: v.optional(v.number()),
+    uploadedBy: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const existing = await ctx.db.get("inquiries", args.inquiryId);
+    if (!existing) {
+      throw new Error("고객 정보를 찾을 수 없습니다.");
+    }
+    const current = existing.hyowonProofFiles || [];
+    if (current.length >= 20) {
+      throw new Error("효원계약 증빙 파일은 고객당 최대 20개까지 첨부할 수 있습니다.");
+    }
+    const next = [
+      ...current,
+      {
+        storageId: args.storageId,
+        fileName: args.fileName.trim() || "첨부파일",
+        contentType: args.contentType || undefined,
+        size: args.size,
+        uploadedAt: Date.now(),
+        uploadedBy: args.uploadedBy || undefined,
+      },
+    ];
+    await ctx.db.patch("inquiries", args.inquiryId, {
+      hyowonProofFiles: next,
+    });
+    return { count: next.length };
+  },
+});
+
+export const removeProofFile = mutation({
+  args: {
+    inquiryId: v.id("inquiries"),
+    storageId: v.id("_storage"),
+  },
+  handler: async (ctx, args) => {
+    const existing = await ctx.db.get("inquiries", args.inquiryId);
+    if (!existing) {
+      throw new Error("고객 정보를 찾을 수 없습니다.");
+    }
+    const current = existing.hyowonProofFiles || [];
+    const next = current.filter((f) => f.storageId !== args.storageId);
+    await ctx.db.patch("inquiries", args.inquiryId, {
+      hyowonProofFiles: next,
+    });
+    try {
+      await ctx.storage.delete(args.storageId);
+    } catch {
+      // storage already deleted or missing
+    }
+    return { count: next.length };
+  },
+});
+
+export const getProofFiles = query({
+  args: {
+    inquiryId: v.id("inquiries"),
+  },
+  handler: async (ctx, args) => {
+    const doc = await ctx.db.get("inquiries", args.inquiryId);
+    if (!doc) return [];
+    const files = doc.hyowonProofFiles || [];
+    const resolved = await Promise.all(
+      files.map(async (f) => ({
+        ...f,
+        url: await ctx.storage.getUrl(f.storageId),
+      }))
+    );
+    return resolved;
   },
 });

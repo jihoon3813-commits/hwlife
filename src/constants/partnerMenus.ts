@@ -8,6 +8,7 @@ export const PARTNER_MENU_OPTIONS: PartnerMenuOption[] = [
   { id: 'dashboard', label: '대시보드', group: 'WORKSPACE' },
   { id: 'customers', label: '고객 관리', group: '영업 관리' },
   { id: 'lg_customers', label: '고객 관리 (LG구독)', group: '영업 관리' },
+  { id: 'lg_discount_customers', label: '고객 관리 (구독할인)', group: '영업 관리' },
   { id: 'consent', label: '구매동의 관리', group: '영업 관리' },
   { id: 'channels', label: '파트너 관리', group: '영업 관리' },
   { id: 'products', label: '제품 관리', group: '운영 관리' },
