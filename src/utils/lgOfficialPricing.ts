@@ -1,19 +1,20 @@
 export * from "../../convex/lgOfficialPricing";
 
 /**
- * LG전자 공홈 제휴카드 안내 페이지에서 검증된 공식 카드 이미지 매핑 (카드 고유 키 기준)
+ * LG전자 공홈 제휴카드 안내 페이지(rentalService-benefits)의 실제 DOM 및 카드 실물 이미지 육안 검증 기준 매핑 (카드 고유 키 기준)
  * - 관리자 업로드(_storage) 이미지가 있으면 업로드 이미지를 최우선으로 사용합니다.
- * - 매칭 이미지가 없는 카드(예: BC/K뱅크 Privilege)는 다른 카드 이미지를 임의 매핑하지 않고 undefined 반환.
+ * - 참고(미등록 카드): card-list08.png = 전북카드, card-list09.png = 광주카드
  */
 export const OFFICIAL_CARD_IMAGE_MAP: Record<string, string> = {
-  "lotte-enloca": "https://www.lge.co.kr/kr/home_app_subscribe/src/images/card-list02.png",
-  "woori-lg": "https://www.lge.co.kr/kr/home_app_subscribe/src/images/card-list11.png",
-  "shinhan-morecare": "https://www.lge.co.kr/kr/home_app_subscribe/src/images/card-list09.png",
-  "kb-lg": "https://www.lge.co.kr/kr/home_app_subscribe/src/images/card-list01.png",
-  "woori-platinum": "https://www.lge.co.kr/kr/home_app_subscribe/src/images/card-list03.png",
-  "hana-plus": "https://www.lge.co.kr/kr/home_app_subscribe/src/images/card-list05.png",
-  "nh-allone-best": "https://www.lge.co.kr/kr/home_app_subscribe/src/images/card-list04.png",
-  "hyundai-lg": "https://www.lge.co.kr/kr/home_app_subscribe/src/images/card-list06.png",
+  "shinhan-morecare": "https://www.lge.co.kr/kr/home_app_subscribe/src/images/card-list01.png", // ShinhanCard LG전자 The 구독케어
+  "kb-lg": "https://www.lge.co.kr/kr/home_app_subscribe/src/images/card-list02.png", // KB국민카드 LG전자
+  "woori-lg": "https://www.lge.co.kr/kr/home_app_subscribe/src/images/card-list03.png", // WOORI CARD LG전자
+  "woori-platinum": "https://www.lge.co.kr/kr/home_app_subscribe/src/images/card-list04.png", // WOORI CARD LG전자 Platinum
+  "nh-allone-best": "https://www.lge.co.kr/kr/home_app_subscribe/src/images/card-list05.png", // NH농협카드 NH올원 LG전자 BEST
+  "hana-plus": "https://www.lge.co.kr/kr/home_app_subscribe/src/images/card-list06.png", // LG전자 HANA CARD
+  "hyundai-lg": "https://www.lge.co.kr/kr/home_app_subscribe/src/images/card-list07.png", // Hyundai Card LG전자
+  "lotte-enloca": "https://www.lge.co.kr/kr/home_app_subscribe/src/images/card-list10.png", // LG구독엔로카 롯데카드 (AMEX)
+  "bc-privilege": "https://www.lge.co.kr/kr/home_app_subscribe/src/images/card-list11.png", // BNK경남은행 LG전자 Privilege 비씨카드
 };
 
 export function getOfficialCardImageUrl(card?: {
