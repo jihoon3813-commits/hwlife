@@ -40,6 +40,8 @@ import {
   safeCalcHyowonFee,
   compareOfficialTotals,
   formatKrw,
+  formatDigitsWithCommas,
+  parseDigitsNumber,
 } from "../utils/lgOfficialPricing";
 import LgOfficialCardsTab from "../components/LgOfficialCardsTab";
 import LgOfficialSyncTab from "../components/LgOfficialSyncTab";
@@ -292,8 +294,8 @@ export default function LgOfficialProductManagement({
         purchaseMaxBenefit: "",
         repCardKey: "lotte-enloca",
         repCardName: "롯데 LG구독엔로카",
-        repCardMinSpend: "400000",
-        repCardDiscount: "20000",
+        repCardMinSpend: "400,000",
+        repCardDiscount: "20,000",
         isDotcomOnly: false,
         isVisible: false,
         isOfficialVerified: true,
@@ -318,11 +320,11 @@ export default function LgOfficialProductManagement({
       image: prod.image || "",
       officialUrl: prod.officialUrl || "",
       reviewUrl: prod.reviewUrl || "",
-      purchaseMaxBenefit: prod.purchaseMaxBenefit ? String(prod.purchaseMaxBenefit) : "",
+      purchaseMaxBenefit: prod.purchaseMaxBenefit ? formatDigitsWithCommas(prod.purchaseMaxBenefit) : "",
       repCardKey: prod.repCardKey || "",
       repCardName: prod.repCardName || "",
-      repCardMinSpend: prod.repCardMinSpend ? String(prod.repCardMinSpend) : "",
-      repCardDiscount: prod.repCardDiscount ? String(prod.repCardDiscount) : "",
+      repCardMinSpend: prod.repCardMinSpend ? formatDigitsWithCommas(prod.repCardMinSpend) : "",
+      repCardDiscount: prod.repCardDiscount ? formatDigitsWithCommas(prod.repCardDiscount) : "",
       isDotcomOnly: Boolean(prod.isDotcomOnly),
       isVisible: Boolean(prod.isVisible),
       isOfficialVerified: Boolean(prod.isOfficialVerified),
@@ -353,9 +355,9 @@ export default function LgOfficialProductManagement({
     }
     setSavingProduct(true);
     try {
-      const purchaseNum = editingProduct.purchaseMaxBenefit.trim()
-        ? Number(editingProduct.purchaseMaxBenefit.replace(/[^\d]/g, ""))
-        : null;
+      const purchaseNum = parseDigitsNumber(editingProduct.purchaseMaxBenefit);
+      const repMinNum = parseDigitsNumber(editingProduct.repCardMinSpend);
+      const repDiscNum = parseDigitsNumber(editingProduct.repCardDiscount);
       await upsertProduct({
         adminToken,
         id: editingProduct.id,
@@ -373,11 +375,11 @@ export default function LgOfficialProductManagement({
         image: editingProduct.image.trim(),
         officialUrl: editingProduct.officialUrl.trim() || `https://www.lge.co.kr/search/result?search=${editingProduct.sku.trim()}`,
         reviewUrl: editingProduct.reviewUrl.trim() || undefined,
-        purchaseMaxBenefit: purchaseNum && purchaseNum > 0 ? purchaseNum : null,
+        purchaseMaxBenefit: purchaseNum > 0 ? purchaseNum : null,
         repCardKey: editingProduct.repCardKey.trim() || undefined,
         repCardName: editingProduct.repCardName.trim() || undefined,
-        repCardMinSpend: editingProduct.repCardMinSpend ? Number(editingProduct.repCardMinSpend) : undefined,
-        repCardDiscount: editingProduct.repCardDiscount ? Number(editingProduct.repCardDiscount) : undefined,
+        repCardMinSpend: repMinNum > 0 ? repMinNum : undefined,
+        repCardDiscount: repDiscNum > 0 ? repDiscNum : undefined,
         isDotcomOnly: editingProduct.isDotcomOnly,
         isVisible: editingProduct.isVisible,
         isOfficialVerified: editingProduct.isOfficialVerified,
@@ -1699,12 +1701,16 @@ export default function LgOfficialProductManagement({
                 <label className="space-y-1">
                   <span className="font-semibold text-[#45554e]">최대혜택 구매가(P)</span>
                   <input
-                    type="number"
-                    className="w-full px-3 py-2 border border-[#d6ddd4] rounded-[8px]"
-                    value={editingProduct.purchaseMaxBenefit}
+                    type="text"
+                    inputMode="numeric"
+                    className="w-full px-3 py-2 border border-[#d6ddd4] rounded-[8px] tabular-nums"
+                    value={formatDigitsWithCommas(editingProduct.purchaseMaxBenefit, { allowZero: false })}
                     placeholder="미확인 시 비움"
                     onChange={(e) =>
-                      setEditingProduct({ ...editingProduct, purchaseMaxBenefit: e.target.value })
+                      setEditingProduct({
+                        ...editingProduct,
+                        purchaseMaxBenefit: formatDigitsWithCommas(e.target.value, { allowZero: false }),
+                      })
                     }
                   />
                 </label>
@@ -1719,22 +1725,30 @@ export default function LgOfficialProductManagement({
                 <label className="space-y-1">
                   <span className="font-semibold text-[#45554e]">대표 카드 실적하한</span>
                   <input
-                    type="number"
-                    className="w-full px-3 py-2 border border-[#d6ddd4] rounded-[8px]"
-                    value={editingProduct.repCardMinSpend}
+                    type="text"
+                    inputMode="numeric"
+                    className="w-full px-3 py-2 border border-[#d6ddd4] rounded-[8px] tabular-nums"
+                    value={formatDigitsWithCommas(editingProduct.repCardMinSpend, { allowZero: false })}
                     onChange={(e) =>
-                      setEditingProduct({ ...editingProduct, repCardMinSpend: e.target.value })
+                      setEditingProduct({
+                        ...editingProduct,
+                        repCardMinSpend: formatDigitsWithCommas(e.target.value, { allowZero: false }),
+                      })
                     }
                   />
                 </label>
                 <label className="space-y-1">
                   <span className="font-semibold text-[#45554e]">대표 카드 할인액</span>
                   <input
-                    type="number"
-                    className="w-full px-3 py-2 border border-[#d6ddd4] rounded-[8px]"
-                    value={editingProduct.repCardDiscount}
+                    type="text"
+                    inputMode="numeric"
+                    className="w-full px-3 py-2 border border-[#d6ddd4] rounded-[8px] tabular-nums"
+                    value={formatDigitsWithCommas(editingProduct.repCardDiscount, { allowZero: false })}
                     onChange={(e) =>
-                      setEditingProduct({ ...editingProduct, repCardDiscount: e.target.value })
+                      setEditingProduct({
+                        ...editingProduct,
+                        repCardDiscount: formatDigitsWithCommas(e.target.value, { allowZero: false }),
+                      })
                     }
                   />
                 </label>
@@ -1765,7 +1779,7 @@ export default function LgOfficialProductManagement({
 
                 {editingProduct.options.map((opt, idx) => {
                   const hyowonPreview = safeCalcHyowonFee(Number(opt.normalMonthly));
-                  const repDisc = Number(editingProduct.repCardDiscount) || 0;
+                  const repDisc = parseDigitsNumber(editingProduct.repCardDiscount);
                   const netPreview =
                     hyowonPreview !== null && repDisc > 0
                       ? Math.max(0, hyowonPreview - repDisc)
@@ -1808,13 +1822,14 @@ export default function LgOfficialProductManagement({
                         }}
                       />
                       <input
-                        type="number"
-                        className="px-2 py-1.5 border border-[#d6ddd4] rounded-[6px] font-bold"
-                        value={opt.normalMonthly || ""}
+                        type="text"
+                        inputMode="numeric"
+                        className="px-2 py-1.5 border border-[#d6ddd4] rounded-[6px] font-bold tabular-nums"
+                        value={formatDigitsWithCommas(opt.normalMonthly, { allowZero: false })}
                         placeholder="정상 월구독료"
                         onChange={(e) => {
                           const next = [...editingProduct.options];
-                          next[idx] = { ...opt, normalMonthly: Number(e.target.value) };
+                          next[idx] = { ...opt, normalMonthly: parseDigitsNumber(e.target.value) };
                           setEditingProduct({ ...editingProduct, options: next });
                         }}
                       />

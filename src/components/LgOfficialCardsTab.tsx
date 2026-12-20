@@ -17,7 +17,14 @@ import {
 import { useMutation } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import { Id } from "../../convex/_generated/dataModel";
-import { formatKrw, parseSpendConditions, getOfficialCardImageUrl } from "../utils/lgOfficialPricing";
+import {
+  formatKrw,
+  formatDigitsWithCommas,
+  formatFeeTextWithCommas,
+  parseDigitsNumber,
+  parseSpendConditions,
+  getOfficialCardImageUrl,
+} from "../utils/lgOfficialPricing";
 
 interface LgOfficialCardsTabProps {
   adminToken: string;
@@ -149,7 +156,7 @@ export default function LgOfficialCardsTab({
       validityYears: card.validityYears || 7,
       effectiveMonth: card.effectiveMonth || "2026-12",
       status: card.status || "확인 필요",
-      annualFeeText: card.annualFeeText || "",
+      annualFeeText: card.annualFeeText ? formatFeeTextWithCommas(card.annualFeeText) : "",
       autoPayRequired: Boolean(card.autoPayRequired),
       applyLimitText: card.applyLimitText || "",
       officialUrl: card.officialUrl || "https://www.lge.co.kr/care-solutions/rentalService-benefits",
@@ -190,7 +197,7 @@ export default function LgOfficialCardsTab({
         validityYears: Number(editing.validityYears),
         effectiveMonth: editing.effectiveMonth,
         status: editing.status,
-        annualFeeText: editing.annualFeeText,
+        annualFeeText: formatFeeTextWithCommas(editing.annualFeeText),
         autoPayRequired: editing.autoPayRequired,
         applyLimitText: editing.applyLimitText || undefined,
         officialUrl: editing.officialUrl,
@@ -490,8 +497,8 @@ export default function LgOfficialCardsTab({
                         )}
                       </div>
                     </td>
-                    <td className="py-3 px-3 text-center text-[11.5px] text-[#45554e] whitespace-nowrap">
-                      {card.annualFeeText || "-"}
+                    <td className="py-3 px-3 text-center text-[11.5px] text-[#45554e] whitespace-nowrap tabular-nums">
+                      {card.annualFeeText ? formatFeeTextWithCommas(card.annualFeeText) : "-"}
                     </td>
                     <td className="py-3 px-3 text-center whitespace-nowrap">
                       <div className="flex items-center justify-center gap-1">
@@ -628,9 +635,11 @@ export default function LgOfficialCardsTab({
                 <label className="space-y-1">
                   <span className="font-semibold text-[#45554e]">연회비</span>
                   <input
-                    className="w-full px-3 py-2 border border-[#d6ddd4] rounded-[8px]"
+                    className="w-full px-3 py-2 border border-[#d6ddd4] rounded-[8px] tabular-nums"
                     value={editing.annualFeeText}
-                    onChange={(e) => setEditing({ ...editing, annualFeeText: e.target.value })}
+                    onChange={(e) =>
+                      setEditing({ ...editing, annualFeeText: formatFeeTextWithCommas(e.target.value) })
+                    }
                     placeholder="20,000원"
                   />
                 </label>
@@ -714,12 +723,13 @@ export default function LgOfficialCardsTab({
                     <label className="space-y-1">
                       <span className="text-[10.5px] text-[#6a7870]">실적하한(원)</span>
                       <input
-                        type="number"
-                        className="w-full px-2 py-1.5 bg-white border border-[#d6ddd4] rounded-[6px]"
-                        value={tier.minSpend}
+                        type="text"
+                        inputMode="numeric"
+                        className="w-full px-2 py-1.5 bg-white border border-[#d6ddd4] rounded-[6px] tabular-nums"
+                        value={formatDigitsWithCommas(tier.minSpend)}
                         onChange={(e) => {
                           const next = [...editing.tiers];
-                          next[idx] = { ...tier, minSpend: Number(e.target.value) };
+                          next[idx] = { ...tier, minSpend: parseDigitsNumber(e.target.value) };
                           setEditing({ ...editing, tiers: next });
                         }}
                       />
@@ -727,11 +737,12 @@ export default function LgOfficialCardsTab({
                     <label className="space-y-1">
                       <span className="text-[10.5px] text-[#6a7870]">기본할인</span>
                       <input
-                        type="number"
-                        className="w-full px-2 py-1.5 bg-white border border-[#d6ddd4] rounded-[6px]"
-                        value={tier.baseDiscount}
+                        type="text"
+                        inputMode="numeric"
+                        className="w-full px-2 py-1.5 bg-white border border-[#d6ddd4] rounded-[6px] tabular-nums"
+                        value={formatDigitsWithCommas(tier.baseDiscount)}
                         onChange={(e) => {
-                          const base = Number(e.target.value);
+                          const base = parseDigitsNumber(e.target.value);
                           const next = [...editing.tiers];
                           next[idx] = { ...tier, baseDiscount: base, totalDiscount: base + (tier.promoDiscount || 0) };
                           setEditing({ ...editing, tiers: next });
@@ -741,11 +752,12 @@ export default function LgOfficialCardsTab({
                     <label className="space-y-1">
                       <span className="text-[10.5px] text-[#6a7870]">행사추가</span>
                       <input
-                        type="number"
-                        className="w-full px-2 py-1.5 bg-white border border-[#d6ddd4] rounded-[6px]"
-                        value={tier.promoDiscount}
+                        type="text"
+                        inputMode="numeric"
+                        className="w-full px-2 py-1.5 bg-white border border-[#d6ddd4] rounded-[6px] tabular-nums"
+                        value={formatDigitsWithCommas(tier.promoDiscount)}
                         onChange={(e) => {
-                          const promo = Number(e.target.value);
+                          const promo = parseDigitsNumber(e.target.value);
                           const next = [...editing.tiers];
                           next[idx] = { ...tier, promoDiscount: promo, totalDiscount: (tier.baseDiscount || 0) + promo };
                           setEditing({ ...editing, tiers: next });
@@ -755,12 +767,13 @@ export default function LgOfficialCardsTab({
                     <label className="space-y-1">
                       <span className="text-[10.5px] text-[#6a7870]">합계(월최대)</span>
                       <input
-                        type="number"
-                        className="w-full px-2 py-1.5 bg-white border border-[#d6ddd4] rounded-[6px] font-bold text-[#c0392b]"
-                        value={tier.totalDiscount}
+                        type="text"
+                        inputMode="numeric"
+                        className="w-full px-2 py-1.5 bg-white border border-[#d6ddd4] rounded-[6px] font-bold text-[#c0392b] tabular-nums"
+                        value={formatDigitsWithCommas(tier.totalDiscount)}
                         onChange={(e) => {
                           const next = [...editing.tiers];
-                          next[idx] = { ...tier, totalDiscount: Number(e.target.value) };
+                          next[idx] = { ...tier, totalDiscount: parseDigitsNumber(e.target.value) };
                           setEditing({ ...editing, tiers: next });
                         }}
                       />
@@ -782,18 +795,24 @@ export default function LgOfficialCardsTab({
                     <label className="space-y-1">
                       <span className="text-[10.5px] text-[#6a7870]">이후 월할인</span>
                       <input
-                        type="number"
-                        className="w-full px-2 py-1.5 bg-white border border-[#d6ddd4] rounded-[6px]"
-                        value={tier.afterDiscount ?? ""}
-                        placeholder="예: 10000"
+                        type="text"
+                        inputMode="numeric"
+                        className="w-full px-2 py-1.5 bg-white border border-[#d6ddd4] rounded-[6px] tabular-nums"
+                        value={
+                          tier.afterDiscount !== undefined && tier.afterDiscount !== null
+                            ? formatDigitsWithCommas(tier.afterDiscount)
+                            : ""
+                        }
+                        placeholder="예: 10,000"
                         onChange={(e) => {
-                          const val = e.target.value ? Number(e.target.value) : undefined;
+                          const digits = e.target.value.replace(/[^\d]/g, "");
+                          const val = digits ? Number(digits) : undefined;
                           const next = [...editing.tiers];
                           next[idx] = {
                             ...tier,
                             afterDiscount: val,
-                            afterStartMonth: val && tier.endMonth ? tier.endMonth + 1 : tier.afterStartMonth,
-                            afterEndMonth: val ? editing.validityYears * 12 : tier.afterEndMonth,
+                            afterStartMonth: val && val > 0 && tier.endMonth ? tier.endMonth + 1 : tier.afterStartMonth,
+                            afterEndMonth: val && val > 0 ? editing.validityYears * 12 : tier.afterEndMonth,
                           };
                           setEditing({ ...editing, tiers: next });
                         }}

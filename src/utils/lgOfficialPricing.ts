@@ -30,3 +30,47 @@ export function getOfficialCardImageUrl(card?: {
   return undefined;
 }
 
+/**
+ * 숫자 입력값(문자열/숫자)을 천 단위 콤마가 포함된 문자열로 변환합니다.
+ */
+export function formatDigitsWithCommas(
+  value?: string | number | null,
+  options?: { allowZero?: boolean }
+): string {
+  if (value === null || value === undefined || value === "") return "";
+  const digits = String(value).replace(/[^\d]/g, "");
+  if (!digits) return "";
+  const num = Number(digits);
+  if (!Number.isFinite(num)) return "";
+  if (num === 0 && options?.allowZero === false) return "";
+  return num.toLocaleString("ko-KR");
+}
+
+/**
+ * 콤마 등이 포함된 숫자 문자열에서 숫자만 추출해 반환합니다. (빈 값 -> 0)
+ */
+export function parseDigitsNumber(raw?: string | number | null): number {
+  if (raw === null || raw === undefined) return 0;
+  const digits = String(raw).replace(/[^\d]/g, "");
+  if (!digits) return 0;
+  const num = Number(digits);
+  return Number.isFinite(num) ? num : 0;
+}
+
+/**
+ * 연회비 등 혼합 텍스트("23000 / 25000", "국내 15000 / 해외 17000원") 안의
+ * 4자리 이상 금액 숫자에 천 단위 콤마를 자동 적용합니다.
+ */
+export function formatFeeTextWithCommas(raw?: string | number | null): string {
+  if (raw === null || raw === undefined) return "";
+  const str = String(raw);
+  if (!str) return "";
+  return str.replace(/\d+(?:,\d+)*/g, (token, offset: number) => {
+    const after = str.slice(offset + token.length);
+    if (/^\s*년/.test(after)) return token;
+    const digits = token.replace(/,/g, "");
+    if (!/^\d+$/.test(digits)) return token;
+    return digits.length >= 4 ? Number(digits).toLocaleString("ko-KR") : digits;
+  });
+}
+

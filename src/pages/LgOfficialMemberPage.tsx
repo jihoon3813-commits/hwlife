@@ -29,6 +29,7 @@ import {
   buildOfficialQuote,
   compareOfficialTotals,
   formatKrw,
+  formatFeeTextWithCommas,
   tierToDiscountPeriods,
   getOfficialCardImageUrl,
   OfficialCardTier,
@@ -2817,7 +2818,7 @@ export default function LgOfficialMemberPage() {
                               </label>
 
                               <p className="text-[11px] text-[#888]">
-                                연회비 {calcBundle.draftCardDoc.annualFeeText} 별도 ·{" "}
+                                연회비 {formatFeeTextWithCommas(calcBundle.draftCardDoc.annualFeeText)} 별도 ·{" "}
                                 {calcBundle.draftCardDoc.effectiveMonth} 기준
                               </p>
                             </div>
@@ -3269,8 +3270,8 @@ export default function LgOfficialMemberPage() {
                       <div className="flex items-start justify-between flex-wrap gap-2">
                         <div className="font-bold text-[14px] text-[#111]">
                           {c.cardCompany} {c.cardName}
-                          <span className="ml-2 text-[11px] font-medium text-[#666e69]">
-                            {c.issuanceType}발급 · {c.validityYears}년 탭 · 연회비 {c.annualFeeText}
+                          <span className="ml-2 text-[11px] font-medium text-[#666e69] tabular-nums">
+                            {c.issuanceType}발급 · {c.validityYears}년 탭 · 연회비 {formatFeeTextWithCommas(c.annualFeeText)}
                           </span>
                         </div>
                         <a
