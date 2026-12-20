@@ -431,6 +431,47 @@ function DaumPostcodeModal({
   );
 }
 
+function LgSubscribeHyowonLogo({ compact = false }: { compact?: boolean }) {
+  return (
+    <span className="inline-flex items-center gap-2 sm:gap-2.5 shrink-0 select-none">
+      <span
+        className={`flex ${
+          compact
+            ? "flex-col items-start gap-[3px] sm:flex-row sm:items-center sm:gap-[6px]"
+            : "flex-row items-center gap-[6px]"
+        }`}
+      >
+        <span
+          className={`font-extrabold text-[#111] leading-none tracking-[-0.045em] whitespace-nowrap ${
+            compact ? "text-[12.5px] sm:text-[17px]" : "text-[16px] sm:text-[17px]"
+          }`}
+        >
+          LG전자 구독
+        </span>
+        <span
+          className={`inline-flex items-center justify-center rounded-full bg-[#ea1d22] text-white font-semibold leading-none tracking-[0.01em] whitespace-nowrap ${
+            compact
+              ? "h-[14px] sm:h-[20px] px-[7px] sm:px-[10px] pb-[1px] text-[8.5px] sm:text-[11px]"
+              : "h-[19px] px-[9px] pb-[1px] text-[10.5px]"
+          }`}
+        >
+          subscribe
+        </span>
+      </span>
+      <span className="text-[#c2c7cb] text-[11px] sm:text-[12px] font-medium leading-none shrink-0">
+        ×
+      </span>
+      <img
+        src="/lg-members-assets/hyowon.webp"
+        alt="효원상조"
+        className={`w-auto object-contain shrink-0 ${
+          compact ? "h-[19px] sm:h-[21px]" : "h-[20px]"
+        }`}
+      />
+    </span>
+  );
+}
+
 export default function LgOfficialMemberPage() {
   const params = useMemo(() => new URLSearchParams(window.location.search), []);
   const initialEntry = params.get("entry") === "1";
@@ -1459,10 +1500,8 @@ export default function LgOfficialMemberPage() {
     return (
       <div className="min-h-screen bg-[#f5f6f4] flex items-center justify-center p-4">
         <div className="bg-white rounded-[20px] max-w-md w-full p-6 sm:p-8 shadow-xl border border-[#e6eae5] space-y-5">
-          <div className="flex items-center justify-center gap-3 pb-3 border-b border-[#eff2ee]">
-            <img src="/lg-members-assets/lg-logo-kr.svg" alt="LG전자" className="h-[22px] w-auto object-contain" />
-            <span className="text-[#cbd2cc] font-bold">×</span>
-            <img src="/lg-members-assets/hyowon.webp" alt="효원상조" className="h-[20px] w-auto object-contain" />
+          <div className="flex items-center justify-center pb-3 border-b border-[#eff2ee]">
+            <LgSubscribeHyowonLogo />
           </div>
 
           <div className="px-3 py-2 rounded-[10px] bg-[#fdf7eb] border border-[#eeddb7] text-[11.5px] text-[#7a5b1f] flex items-start gap-2">
@@ -1648,17 +1687,7 @@ export default function LgOfficialMemberPage() {
             }}
             className="flex items-center gap-1.5 sm:gap-2.5 cursor-pointer shrink-0"
           >
-            <img
-              src="/lg-members-assets/lg-logo-kr.svg"
-              alt="LG전자"
-              className="h-[20px] sm:h-[24px] w-auto object-contain shrink-0"
-            />
-            <span className="text-[#c5cbc7] text-[11px] sm:text-[12px] font-medium">×</span>
-            <img
-              src="/lg-members-assets/hyowon.webp"
-              alt="효원상조"
-              className="h-[18px] sm:h-[22px] w-auto object-contain shrink-0"
-            />
+            <LgSubscribeHyowonLogo compact />
           </button>
 
           <nav className="flex items-center gap-2.5 sm:gap-6 text-[12px] sm:text-[13px] font-semibold text-[#222] shrink-0">
