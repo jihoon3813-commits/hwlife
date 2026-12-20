@@ -53,6 +53,7 @@ interface VerifiedMemberSession {
   birth?: string;
   consentVersion: string;
   isDevMock: boolean;
+  isGuest?: boolean;
 }
 
 const CONSENT_VERSION = "2026-12-v1";
@@ -1322,6 +1323,29 @@ export default function LgOfficialMemberPage() {
     setTimeout(() => setCalcNotice(null), 3500);
   };
 
+  const initApplicantFieldsForOpen = (session: VerifiedMemberSession) => {
+    if (session.isGuest) {
+      setAppEditName("");
+      setAppEditGender("여성");
+      setAppEditBirth("");
+      setAppEditPhone(formatPhoneNumber(session.phone || ""));
+      setAppEditZipcode("");
+      setAppEditAddress("");
+      setAppEditDetail("");
+      setRecvName("");
+      setRecvPhone(formatPhoneNumber(session.phone || ""));
+      setRecvZipcode("");
+      setRecvAddress("");
+      setRecvDetail("");
+      return;
+    }
+    setRecvName(session.name);
+    setRecvPhone(session.phone);
+    setRecvZipcode("");
+    setRecvAddress(session.address);
+    setRecvDetail(session.detailAddress);
+  };
+
   const handleOpenApplication = () => {
     if (!memberSession) {
       setGateStep("verify");
@@ -1329,11 +1353,7 @@ export default function LgOfficialMemberPage() {
     }
     setOpenedAppFromList(false);
     reqKeyRef.current = `req_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-    setRecvName(memberSession.name);
-    setRecvPhone(memberSession.phone);
-    setRecvZipcode("");
-    setRecvAddress(memberSession.address);
-    setRecvDetail(memberSession.detailAddress);
+    initApplicantFieldsForOpen(memberSession);
     setSameAsContractor(true);
     setEditingApplicant(false);
     setAppAgree(false);
@@ -1362,11 +1382,7 @@ export default function LgOfficialMemberPage() {
     setAppliedMinSpend(null);
     setOpenedAppFromList(true);
     reqKeyRef.current = `req_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-    setRecvName(memberSession.name);
-    setRecvPhone(memberSession.phone);
-    setRecvZipcode("");
-    setRecvAddress(memberSession.address);
-    setRecvDetail(memberSession.detailAddress);
+    initApplicantFieldsForOpen(memberSession);
     setSameAsContractor(true);
     setEditingApplicant(false);
     setAppAgree(false);
@@ -1393,7 +1409,8 @@ export default function LgOfficialMemberPage() {
 
   const handleSubmitApp = async () => {
     if (!activeVariant || !activeOption || !calcBundle || !memberSession) return;
-    if (editingApplicant) {
+    const isGuestSession = Boolean(memberSession.isGuest);
+    if (!isGuestSession && editingApplicant) {
       alert("수정 중인 신청자 정보를 먼저 저장해 주세요.");
       return;
     }
@@ -1401,6 +1418,47 @@ export default function LgOfficialMemberPage() {
       alert("필수 서비스 신청 및 개인정보 제공에 동의해 주세요.");
       return;
     }
+
+    let effApplicantName = memberSession.name.trim();
+    let effApplicantPhone = memberSession.phone.trim();
+    let effApplicantGender = memberSession.gender || undefined;
+    let effApplicantBirth = memberSession.birth || undefined;
+    let effApplicantBaseAddr = memberSession.address.trim();
+    let effApplicantDetailAddr = memberSession.detailAddress.trim();
+
+    if (isGuestSession) {
+      effApplicantName = appEditName.trim();
+      effApplicantPhone = appEditPhone.trim();
+      effApplicantGender = appEditGender || undefined;
+      effApplicantBirth = appEditBirth.trim();
+      effApplicantBaseAddr = appEditZipcode
+        ? `[${appEditZipcode}] ${appEditAddress.trim()}`
+        : appEditAddress.trim();
+      effApplicantDetailAddr = appEditDetail.trim();
+
+      if (!effApplicantName || effApplicantName === "비회원") {
+        alert("신청자 성명을 직접 입력해 주세요. ('비회원'으로는 신청할 수 없습니다.)");
+        return;
+      }
+      if (!effApplicantBirth) {
+        alert("신청자 생년월일을 입력해 주세요.");
+        return;
+      }
+      if (!effApplicantPhone || effApplicantPhone.replace(/\D/g, "").length < 10) {
+        alert("신청자 휴대폰 번호를 정확히 입력해 주세요.");
+        return;
+      }
+      if (!appEditAddress.trim()) {
+        alert("주소 검색 버튼으로 계약자 기본 주소를 선택해 주세요.");
+        return;
+      }
+      if (!effApplicantDetailAddr) {
+        alert("계약자 상세 주소를 입력해 주세요.");
+        contractorDetailInputRef.current?.focus();
+        return;
+      }
+    }
+
     if (!sameAsContractor) {
       if (!recvName.trim()) {
         alert("설치자(인수자) 이름을 입력해 주세요.");
@@ -1421,10 +1479,10 @@ export default function LgOfficialMemberPage() {
       }
     }
     const baseDeliveryAddr = sameAsContractor
-      ? memberSession.address.trim()
+      ? effApplicantBaseAddr
       : `${recvZipcode ? `[${recvZipcode}] ` : ""}${recvAddress.trim()}`.trim();
     const detailDeliveryAddr = sameAsContractor
-      ? memberSession.detailAddress.trim()
+      ? effApplicantDetailAddr
       : recvDetail.trim();
     const finalAddress = `${baseDeliveryAddr} ${detailDeliveryAddr}`.trim();
     if (!finalAddress) {
@@ -1444,14 +1502,14 @@ export default function LgOfficialMemberPage() {
         expectedHyowonMonthly: calcBundle.repQuote.hyowonFee,
         selectedCardKey: appliedCardKey || undefined,
         selectedMinSpend: appliedMinSpend ?? undefined,
-        applicantName: memberSession.name,
-        applicantPhone: memberSession.phone,
-        applicantGender: memberSession.gender || undefined,
-        applicantBirth: memberSession.birth || undefined,
-        contractorAddress: `${memberSession.address} ${memberSession.detailAddress}`.trim(),
+        applicantName: effApplicantName,
+        applicantPhone: effApplicantPhone,
+        applicantGender: effApplicantGender,
+        applicantBirth: effApplicantBirth,
+        contractorAddress: `${effApplicantBaseAddr} ${effApplicantDetailAddr}`.trim(),
         sameAsContractor,
-        recipientName: sameAsContractor ? memberSession.name : recvName.trim(),
-        recipientPhone: sameAsContractor ? memberSession.phone : recvPhone.trim(),
+        recipientName: sameAsContractor ? effApplicantName : recvName.trim(),
+        recipientPhone: sameAsContractor ? effApplicantPhone : recvPhone.trim(),
         deliveryBaseAddress: baseDeliveryAddr,
         deliveryDetailAddress: detailDeliveryAddr,
         deliveryAddress: finalAddress,
@@ -1474,8 +1532,8 @@ export default function LgOfficialMemberPage() {
         productName: activeVariant.name,
         sku: activeVariant.sku,
         sameAsContractor,
-        recipientName: sameAsContractor ? memberSession.name : recvName.trim(),
-        recipientPhone: sameAsContractor ? memberSession.phone : recvPhone.trim(),
+        recipientName: sameAsContractor ? effApplicantName : recvName.trim(),
+        recipientPhone: sameAsContractor ? effApplicantPhone : recvPhone.trim(),
         deliveryAddress: finalAddress,
         oldAppliancePickup,
         selectedCardLabel:
@@ -1505,13 +1563,6 @@ export default function LgOfficialMemberPage() {
             <LgSubscribeHyowonLogo />
           </div>
 
-          <div className="px-3 py-2 rounded-[10px] bg-[#fdf7eb] border border-[#eeddb7] text-[11.5px] text-[#7a5b1f] flex items-start gap-2">
-            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-            <span>
-              <strong>개발/검수 전용 화면:</strong> 본사 회원인증 API 미연동 상태입니다. 가상 회원 정보로 체험 진행되며 실제 고객 정보는 전송되지 않습니다.
-            </span>
-          </div>
-
           {gateStep === "verify" ? (
             <div className="space-y-4">
               <div>
@@ -1520,18 +1571,27 @@ export default function LgOfficialMemberPage() {
               </div>
               <input
                 value={gateName}
-                onChange={(e) => setGateName(e.target.value)}
-                placeholder="이름 (예: 홍길동)"
+                onChange={(e) => {
+                  setGateName(e.target.value);
+                  if (gateError) setGateError(null);
+                }}
+                placeholder="이름 (예: 홍길동 / 비회원)"
                 className="w-full px-3.5 py-2.5 border border-[#d6dcd7] rounded-[10px] text-[14px]"
               />
               <input
                 value={gatePhone}
-                onChange={(e) => setGatePhone(formatPhoneNumber(e.target.value))}
+                onChange={(e) => {
+                  setGatePhone(formatPhoneNumber(e.target.value));
+                  if (gateError) setGateError(null);
+                }}
                 inputMode="numeric"
                 maxLength={13}
                 placeholder="휴대폰 번호 (예: 010-1234-5678)"
                 className="w-full px-3.5 py-2.5 border border-[#d6dcd7] rounded-[10px] text-[14px]"
               />
+              <p className="text-[11.5px] text-[#666e69] -mt-2 px-0.5">
+                비회원 이용 시 이름에 <strong className="text-[#1f2421]">비회원</strong>을 입력하고, 휴대폰 번호는 임의 또는 실제 번호를 입력해 주세요.
+              </p>
               <label className="flex items-start gap-2 text-[12px] text-[#4c544f] cursor-pointer">
                 <input
                   type="checkbox"
@@ -1539,14 +1599,25 @@ export default function LgOfficialMemberPage() {
                   onChange={(e) => setGateLookupAgree(e.target.checked)}
                   className="mt-0.5"
                 />
-                <span>[필수] 회원 혜택 자격 확인을 위한 성명·휴대폰 번호 조회에 동의합니다.</span>
+                <span>
+                  [필수]{" "}
+                  {gateName.trim() === "비회원"
+                    ? "비회원 이용 및 안내를 위한 휴대폰 번호 확인에 동의합니다."
+                    : "회원 혜택 자격 확인을 위한 성명·휴대폰 번호 조회에 동의합니다."}
+                </span>
               </label>
               {gateError && <p className="text-[12px] text-[#c0392b] font-semibold">{gateError}</p>}
               <button
                 type="button"
                 onClick={() => {
-                  if (!gateName.trim() || gatePhone.replace(/\D/g, "").length < 10) {
-                    setGateError("입력하신 정보로 이용 자격을 확인할 수 없습니다. 가입하신 정보와 일치하는지 확인해 주세요.");
+                  const trimmedName = gateName.trim();
+                  const isGuestLogin = trimmedName === "비회원";
+                  if (!trimmedName) {
+                    setGateError("이름을 입력해 주세요. (비회원 이용 시 '비회원' 입력)");
+                    return;
+                  }
+                  if (gatePhone.replace(/\D/g, "").length < 10) {
+                    setGateError("휴대폰 번호를 정확히 입력해 주세요.");
                     return;
                   }
                   if (!gateLookupAgree) {
@@ -1554,11 +1625,27 @@ export default function LgOfficialMemberPage() {
                     return;
                   }
                   setGateError(null);
+                  if (isGuestLogin) {
+                    // 비회원 로그인: 효원전산 대조 없이 즉시 입장하며, 실제 신청자 정보는 신청 모달에서 직접 입력받습니다.
+                    setMemberSession({
+                      name: "비회원",
+                      phone: gatePhone.trim(),
+                      gender: "",
+                      birth: "",
+                      address: "",
+                      detailAddress: "",
+                      consentVersion: CONSENT_VERSION,
+                      isDevMock: true,
+                      isGuest: true,
+                    });
+                    return;
+                  }
+                  // TODO(효원전산 연동): 실제 성명 입력 시 효원전산 회원 DB API와 성명·휴대폰 번호 비교 후 통과하도록 연결
                   setGateStep("info");
                 }}
                 className="w-full py-3 rounded-[10px] bg-[#1f2421] text-white font-bold text-[14px] cursor-pointer hover:bg-[#333b36]"
               >
-                회원 확인하기
+                {gateName.trim() === "비회원" ? "비회원으로 둘러보기" : "회원 확인하기"}
               </button>
             </div>
           ) : (
@@ -1728,7 +1815,11 @@ export default function LgOfficialMemberPage() {
               >
                 <User className="w-4 h-4 text-[#444] shrink-0" />
                 <span className="whitespace-nowrap">
-                  {memberSession.isDevMock ? "체험 회원" : "인증 완료"}
+                  {memberSession.isGuest
+                    ? "비회원"
+                    : memberSession.isDevMock
+                      ? "체험 회원"
+                      : "인증 완료"}
                 </span>
                 <ChevronDown className="w-3.5 h-3.5 text-[#777] shrink-0" />
               </button>
@@ -1741,7 +1832,9 @@ export default function LgOfficialMemberPage() {
                         <ShieldCheck className="w-3.5 h-3.5 text-[#295e52]" />
                         {memberSession.name}
                       </div>
-                      <div className="text-[11px] text-[#777] mt-0.5">효원 회원 인증 완료</div>
+                      <div className="text-[11px] text-[#777] mt-0.5">
+                        {memberSession.isGuest ? "비회원 로그인 중" : "효원 회원 인증 완료"}
+                      </div>
                     </div>
                     <button
                       type="button"
@@ -3620,39 +3713,40 @@ export default function LgOfficialMemberPage() {
                         </div>
                       </section>
 
-                      {/* 3. Applicant Info (View + Inline Edit) */}
+                      {/* 3. Applicant Info (View + Inline Edit; direct input for Guest) */}
                       <section className="pb-6 space-y-3 border-b border-[#efefef]">
                         <div className="flex items-center justify-between gap-2">
                           <h4 className="text-[17px] font-black text-[#111]">신청자 정보</h4>
-                          {!editingApplicant ? (
-                            <button
-                              type="button"
-                              onClick={handleStartEditApplicant}
-                              className="px-3 py-1 rounded-[8px] border border-[#dcdfe3] bg-white text-[12px] font-bold text-[#333] hover:bg-[#f4f5f6] cursor-pointer"
-                            >
-                              수정
-                            </button>
-                          ) : (
-                            <div className="flex items-center gap-1.5">
+                          {!memberSession.isGuest &&
+                            (!editingApplicant ? (
                               <button
                                 type="button"
-                                onClick={() => setEditingApplicant(false)}
-                                className="px-3 py-1 rounded-[8px] border border-[#dcdfe3] bg-white text-[12px] font-semibold text-[#555] hover:bg-[#f4f5f6] cursor-pointer"
+                                onClick={handleStartEditApplicant}
+                                className="px-3 py-1 rounded-[8px] border border-[#dcdfe3] bg-white text-[12px] font-bold text-[#333] hover:bg-[#f4f5f6] cursor-pointer"
                               >
-                                취소
+                                수정
                               </button>
-                              <button
-                                type="button"
-                                onClick={handleSaveApplicantEdit}
-                                className="px-3 py-1 rounded-[8px] bg-[#1a1c1e] text-white text-[12px] font-bold hover:bg-[#333638] cursor-pointer"
-                              >
-                                저장
-                              </button>
-                            </div>
-                          )}
+                            ) : (
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingApplicant(false)}
+                                  className="px-3 py-1 rounded-[8px] border border-[#dcdfe3] bg-white text-[12px] font-semibold text-[#555] hover:bg-[#f4f5f6] cursor-pointer"
+                                >
+                                  취소
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={handleSaveApplicantEdit}
+                                  className="px-3 py-1 rounded-[8px] bg-[#1a1c1e] text-white text-[12px] font-bold hover:bg-[#333638] cursor-pointer"
+                                >
+                                  저장
+                                </button>
+                              </div>
+                            ))}
                         </div>
 
-                        {!editingApplicant ? (
+                        {!memberSession.isGuest && !editingApplicant ? (
                           <div className="rounded-[14px] bg-[#f7f8fa] px-5 py-4 space-y-3 text-[13.5px]">
                             <div className="flex items-center justify-between gap-4">
                               <span className="text-[#767676] shrink-0">이름 · 성별</span>
@@ -3687,7 +3781,11 @@ export default function LgOfficialMemberPage() {
                                 <input
                                   value={appEditName}
                                   onChange={(e) => setAppEditName(e.target.value)}
-                                  placeholder="신청자 이름"
+                                  placeholder={
+                                    memberSession.isGuest
+                                      ? "신청자 성명을 직접 입력해 주세요"
+                                      : "신청자 이름"
+                                  }
                                   className="w-full px-3.5 py-2.5 rounded-[10px] border border-[#d6d9dd] outline-none focus:border-[#111]"
                                 />
                               </label>
@@ -3767,9 +3865,11 @@ export default function LgOfficialMemberPage() {
                           </div>
                         )}
                         <p className="text-[11.5px] text-[#767676]">
-                          {memberSession.isDevMock
-                            ? "체험 회원 기준입니다. 우측 '수정' 버튼으로 정보를 변경할 수 있습니다."
-                            : "주소 등 변경이 필요하면 우측 '수정' 버튼을 눌러 주세요."}
+                          {memberSession.isGuest
+                            ? "비회원 로그인 상태입니다. 신청하실 분의 실제 성명·생년월일·연락처·주소를 직접 입력해 주세요."
+                            : memberSession.isDevMock
+                              ? "체험 회원 기준입니다. 우측 '수정' 버튼으로 정보를 변경할 수 있습니다."
+                              : "주소 등 변경이 필요하면 우측 '수정' 버튼을 눌러 주세요."}
                         </p>
                       </section>
 
@@ -3790,7 +3890,13 @@ export default function LgOfficialMemberPage() {
                           <label className="block space-y-1.5">
                             <span className="text-[13px] font-bold text-[#222]">인수자</span>
                             <input
-                              value={sameAsContractor ? memberSession.name : recvName}
+                              value={
+                                sameAsContractor
+                                  ? memberSession.isGuest
+                                    ? appEditName
+                                    : memberSession.name
+                                  : recvName
+                              }
                               readOnly={sameAsContractor}
                               disabled={sameAsContractor}
                               onChange={(e) => setRecvName(e.target.value)}
@@ -3805,7 +3911,13 @@ export default function LgOfficialMemberPage() {
                           <label className="block space-y-1.5">
                             <span className="text-[13px] font-bold text-[#222]">휴대폰</span>
                             <input
-                              value={sameAsContractor ? memberSession.phone : recvPhone}
+                              value={
+                                sameAsContractor
+                                  ? memberSession.isGuest
+                                    ? appEditPhone
+                                    : memberSession.phone
+                                  : recvPhone
+                              }
                               readOnly={sameAsContractor}
                               disabled={sameAsContractor}
                               onChange={(e) => setRecvPhone(formatPhoneNumber(e.target.value))}
@@ -3832,7 +3944,15 @@ export default function LgOfficialMemberPage() {
                           </div>
                           <div className="flex gap-2">
                             <input
-                              value={sameAsContractor ? memberSession.address : recvAddress}
+                              value={
+                                sameAsContractor
+                                  ? memberSession.isGuest
+                                    ? appEditZipcode
+                                      ? `[${appEditZipcode}] ${appEditAddress}`
+                                      : appEditAddress
+                                    : memberSession.address
+                                  : recvAddress
+                              }
                               readOnly
                               onClick={() => openPostcode("delivery")}
                               placeholder="주소 검색을 눌러 기본 주소를 선택해 주세요"
@@ -3857,7 +3977,13 @@ export default function LgOfficialMemberPage() {
                           <span className="text-[13px] font-bold text-[#222]">상세 주소</span>
                           <input
                             ref={recvDetailInputRef}
-                            value={sameAsContractor ? memberSession.detailAddress : recvDetail}
+                            value={
+                              sameAsContractor
+                                ? memberSession.isGuest
+                                  ? appEditDetail
+                                  : memberSession.detailAddress
+                                : recvDetail
+                            }
                             readOnly={sameAsContractor}
                             disabled={sameAsContractor}
                             onChange={(e) => setRecvDetail(e.target.value)}
