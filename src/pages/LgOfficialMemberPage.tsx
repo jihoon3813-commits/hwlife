@@ -57,6 +57,21 @@ interface VerifiedMemberSession {
 }
 
 const CONSENT_VERSION = "2026-12-v1";
+const SESSION_STORAGE_KEY = "hwlg_member_session_v1";
+
+function loadStoredMemberSession(): VerifiedMemberSession | null {
+  try {
+    const raw = window.sessionStorage.getItem(SESSION_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed.name !== "string" || typeof parsed.phone !== "string") {
+      return null;
+    }
+    return parsed as VerifiedMemberSession;
+  } catch {
+    return null;
+  }
+}
 
 function cleanLabel(val?: string | null): string {
   const s = (val || "").trim();
@@ -484,21 +499,40 @@ export default function LgOfficialMemberPage() {
     return (params.get("model") || "").toUpperCase();
   }, [params]);
 
-  // Member Gate State (개발/검수 전용 모의 인증 — 운영 전 본사 SSO 연동 필요)
-  const [memberSession, setMemberSession] = useState<VerifiedMemberSession | null>(
-    initialEntry
-      ? null
-      : {
-          name: "검수회원",
-          phone: "010-0000-0000",
-          gender: "여성",
-          birth: "1988-06-12",
-          address: "서울특별시 강남구 테헤란로 123 (검수용)",
-          detailAddress: "101호",
-          consentVersion: CONSENT_VERSION,
-          isDevMock: true,
+  // Member Gate State — 기본은 항상 미로그인 상태(체험 회원 자동 로그인 금지), 로그인 후에만 sessionStorage 유지
+  const [memberSession, setMemberSession] = useState<VerifiedMemberSession | null>(() => {
+    if (initialEntry) {
+      try {
+        window.sessionStorage.removeItem(SESSION_STORAGE_KEY);
+      } catch {
+        // ignore
+      }
+      return null;
+    }
+    return loadStoredMemberSession();
+  });
+
+  useEffect(() => {
+    try {
+      if (memberSession) {
+        window.sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(memberSession));
+        const sp = new URLSearchParams(window.location.search);
+        if (sp.has("entry")) {
+          sp.delete("entry");
+          const qs = sp.toString();
+          window.history.replaceState(
+            window.history.state,
+            "",
+            `${window.location.pathname}${qs ? `?${qs}` : ""}`
+          );
         }
-  );
+      } else {
+        window.sessionStorage.removeItem(SESSION_STORAGE_KEY);
+      }
+    } catch {
+      // sessionStorage 차단 환경 무시
+    }
+  }, [memberSession]);
   const [gateStep, setGateStep] = useState<"verify" | "info">("verify");
   const [gateName, setGateName] = useState("");
   const [gatePhone, setGatePhone] = useState("");
@@ -1839,6 +1873,10 @@ export default function LgOfficialMemberPage() {
                         setMemberMenuOpen(false);
                         setMemberSession(null);
                         setGateStep("verify");
+                        setGateName("");
+                        setGatePhone("");
+                        setGateLookupAgree(false);
+                        setGateError(null);
                       }}
                       className="w-full px-3.5 py-2 text-left text-[#c0392b] font-semibold hover:bg-[#faf5f5] flex items-center gap-1.5 cursor-pointer"
                     >
