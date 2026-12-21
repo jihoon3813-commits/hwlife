@@ -37,6 +37,7 @@ import {
   OfficialContractMonths,
 } from "../utils/lgOfficialPricing";
 import { formatPhoneNumber } from "../utils/phone";
+import { getOptimizedImageUrl } from "../utils/lgeUrl";
 import { useTrackVisit } from "../hooks/useTrackVisit";
 import { getInquiryAttribution } from "../utils/attribution";
 
@@ -110,10 +111,26 @@ function toStaticLgImageUrl(url?: string): string {
   return url.replace(/^https?:\/\/www\.lge\.co\.kr\/(kr\/images\/)/i, "https://static.lge.co.kr/$1");
 }
 
+function toProxiedLgDetailUrl(url?: string): string {
+  if (!url) return "";
+  let clean = url.trim();
+  if (clean.startsWith("//")) clean = `https:${clean}`;
+  if (!clean.includes("lge.co.kr")) return clean;
+  const rawTarget = clean
+    .replace(/^https?:\/\//i, "")
+    .replace(/^www\.lge\.co\.kr/i, "static.lge.co.kr");
+  return `https://images.weserv.nl/?url=${encodeURIComponent(rawTarget)}&w=960&output=webp&q=82`;
+}
+
 function handleLgImageError(e: React.SyntheticEvent<HTMLImageElement>, originalUrl?: string) {
   const img = e.currentTarget;
-  if (!img.dataset.retried && originalUrl && img.src.includes("static.lge.co.kr")) {
-    img.dataset.retried = "1";
+  if (!originalUrl) return;
+  const step = img.dataset.fallbackStep || "0";
+  if (step === "0" && img.src.includes("images.weserv.nl")) {
+    img.dataset.fallbackStep = "1";
+    img.src = toStaticLgImageUrl(originalUrl);
+  } else if (step === "1" && img.src.includes("static.lge.co.kr")) {
+    img.dataset.fallbackStep = "2";
     img.src = originalUrl.replace(/^https?:\/\/static\.lge\.co\.kr\//i, "https://www.lge.co.kr/");
   }
 }
@@ -133,16 +150,16 @@ function getCutoutThumbUrl(product: any): string {
     (/450x450|350x350|medium01|_f01|assets\//i.test(product.image) ||
       !gallery.some((g) => g.url === product.image && isInteriorImageUrl(g.url, g.kind)))
   ) {
-    return toStaticLgImageUrl(product.image);
+    return getOptimizedImageUrl(product.image, "thumb");
   }
 
   // 2. 갤러리 중 연출(interior)과 영상 포스터(poster)를 제외한 첫 번째 정면 제품 컷
   const frontCut = gallery.find(
     (g) => g?.url && g.kind !== "poster" && !isInteriorImageUrl(g.url, g.kind)
   );
-  if (frontCut?.url) return toStaticLgImageUrl(frontCut.url);
+  if (frontCut?.url) return getOptimizedImageUrl(frontCut.url, "thumb");
 
-  return toStaticLgImageUrl(product.image || gallery[0]?.url || "");
+  return getOptimizedImageUrl(product.image || gallery[0]?.url || "", "thumb");
 }
 
 function findInitialGalleryIndex(product: any): number {
@@ -304,12 +321,19 @@ function DetailSectionCard({ section }: { section: any }) {
           />
         ) : (
           <img
-            src={isVideo ? section.poster : section.url}
+            src={toProxiedLgDetailUrl(isVideo ? section.poster : section.url)}
             alt={section.title || "제품 상세 안내"}
             loading="lazy"
             decoding="async"
             referrerPolicy="no-referrer"
-            onError={() => setImgFailed(true)}
+            onError={(e) => {
+              const raw = isVideo ? section.poster : section.url;
+              if (e.currentTarget.src.includes("images.weserv.nl") && raw) {
+                e.currentTarget.src = toStaticLgImageUrl(raw);
+              } else {
+                setImgFailed(true);
+              }
+            }}
             className="max-w-full w-auto max-h-[920px] h-auto mx-auto block"
           />
         )}
@@ -511,7 +535,7 @@ export default function LgOfficialMemberPage() {
   const channelParam = params.get("channel") || undefined;
   useTrackVisit(channelParam, "/lg-members");
 
-  // Preconnect to direct LG static image CDN (avoids 302 redirect + Akamai cookie stall on mobile)
+  // Preconnect to global WebP image proxy (same CDN used by /care, /package60, /triplecare)
   useEffect(() => {
     const added: HTMLLinkElement[] = [];
     const ensureLink = (rel: string, href: string, crossOrigin?: string) => {
@@ -523,8 +547,8 @@ export default function LgOfficialMemberPage() {
       document.head.appendChild(el);
       added.push(el);
     };
-    ensureLink("dns-prefetch", "https://static.lge.co.kr");
-    ensureLink("preconnect", "https://static.lge.co.kr", "anonymous");
+    ensureLink("dns-prefetch", "https://images.weserv.nl");
+    ensureLink("preconnect", "https://images.weserv.nl", "anonymous");
     return () => {
       added.forEach((el) => el.remove());
     };
@@ -2177,7 +2201,8 @@ export default function LgOfficialMemberPage() {
 
               {categories.map((cat: any, catIdx: number) => {
                 const active = categoryKey === cat.key && !onlyFavorites;
-                const thumb = toStaticLgImageUrl(categoryThumbMap[cat.key]);
+                const rawThumb = categoryThumbMap[cat.key];
+                const thumb = rawThumb ? getOptimizedImageUrl(rawThumb, "thumb") : "";
                 return (
                   <button
                     key={cat.key}
@@ -2201,10 +2226,11 @@ export default function LgOfficialMemberPage() {
                           alt={cat.name}
                           width={80}
                           height={80}
+                          referrerPolicy="no-referrer"
                           loading={catIdx < 8 ? "eager" : "lazy"}
                           decoding={catIdx < 8 ? "sync" : "async"}
                           fetchPriority={catIdx < 4 ? "high" : undefined}
-                          onError={(e) => handleLgImageError(e, categoryThumbMap[cat.key])}
+                          onError={(e) => handleLgImageError(e, rawThumb)}
                           className="w-full h-full object-contain mix-blend-multiply"
                         />
                       ) : (
@@ -2341,7 +2367,7 @@ export default function LgOfficialMemberPage() {
                       ? Math.max(0, def.hyowonMonthly - p.repCardDiscount)
                       : null;
                   const isFav = favorites.includes(g.groupId);
-                  const cutoutImg = toStaticLgImageUrl(p.image || "");
+                  const cutoutImg = p.image ? getOptimizedImageUrl(p.image, "thumb") : "";
                   const cleanType = cleanLabel(def?.careType);
                   const cleanCycle = cleanLabel(def?.careCycle) || "-";
 
@@ -2383,6 +2409,7 @@ export default function LgOfficialMemberPage() {
                               alt={p.name}
                               width={96}
                               height={96}
+                              referrerPolicy="no-referrer"
                               loading={idx < 10 ? "eager" : "lazy"}
                               decoding={idx < 10 ? "sync" : "async"}
                               fetchPriority={idx < 4 ? "high" : undefined}
@@ -2562,8 +2589,9 @@ export default function LgOfficialMemberPage() {
                         />
                       ) : activeItem?.url ? (
                         <img
-                          src={toStaticLgImageUrl(activeItem.url)}
+                          src={getOptimizedImageUrl(activeItem.url, "full")}
                           alt={activeItem.alt || activeVariant.name}
+                          referrerPolicy="no-referrer"
                           onError={(e) => handleLgImageError(e, activeItem.url)}
                           className={
                             activeIsScene
@@ -2668,8 +2696,9 @@ export default function LgOfficialMemberPage() {
                             }`}
                           >
                             <img
-                              src={toStaticLgImageUrl(img.thumbUrl || img.url)}
+                              src={getOptimizedImageUrl(img.thumbUrl || img.url, "thumb")}
                               alt={img.alt || ""}
+                              referrerPolicy="no-referrer"
                               loading="lazy"
                               onError={(e) => handleLgImageError(e, img.thumbUrl || img.url)}
                               className={
@@ -3553,8 +3582,10 @@ export default function LgOfficialMemberPage() {
               />
             ) : galleryItems[galleryIndex] ? (
               <img
-                src={galleryItems[galleryIndex].url}
+                src={getOptimizedImageUrl(galleryItems[galleryIndex].url, "full")}
                 alt=""
+                referrerPolicy="no-referrer"
+                onError={(e) => handleLgImageError(e, galleryItems[galleryIndex].url)}
                 className="max-h-full max-w-full object-contain"
               />
             ) : null}
@@ -3569,7 +3600,13 @@ export default function LgOfficialMemberPage() {
                   galleryIndex === idx ? "border-[#efd286]" : "border-transparent opacity-60"
                 }`}
               >
-                <img src={img.thumbUrl || img.url} alt="" className="w-full h-full object-contain" />
+                <img
+                  src={getOptimizedImageUrl(img.thumbUrl || img.url, "thumb")}
+                  alt=""
+                  referrerPolicy="no-referrer"
+                  onError={(e) => handleLgImageError(e, img.thumbUrl || img.url)}
+                  className="w-full h-full object-contain"
+                />
               </button>
             ))}
           </div>
