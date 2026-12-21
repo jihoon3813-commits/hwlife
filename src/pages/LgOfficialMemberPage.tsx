@@ -37,6 +37,8 @@ import {
   OfficialContractMonths,
 } from "../utils/lgOfficialPricing";
 import { formatPhoneNumber } from "../utils/phone";
+import { useTrackVisit } from "../hooks/useTrackVisit";
+import { getInquiryAttribution } from "../utils/attribution";
 
 function formatBirthHyphen(raw: string): string {
   const digits = raw.replace(/\D/g, "").slice(0, 8);
@@ -493,6 +495,8 @@ function LgSubscribeHyowonLogo({ compact = false }: { compact?: boolean }) {
 export default function LgOfficialMemberPage() {
   const convex = useConvex();
   const params = useMemo(() => new URLSearchParams(window.location.search), []);
+  const channelParam = params.get("channel") || undefined;
+  useTrackVisit(channelParam, "/lg-members");
   const initialEntry = params.get("entry") === "1";
   const initialModel = useMemo(() => {
     const st = window.history.state;
@@ -995,6 +999,7 @@ export default function LgOfficialMemberPage() {
         address: !memberSession.isGuest && memberSession.address ? memberSession.address : undefined,
         detailAddress:
           !memberSession.isGuest && memberSession.detailAddress ? memberSession.detailAddress : undefined,
+        ...getInquiryAttribution(),
       });
       setQcDone(true);
     } catch (err: any) {
@@ -1640,6 +1645,7 @@ export default function LgOfficialMemberPage() {
         applyType,
         loginMemberType: memberSession.memberType || (memberSession.isGuest ? "guest" : "admin_member"),
         consentVersion: CONSENT_VERSION,
+        ...getInquiryAttribution(),
       });
 
       setReceiptCopied(false);
