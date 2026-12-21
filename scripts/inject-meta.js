@@ -128,9 +128,9 @@ const pages = [
   },
   {
     name: 'lg-members',
-    title: '효원상조 회원 전용 | LG 가전구독 매월 10% 할인',
-    description: '효원상조 회원님께만 드리는 LG전자 공식 가전구독 특별 혜택! 5년·6년 구독 전 기간 매월 10% 할인과 제휴카드 추가 할인을 한눈에 비교하고, 성함·휴대폰 번호 간편 확인 후 바로 신청하세요.',
-    image: 'https://hyowon-life.com/lg-members-assets/og-preview.jpg'
+    title: '효원상조 회원 전용 | LG 가전구독 매월 특별할인',
+    description: '효원상조 회원님께만 드리는 LG전자 공식 가전구독 특별 혜택! 5년·6년 구독 전 기간 회원 특별할인과 제휴카드 추가 할인을 한눈에 비교하고, 성함·휴대폰 번호 간편 확인 후 바로 신청하세요.',
+    image: 'https://hyowon-life.com/lg-members-assets/og-preview.jpg?v=2'
   }
 ];
 
