@@ -1572,16 +1572,21 @@ export const internalMonthlyCardSync = internalMutation({
 // Member Preview / Landing Queries & Mutations (03_screens.md / 04_integration.md)
 // ============================================================================
 
+function toStaticLgImageUrl(url?: string): string {
+  if (!url) return "";
+  return url.replace(/^https?:\/\/www\.lge\.co\.kr\/(kr\/images\/)/i, "https://static.lge.co.kr/$1");
+}
+
 function pickListCutoutImage(p: Doc<"lg_official_products">): string {
   const isInterior = (u?: string, kind?: string) =>
     kind === "interior" || (!!u && /interior|scene|lifestyle|_interior|_mo\./i.test(u));
   if (p.image && !isInterior(p.image)) {
-    return p.image;
+    return toStaticLgImageUrl(p.image);
   }
   const front = (p.galleryImages || []).find(
     (g) => g?.url && g.kind !== "poster" && !isInterior(g.url, g.kind)
   );
-  return front?.url || p.image || p.galleryImages?.[0]?.url || "";
+  return toStaticLgImageUrl(front?.url || p.image || p.galleryImages?.[0]?.url || "");
 }
 
 function resolveDefaultRepCard(
@@ -1755,9 +1760,17 @@ export const getMemberProductGroupDetail = query({
       .filter((p) => p.isVisible && !p.isDotcomOnly && p.rankStatus !== "discontinued")
       .map((p) => ({
         sku: p.sku,
-        galleryImages: p.galleryImages,
+        galleryImages: (p.galleryImages || []).map((g) => ({
+          ...g,
+          url: toStaticLgImageUrl(g.url),
+          thumbUrl: g.thumbUrl ? toStaticLgImageUrl(g.thumbUrl) : g.thumbUrl,
+        })),
         galleryClips: p.galleryClips,
-        detailSections: p.detailSections,
+        detailSections: (p.detailSections || []).map((s) => ({
+          ...s,
+          url: toStaticLgImageUrl(s.url),
+          poster: s.poster ? toStaticLgImageUrl(s.poster) : s.poster,
+        })),
         specifications: p.specifications,
         officialUrl: p.officialUrl,
         reviewUrl: p.reviewUrl,

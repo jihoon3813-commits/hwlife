@@ -105,6 +105,19 @@ function isInteriorImageUrl(url?: string, kind?: string): boolean {
   return /interior|scene|lifestyle|_interior|_mo\./i.test(url);
 }
 
+function toStaticLgImageUrl(url?: string): string {
+  if (!url) return "";
+  return url.replace(/^https?:\/\/www\.lge\.co\.kr\/(kr\/images\/)/i, "https://static.lge.co.kr/$1");
+}
+
+function handleLgImageError(e: React.SyntheticEvent<HTMLImageElement>, originalUrl?: string) {
+  const img = e.currentTarget;
+  if (!img.dataset.retried && originalUrl && img.src.includes("static.lge.co.kr")) {
+    img.dataset.retried = "1";
+    img.src = originalUrl.replace(/^https?:\/\/static\.lge\.co\.kr\//i, "https://www.lge.co.kr/");
+  }
+}
+
 /**
  * 목록 메인 썸네일 및 원형 카테고리 아이콘용 정면 누끼/제품 썸네일 추출
  * (연출/공간 컷 제외, 정면 제품 컷 최우선)
@@ -120,16 +133,16 @@ function getCutoutThumbUrl(product: any): string {
     (/450x450|350x350|medium01|_f01|assets\//i.test(product.image) ||
       !gallery.some((g) => g.url === product.image && isInteriorImageUrl(g.url, g.kind)))
   ) {
-    return product.image;
+    return toStaticLgImageUrl(product.image);
   }
 
   // 2. 갤러리 중 연출(interior)과 영상 포스터(poster)를 제외한 첫 번째 정면 제품 컷
   const frontCut = gallery.find(
     (g) => g?.url && g.kind !== "poster" && !isInteriorImageUrl(g.url, g.kind)
   );
-  if (frontCut?.url) return frontCut.url;
+  if (frontCut?.url) return toStaticLgImageUrl(frontCut.url);
 
-  return product.image || gallery[0]?.url || "";
+  return toStaticLgImageUrl(product.image || gallery[0]?.url || "");
 }
 
 function findInitialGalleryIndex(product: any): number {
@@ -497,6 +510,25 @@ export default function LgOfficialMemberPage() {
   const params = useMemo(() => new URLSearchParams(window.location.search), []);
   const channelParam = params.get("channel") || undefined;
   useTrackVisit(channelParam, "/lg-members");
+
+  // Preconnect to direct LG static image CDN (avoids 302 redirect + Akamai cookie stall on mobile)
+  useEffect(() => {
+    const added: HTMLLinkElement[] = [];
+    const ensureLink = (rel: string, href: string, crossOrigin?: string) => {
+      if (document.querySelector(`link[rel="${rel}"][href="${href}"]`)) return;
+      const el = document.createElement("link");
+      el.rel = rel;
+      el.href = href;
+      if (crossOrigin) el.crossOrigin = crossOrigin;
+      document.head.appendChild(el);
+      added.push(el);
+    };
+    ensureLink("dns-prefetch", "https://static.lge.co.kr");
+    ensureLink("preconnect", "https://static.lge.co.kr", "anonymous");
+    return () => {
+      added.forEach((el) => el.remove());
+    };
+  }, []);
   const initialEntry = params.get("entry") === "1";
   const initialModel = useMemo(() => {
     const st = window.history.state;
@@ -1100,7 +1132,7 @@ export default function LgOfficialMemberPage() {
         title: "LG 가전구독",
         highlight: "매월 10% 할인",
         cta: "회원 혜택 보기",
-        image: "/lg-members-assets/banner.png",
+        image: "/lg-members-assets/banner.jpg",
         bg: "from-[#f3e6ea] via-[#efe5ea] to-[#e6dce3]",
         action: () => openCardGuide(),
       },
@@ -2044,6 +2076,8 @@ export default function LgOfficialMemberPage() {
             <img
               src={heroSlides[heroIndex].image}
               alt={heroSlides[heroIndex].title}
+              decoding="sync"
+              fetchPriority={heroIndex === 0 ? "high" : undefined}
               className="absolute inset-0 w-full h-full object-cover object-right"
             />
             <div className="absolute inset-0 bg-gradient-to-r from-[#f3e8ec]/95 via-[#f3e8ec]/75 to-transparent sm:w-[62%]" />
@@ -2141,9 +2175,9 @@ export default function LgOfficialMemberPage() {
                 </span>
               </button>
 
-              {categories.map((cat: any) => {
+              {categories.map((cat: any, catIdx: number) => {
                 const active = categoryKey === cat.key && !onlyFavorites;
-                const thumb = categoryThumbMap[cat.key];
+                const thumb = toStaticLgImageUrl(categoryThumbMap[cat.key]);
                 return (
                   <button
                     key={cat.key}
@@ -2165,8 +2199,12 @@ export default function LgOfficialMemberPage() {
                         <img
                           src={thumb}
                           alt={cat.name}
-                          loading="lazy"
-                          decoding="async"
+                          width={80}
+                          height={80}
+                          loading={catIdx < 8 ? "eager" : "lazy"}
+                          decoding={catIdx < 8 ? "sync" : "async"}
+                          fetchPriority={catIdx < 4 ? "high" : undefined}
+                          onError={(e) => handleLgImageError(e, categoryThumbMap[cat.key])}
                           className="w-full h-full object-contain mix-blend-multiply"
                         />
                       ) : (
@@ -2303,7 +2341,7 @@ export default function LgOfficialMemberPage() {
                       ? Math.max(0, def.hyowonMonthly - p.repCardDiscount)
                       : null;
                   const isFav = favorites.includes(g.groupId);
-                  const cutoutImg = p.image || "";
+                  const cutoutImg = toStaticLgImageUrl(p.image || "");
                   const cleanType = cleanLabel(def?.careType);
                   const cleanCycle = cleanLabel(def?.careCycle) || "-";
 
@@ -2338,13 +2376,17 @@ export default function LgOfficialMemberPage() {
 
                       {/* Clean front product cutout thumbnail (smaller on mobile + quick-apply button underneath; bold on PC) */}
                       <div className="w-[100px] md:w-full shrink-0 flex flex-col items-center justify-center pt-2 md:pt-0 md:block">
-                        <div className="w-[96px] h-[96px] md:w-[calc(100%+16px)] md:-mx-2 md:aspect-square bg-white flex items-center justify-center overflow-hidden shrink-0 md:mt-1 md:mb-3">
+                        <div className="w-[96px] h-[96px] md:w-[calc(100%+16px)] md:-mx-2 md:aspect-square bg-[#f7f8f9] md:bg-white rounded-[8px] md:rounded-none flex items-center justify-center overflow-hidden shrink-0 md:mt-1 md:mb-3">
                           {cutoutImg ? (
                             <img
                               src={cutoutImg}
                               alt={p.name}
-                              loading={idx < 8 ? "eager" : "lazy"}
-                              decoding="async"
+                              width={96}
+                              height={96}
+                              loading={idx < 10 ? "eager" : "lazy"}
+                              decoding={idx < 10 ? "sync" : "async"}
+                              fetchPriority={idx < 4 ? "high" : undefined}
+                              onError={(e) => handleLgImageError(e, p.image)}
                               className="w-full h-full object-contain mix-blend-multiply scale-[1.06] md:scale-[1.14] md:group-hover:scale-[1.19] transition-transform duration-200"
                             />
                           ) : (
@@ -2520,8 +2562,9 @@ export default function LgOfficialMemberPage() {
                         />
                       ) : activeItem?.url ? (
                         <img
-                          src={activeItem.url}
+                          src={toStaticLgImageUrl(activeItem.url)}
                           alt={activeItem.alt || activeVariant.name}
+                          onError={(e) => handleLgImageError(e, activeItem.url)}
                           className={
                             activeIsScene
                               ? "w-full h-full object-cover"
@@ -2625,8 +2668,10 @@ export default function LgOfficialMemberPage() {
                             }`}
                           >
                             <img
-                              src={img.thumbUrl || img.url}
+                              src={toStaticLgImageUrl(img.thumbUrl || img.url)}
                               alt={img.alt || ""}
+                              loading="lazy"
+                              onError={(e) => handleLgImageError(e, img.thumbUrl || img.url)}
                               className={
                                 isScene
                                   ? "w-full h-full object-cover"
