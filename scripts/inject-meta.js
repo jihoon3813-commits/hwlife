@@ -125,6 +125,12 @@ const pages = [
     title: '해피효원 스페셜299(1+1) | 가전은 지금, 돌봄은 든든하게',
     description: '해피효원라이프 스페셜299의 결합 가전과 라이프서비스, LG전자 추가 구독 10% 할인, 리본케어 간병플러스 3 혜택을 확인하세요.',
     image: 'https://hyowon-life.com/lgplus/assets/hero-home.webp'
+  },
+  {
+    name: 'lg-members',
+    title: '효원상조 회원 전용 | LG 가전구독 매월 10% 할인',
+    description: '효원상조 회원님께만 드리는 LG전자 공식 가전구독 특별 혜택! 5년·6년 구독 전 기간 매월 10% 할인과 제휴카드 추가 할인을 한눈에 비교하고, 성함·휴대폰 번호 간편 확인 후 바로 신청하세요.',
+    image: 'https://hyowon-life.com/lg-members-assets/og-preview.jpg'
   }
 ];
 

@@ -66,6 +66,13 @@ const CARE_NEW_META: PageMeta = {
   image: 'https://images.unsplash.com/photo-1584622650111-993a426fbf0a?q=80&w=600',
 };
 
+const LG_MEMBERS_META: PageMeta = {
+  title: '효원상조 회원 전용 | LG 가전구독 매월 10% 할인',
+  description:
+    '효원상조 회원님께만 드리는 LG전자 공식 가전구독 특별 혜택! 5년·6년 구독 전 기간 매월 10% 할인과 제휴카드 추가 할인을 한눈에 비교하고, 성함·휴대폰 번호 간편 확인 후 바로 신청하세요.',
+  image: `${SITE_ORIGIN}/lg-members-assets/og-preview.jpg`,
+};
+
 const TRIPLECARE_META: PageMeta = {
   title: '효원상조 트리플케어 | 최신가전 & 최대 1개월 간병/헬스케어',
   description:
@@ -166,6 +173,7 @@ const LANDING_META_MAP: Record<string, PageMeta> = {
     description: '고객님만을 위한 LG전자 가전구독 모델별 비교 견적 및 제휴 할인 안내입니다.',
     image: CARE10_META.image,
   },
+  'lg-members': LG_MEMBERS_META,
 };
 
 let cachedTemplate: string | null = null;
