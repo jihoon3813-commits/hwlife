@@ -12,7 +12,9 @@ const icons = {
   stethoscope:'<path d="M5 3v5a4.5 4.5 0 0 0 9 0V3m-9 0h2m7 0h-2m-2.5 10v3.2a4.3 4.3 0 0 0 8.6 0v-2.3"/><circle cx="18" cy="11" r="2.5"/>',
   menu:'<path d="M3 6h18M3 12h18M3 18h18"/>',left:'<path d="m14.5 5-7 7 7 7"/>',right:'<path d="m9.5 5 7 7-7 7"/>',up:'<path d="m5 14.5 7-7 7 7"/>',down:'<path d="m5 9.5 7 7 7-7"/>',
   pause:'<path d="M8 4v16m8-16v16" stroke-width="3"/>',play:'<path d="m7 4 12 8-12 8Z" fill="currentColor" stroke="none"/>',close:'<path d="m5 5 14 14M19 5 5 19"/>',plus:'<path d="M12 4v16M4 12h16"/>',search:'<circle cx="10.5" cy="10.5" r="6.8"/><path d="m16 16 4.8 4.8"/>',
-  phone:'<path d="m5 3 3-.4 2.4 5.2-2.6 2.1a14.5 14.5 0 0 0 6.1 6.1l2.2-2.6 5.1 2.4-.3 2.8c-.5 3-3.4 3.5-6.7 2.1A25.4 25.4 0 0 1 3.3 9.5C1.8 6 2.2 3.6 5 3Z"/>'
+  phone:'<path d="m5 3 3-.4 2.4 5.2-2.6 2.1a14.5 14.5 0 0 0 6.1 6.1l2.2-2.6 5.1 2.4-.3 2.8c-.5 3-3.4 3.5-6.7 2.1A25.4 25.4 0 0 1 3.3 9.5C1.8 6 2.2 3.6 5 3Z"/>',
+  help:'<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><circle cx="12" cy="17" r=".5" fill="currentColor"/>',
+  info:'<circle cx="12" cy="12" r="10"/><path d="M12 16v-4m0-4h.01" stroke-width="2"/>'
 };
 const svg = name => '<svg class="ico" viewBox="0 0 24 24" focusable="false" aria-hidden="true">'+(icons[name] || '')+'</svg>';
 document.querySelectorAll('[data-icon]').forEach(node => {node.innerHTML=svg(node.dataset.icon);});
@@ -117,8 +119,8 @@ function cardHtml(p,type){
       '<div class="pkg-price-split"><div><small>가전 렌탈료</small><b>'+money(p.rental)+'</b></div><div><small>상조 부금</small><b>'+money(p.dues)+'</b></div></div></div></div></button>';
   }
   const low=lowestOption(p);
-  const price=low?'월 <b>'+money(low.discount)+'</b>부터':'요금 상담';
-  return '<button type="button" class="catalog-card" data-id="'+esc(p.id)+'" aria-label="'+esc(p.name+' '+p.model+' 상세 보기')+'"><span class="product-art"><img loading="lazy" decoding="async" src="'+safeSource(p.image)+'" alt=""><span class="product-tag">구독 10% 할인</span><span class="product-member-badge">효원회원 전용</span><span class="plus-dot">'+svg('plus')+'</span></span><span class="product-meta">'+esc(p.brand)+' · '+esc(p.category)+'</span><h3>'+esc(p.name)+'</h3><span class="model-no">'+esc(p.model)+'</span><span class="card-price">'+price+'</span></button>';
+  const price=low?'<del>월 '+money(low.base)+'</del> <b>특별할인가</b>':'요금 상담';
+  return '<button type="button" class="catalog-card" data-id="'+esc(p.id)+'" aria-label="'+esc(p.name+' '+p.model+' 상세 보기')+'"><span class="product-art"><img loading="lazy" decoding="async" src="'+safeSource(p.image)+'" alt=""><span class="product-tag">특별할인가</span><span class="product-member-badge">효원회원 전용</span><span class="plus-dot">'+svg('plus')+'</span></span><span class="product-meta">'+esc(p.brand)+' · '+esc(p.category)+'</span><h3>'+esc(p.name)+'</h3><span class="model-no">'+esc(p.model)+'</span><span class="card-price">'+price+'</span></button>';
 }
 async function mountPackageCatalog(){
   const node=$('#package-catalog');
@@ -211,139 +213,707 @@ async function mountPackageCatalog(){
   });
   setAccount(2);
 }
+const OFFICIAL_CARD_IMAGE_MAP={
+  'shinhan-morecare':'https://www.lge.co.kr/kr/home_app_subscribe/src/images/card-list01.png',
+  'kb-lg':'https://www.lge.co.kr/kr/home_app_subscribe/src/images/card-list02.png',
+  'woori-lg':'https://www.lge.co.kr/kr/home_app_subscribe/src/images/card-list03.png',
+  'woori-platinum':'https://www.lge.co.kr/kr/home_app_subscribe/src/images/card-list04.png',
+  'nh-allone-best':'https://www.lge.co.kr/kr/home_app_subscribe/src/images/card-list05.png',
+  'hana-plus':'https://www.lge.co.kr/kr/home_app_subscribe/src/images/card-list06.png',
+  'hyundai-lg':'https://www.lge.co.kr/kr/home_app_subscribe/src/images/card-list07.png',
+  'lotte-enloca':'https://www.lge.co.kr/kr/home_app_subscribe/src/images/card-list10.png',
+  'bc-privilege':'https://www.lge.co.kr/kr/home_app_subscribe/src/images/card-list11.png'
+};
+function cleanLgLabel(val){
+  const s=String(val??'').trim();
+  if(!s||s==='$undefined'||/^\$[A-Za-z0-9]+$/.test(s))return '';
+  return s;
+}
+function formatCycleLabel(cyc){
+  const c=cleanLgLabel(cyc);
+  if(!c||c==='-')return '기본';
+  if(c==='자가관리'||c.includes('방문없음'))return '자가관리';
+  if(c.endsWith('마다'))return c;
+  return c+'마다';
+}
+function getDefaultOfficialOption(options){
+  if(!Array.isArray(options)||options.length===0)return null;
+  const preferred=options.find(o=>o.isDefault);
+  if(preferred)return preferred;
+  return options.find(o=>o.months===72)||options[0];
+}
+function isInteriorImageUrl(url,kind){
+  if(kind==='interior')return true;
+  if(!url)return false;
+  return /interior|scene|lifestyle|_interior|_mo\./i.test(url);
+}
+function toStaticLgImageUrl(url){
+  if(!url)return '';
+  return String(url).replace(/^https?:\/\/www\.lge\.co\.kr\/(kr\/images\/)/i,'https://static.lge.co.kr/$1');
+}
+function getOptimizedLgImageUrl(url,size='thumb'){
+  if(!url)return '';
+  let clean=String(url).trim();
+  if(clean.startsWith('//'))clean='https:'+clean;
+  if(clean.includes('lge.co.kr')){
+    const rawTarget=clean.replace(/^https?:\/\//i,'').replace(/^www\.lge\.co\.kr/i,'static.lge.co.kr');
+    const width=size==='thumb'?260:size==='modal'?420:640;
+    const quality=size==='thumb'?75:85;
+    return 'https://images.weserv.nl/?url='+encodeURIComponent(rawTarget)+'&w='+width+'&h='+width+'&fit=contain&output=webp&q='+quality;
+  }
+  return clean;
+}
+function bindLgImgFallback(img,originalUrl,onFail){
+  if(!img)return;
+  img.addEventListener('error',function handleErr(){
+    if(!originalUrl){if(onFail)onFail();else imagePlaceholder(img);return;}
+    const step=img.dataset.fallbackStep||'0';
+    if(step==='0'&&img.src.includes('images.weserv.nl')){
+      img.dataset.fallbackStep='1';
+      img.src=toStaticLgImageUrl(originalUrl);
+    }else if(step==='1'&&img.src.includes('static.lge.co.kr')){
+      img.dataset.fallbackStep='2';
+      img.src=String(originalUrl).replace(/^https?:\/\/static\.lge\.co\.kr\//i,'https://www.lge.co.kr/');
+    }else{
+      img.removeEventListener('error',handleErr);
+      if(onFail)onFail();else imagePlaceholder(img);
+    }
+  });
+}
+function getOfficialCardImageUrl(card){
+  if(!card)return '';
+  return card.resolvedImageUrl||card.imageUrl||(card.cardKey?OFFICIAL_CARD_IMAGE_MAP[card.cardKey]:'')||'';
+}
+function todayKstLabel(){
+  const now=new Date(Date.now()+9*60*60*1000);
+  const y=now.getUTCFullYear();
+  const m=String(now.getUTCMonth()+1).padStart(2,'0');
+  const d=String(now.getUTCDate()).padStart(2,'0');
+  return y+'.'+m+'.'+d+' 기준';
+}
+function formatOfficialOptSummary(def){
+  if(!def)return '';
+  const term=def.months===60?'5년':'6년';
+  const cyc=cleanLgLabel(def.careCycle)||'-';
+  const tp=cleanLgLabel(def.careType);
+  return [term,cyc!=='-'?cyc:'',tp].filter(Boolean).join(' · ');
+}
+function calcOfficialHyowonMonthly(opt){
+  if(!opt)return 0;
+  if(typeof opt.hyowonMonthly==='number'&&opt.hyowonMonthly>0)return opt.hyowonMonthly;
+  return Math.floor((Number(opt.normalMonthly||0)*0.9)/100)*100;
+}
+
+let officialCatalogState=null;
+let officialDetailCache=new Map();
+let activeDetailContext=null;
+
 async function mountCatalog(type){
   if(type==='package')return mountPackageCatalog();
   const node=$('#'+type+'-catalog');
-  node.innerHTML='<p class="result-info" role="status">가전 목록을 불러오는 중입니다.</p>';
-  let list;
-  try{const response=await fetch('catalog/'+type+'.json');if(!response.ok)throw new Error('catalog');list=await response.json();}
-  catch{node.innerHTML='<div class="empty-results"><p>가전 목록을 불러오지 못했습니다.</p><button>다시 불러오기</button></div>';$('button',node).onclick=()=>mountCatalog(type);return;}
-  catalogs[type]=list;prepareBundle();
+  if(!node)return;
 
-  const lgFinderCats=[
-    {key:'냉장고',cats:['냉장고','김치냉장고'],svg:'<rect x="38" y="10" width="64" height="110" rx="5" fill="#d9d6cb"/><path d="M70 10V120M38 72H102" stroke="#8e9588"/><path d="M65 31V52M75 31V52" stroke="#899080" stroke-width="2"/>'},
-    {key:'세탁·건조기',cats:['워시타워','세탁기','워시콤보','의류건조기'],svg:'<rect x="43" y="6" width="54" height="117" rx="5" fill="#839482"/><circle cx="70" cy="38" r="20" fill="#263c34"/><circle cx="70" cy="92" r="20" fill="#263c34"/><path d="M43 63H97" stroke="#b6c1ad" stroke-width="5"/>'},
-    {key:'정수기',cats:['정수기'],svg:'<rect x="42" y="30" width="56" height="83" rx="7" fill="#d3d7ca"/><rect x="49" y="58" width="43" height="44" rx="5" fill="#657666"/><path d="M65 56H79V66" fill="none" stroke="#243c32" stroke-width="5"/><rect x="63" y="82" width="18" height="20" rx="3" fill="#f3f3ea"/>'},
-    {key:'주방가전',cats:['식기세척기','전기레인지','광파오븐'],svg:'<rect x="28" y="37" width="84" height="76" rx="4" fill="#d5d8cb"/><rect x="28" y="37" width="84" height="13" fill="#66735d"/><path d="M40 57H100" stroke="#77846a" stroke-width="3"/><circle cx="101" cy="43" r="2" fill="#e9edde"/>'},
-    {key:'스타일러',cats:['스타일러','슈케어'],svg:'<rect x="44" y="9" width="53" height="113" rx="3" fill="#b4bba9"/><rect x="48" y="13" width="45" height="105" fill="#cdd4c5"/><path d="M83 51V75" stroke="#79886e" stroke-width="3"/>'},
-    {key:'공기·냉방가전',cats:['에어컨','공기청정기','정수가습기','제습기','바스에어시스템'],svg:'<rect x="45" y="36" width="51" height="77" rx="21" fill="#e2e3d6"/><ellipse cx="70" cy="40" rx="25" ry="8" fill="#92a180"/><ellipse cx="70" cy="40" rx="18" ry="4" fill="#4c6247"/><path d="M56 62V99M63 62V104M70 62V105M77 62V104M84 62V99" stroke="#b5c0a7"/>'}
-  ];
-
-  const categories=[...new Set(list.map(p=>p.category))].sort((a,b)=>a.localeCompare(b,'ko'));
-  const idx=new Map(list.map(p=>[p.id,p]));
-  const byModel=new Map();
-  list.forEach(p=>{if(p.model)byModel.set(String(p.model).trim().toUpperCase(),p);});
-  const searchTerms=new Map(list.map(p=>[p.id,normal([p.name,p.brand,p.model,p.category].join(' '))]));
-
-  let mode='rec'; // 'rec' | 'all'
-  let activeCatKey='냉장고';
-  let fullCat='전체', visible=8, filtered=[];
-  let adminRecs={};
+  let categoryKey='all';
+  let search='';
+  let sortBy='recommend';
+  let visibleCount=24;
+  let basisTooltipOpen=false;
 
   node.innerHTML=
-    '<div class="lg-finder-grid" role="tablist" aria-label="LG 가전 추천 카테고리">'+
-      lgFinderCats.map(c=>'<button type="button" class="lg-finder-card" role="tab" data-fcat="'+esc(c.key)+'" aria-selected="'+(c.key===activeCatKey)+'">'+
-        '<svg viewBox="0 0 140 130" aria-hidden="true"><ellipse cx="70" cy="122" rx="43" ry="5" fill="#e6e9df"/>'+c.svg+'</svg>'+
-        '<div><strong>'+esc(c.key)+'</strong><span>인기 모델 보기 ↗</span></div></button>').join('')+
+    '<div class="lgm-cat-wrap">'+
+      '<div class="lgm-cat-fade is-left" hidden></div>'+
+      '<button type="button" class="lgm-cat-arrow is-left" aria-label="이전 카테고리 보기" hidden>'+svg('left')+'</button>'+
+      '<div class="lgm-cat-scroll" role="tablist" aria-label="LG 공식 베스트 가전 카테고리"></div>'+
+      '<div class="lgm-cat-fade is-right" hidden></div>'+
+      '<button type="button" class="lgm-cat-arrow is-right" aria-label="다음 카테고리 보기" hidden>'+svg('right')+'</button>'+
     '</div>'+
-    '<div class="lg-finder-all-wrap"><button type="button" class="lg-finder-all-btn">전체 카테고리 인기 가전 구독 모델 한번에 보기 <span>›</span></button></div>'+
-    '<p class="lg-finder-note">※ 가전 아이콘을 누르면 LG 공식 가전구독 라인업과 10% 할인가, 세부 스펙을 상세하게 확인하실 수 있습니다.</p>'+
-    '<div class="lg-all-tools" hidden><div class="catalog-tools"><div class="tab-list" role="group" aria-label="대표 구독 품목">'+
-      ['전체',...lgFinderCats.map(c=>c.key)].map((t,i)=>'<button type="button" data-tab="'+esc(t)+'" aria-pressed="'+(i===0)+'">'+esc(t)+'</button>').join('')+
-    '</div><div class="filter"><select aria-label="모든 품목"><option value="">모든 품목</option>'+categories.map(c=>'<option value="'+esc(c)+'">'+esc(c)+'</option>').join('')+'</select><label class="search-wrap">'+svg('search')+'<input type="search" aria-label="LG 구독 모델명 또는 제품명 검색" placeholder="제품명·모델명 검색"></label></div></div></div>'+
-    '<div class="lg-rec-head"><p class="result-info" role="status"></p><div class="lg-rec-actions"><button type="button" class="card-guide-pill" data-open-lg-card>제휴카드 안내 · 신청</button><span class="lg-rec-badge">추천 8선 · 월 구독료 10% 할인</span></div></div>'+
-    '<div class="product-grid"></div>'+
-    '<div class="more-wrap"><button type="button" class="more-btn"></button></div>';
+    '<div class="lgm-section-head">'+
+      '<div class="lgm-title-wrap"><h3 class="lgm-title">가전구독 제품</h3><span class="lgm-count">불러오는 중...</span></div>'+
+      '<div class="lgm-tools">'+
+        '<label class="lgm-search"><input type="search" aria-label="제품명 또는 모델명 검색" placeholder="제품명 또는 모델명 검색">'+svg('search')+'</label>'+
+        '<select class="lgm-sort" aria-label="정렬 기준">'+
+          '<option value="recommend">추천순</option>'+
+          '<option value="price_asc">낮은 가격순</option>'+
+          '<option value="price_desc">높은 가격순</option>'+
+          '<option value="latest">최신 출시순</option>'+
+        '</select>'+
+      '</div>'+
+    '</div>'+
+    '<div class="lgm-info-row">'+
+      '<div class="lgm-info-left">'+
+        '<span class="lgm-date-wrap"><span>'+esc(todayKstLabel())+'</span>'+
+          '<button type="button" class="lgm-help-btn" aria-label="가격 산출 기준 안내">'+svg('help')+'</button>'+
+          '<div class="lgm-tooltip" hidden>효원상조 회원에게는 동일 옵션의 공홈 정가 대비 구독기간 내내 특별할인가가 적용됩니다. 제휴카드 청구할인은 별도 조건 충족 시 추가 할인 가능합니다.</div>'+
+        '</span>'+
+        '<span class="lgm-info-sep" aria-hidden="true">|</span>'+
+        '<p class="lgm-best-note">'+svg('info')+'<span>조회되는 제품은 LG전자 공식 홈페이지 기준 <strong>베스트 구독 제품</strong>이며, 이 외 모델도 신청 가능합니다. 자세한 내용은 상담 시 안내해 드립니다.</span></p>'+
+      '</div>'+
+      '<button type="button" class="card-guide-pill" data-open-lg-card>제휴카드 안내</button>'+
+    '</div>'+
+    '<div class="lgm-grid" aria-live="polite"></div>'+
+    '<div class="lgm-more-wrap" hidden>'+
+      '<button type="button" class="lgm-more-btn"></button>'+
+      '<button type="button" class="lgm-all-btn">전체 보기</button>'+
+    '</div>'+
+    '<div class="lgm-quick-banner">'+
+      '<div>'+
+        '<small>원하시는 모델이 목록에 없으신가요?</small>'+
+        '<h3>제품 선택은 상담 시 편하게 진행해 드립니다</h3>'+
+        '<p>조회되는 베스트 구독 제품 외 LG전자 공식 홈페이지 모델도 신청 가능하며, 자세한 조건과 혜택은 상담 시 안내해 드립니다.</p>'+
+      '</div>'+
+      '<button type="button" class="lgm-quick-btn" data-lgm-quick-consult>'+svg('phone')+'<span>빠른 상담 신청하기</span></button>'+
+    '</div>';
 
-  const finderCards=[...node.querySelectorAll('.lg-finder-card')];
-  const allToggleBtn=$('.lg-finder-all-btn',node);
-  const allTools=$('.lg-all-tools',node);
-  const recBadge=$('.lg-rec-badge',node);
-  const grid=$('.product-grid',node), search=$('input',node), select=$('select',node), more=$('.more-btn',node), chips=[...node.querySelectorAll('[data-tab]')];
+  const catScroll=$('.lgm-cat-scroll',node);
+  const arrowL=$('.lgm-cat-arrow.is-left',node), arrowR=$('.lgm-cat-arrow.is-right',node);
+  const fadeL=$('.lgm-cat-fade.is-left',node), fadeR=$('.lgm-cat-fade.is-right',node);
+  const titleEl=$('.lgm-title',node), countEl=$('.lgm-count',node);
+  const searchInput=$('.lgm-search input',node), sortSelect=$('.lgm-sort',node);
+  const helpBtn=$('.lgm-help-btn',node), tooltipEl=$('.lgm-tooltip',node);
+  const grid=$('.lgm-grid',node), moreWrap=$('.lgm-more-wrap',node);
+  const moreBtn=$('.lgm-more-btn',node), allBtn=$('.lgm-all-btn',node);
 
-  function getRecommendedFor(key){
-    const conf=lgFinderCats.find(c=>c.key===key)||lgFinderCats[0];
-    const configured=(Array.isArray(adminRecs[key])?adminRecs[key]:[])
-      .map(m=>byModel.get(String(m||'').trim().toUpperCase())||idx.get(m))
-      .filter(Boolean)
-      .slice(0,8);
-    const used=new Set(configured.map(p=>p.id));
-    const fallback=list.filter(p=>conf.cats.includes(p.category)&&!used.has(p.id));
-    return [...configured,...fallback];
+  function renderSkeletons(){
+    grid.innerHTML=Array.from({length:8}).map(()=>
+      '<div class="lgm-card is-skeleton"><div class="lgm-skel-img"></div><div class="lgm-skel-line is-w75"></div><div class="lgm-skel-line is-w35"></div><div class="lgm-skel-line is-w55"></div></div>'
+    ).join('');
+  }
+  renderSkeletons();
+
+  function updateCatArrows(){
+    const maxScroll=Math.max(0,catScroll.scrollWidth-catScroll.clientWidth);
+    const showL=catScroll.scrollLeft>4;
+    const showR=catScroll.scrollLeft<maxScroll-4;
+    arrowL.hidden=!showL; fadeL.hidden=!showL;
+    arrowR.hidden=!showR; fadeR.hidden=!showR;
+  }
+  catScroll.addEventListener('scroll',updateCatArrows,{passive:true});
+  window.addEventListener('resize',updateCatArrows);
+  arrowL.onclick=()=>catScroll.scrollBy({left:-420,behavior:'smooth'});
+  arrowR.onclick=()=>catScroll.scrollBy({left:420,behavior:'smooth'});
+
+  function getCategoryThumbs(groups){
+    const map={};
+    for(const g of groups){
+      const ck=g.primary?.categoryKey;
+      const img=g.primary?.image||'';
+      if(ck&&img&&!map[ck])map[ck]=img;
+    }
+    return map;
   }
 
-  function renderView(){
-    finderCards.forEach(b=>b.setAttribute('aria-selected',String(mode==='rec'&&b.dataset.fcat===activeCatKey)));
-    allTools.hidden=mode!=='all';
-    allToggleBtn.classList.toggle('active',mode==='all');
-    allToggleBtn.innerHTML=mode==='all'
-      ?'추천 카테고리별 8선 보기 <span>‹</span>'
-      :'전체 카테고리 인기 가전 구독 모델 한번에 보기 ('+list.length.toLocaleString('ko-KR')+'개) <span>›</span>';
-
-    if(mode==='rec'){
-      const recList=getRecommendedFor(activeCatKey);
-      recBadge.hidden=false;
-      $('.result-info',node).innerHTML='<strong>'+esc(activeCatKey)+'</strong> 구독 모델 총 <strong>'+recList.length.toLocaleString('ko-KR')+'</strong>개';
-      grid.innerHTML=recList.slice(0,visible).map(p=>cardHtml(p,type)).join('');
-      grid.querySelectorAll('.catalog-card').forEach(button=>{const p=idx.get(button.dataset.id);bindImage($('img',button),p.remoteImage);});
-      more.parentElement.hidden=visible>=recList.length;
-      more.innerHTML=svg('plus')+esc(activeCatKey)+' 더 보기 <span>('+Math.min(visible,recList.length)+'/'+recList.length+')</span>';
-    }else{
-      recBadge.hidden=true;
-      const query=normal(search.value);
-      const groupObj=lgFinderCats.find(c=>c.key===fullCat);
-      filtered=list.filter(p=>{
-        const chipMatch=fullCat==='전체'||(groupObj&&groupObj.cats.includes(p.category));
-        return chipMatch&&(!select.value||p.category===select.value)&&(!query||searchTerms.get(p.id).includes(query));
+  function renderCategories(){
+    const data=officialCatalogState;
+    if(!data)return;
+    const cats=data.categories||[];
+    const thumbs=getCategoryThumbs(data.groups||[]);
+    const allActive=categoryKey==='all';
+    catScroll.innerHTML=
+      '<button type="button" class="lgm-cat-item" role="tab" data-ck="all" aria-selected="'+allActive+'">'+
+        '<span class="lgm-cat-circle is-all'+(allActive?' is-active':'')+'">'+svg('grid')+'</span>'+
+        '<span class="lgm-cat-name'+(allActive?' is-active':'')+'">전체</span>'+
+      '</button>'+
+      cats.map((c,i)=>{
+        const active=categoryKey===c.key;
+        const raw=thumbs[c.key]||'';
+        const opt=raw?getOptimizedLgImageUrl(raw,'thumb'):'';
+        return '<button type="button" class="lgm-cat-item" role="tab" data-ck="'+esc(c.key)+'" aria-selected="'+active+'">'+
+          '<span class="lgm-cat-circle'+(active?' is-active':'')+'">'+
+            (opt?'<img src="'+esc(opt)+'" alt="'+esc(c.name)+'" width="80" height="80" referrerpolicy="no-referrer" loading="'+(i<8?'eager':'lazy')+'" decoding="'+(i<8?'sync':'async')+'" data-raw="'+esc(raw)+'" data-fallback-icon="'+esc(c.icon||'📦')+'">':'<span class="lgm-cat-emoji">'+esc(c.icon||'📦')+'</span>')+
+          '</span>'+
+          '<span class="lgm-cat-name'+(active?' is-active':'')+'">'+esc(c.name)+'</span>'+
+        '</button>';
+      }).join('');
+    catScroll.querySelectorAll('img[data-raw]').forEach(im=>{
+      bindLgImgFallback(im,im.dataset.raw,()=>{
+        const sp=document.createElement('span');sp.className='lgm-cat-emoji';sp.textContent=im.dataset.fallbackIcon||'📦';im.replaceWith(sp);
       });
-      $('.result-info',node).innerHTML='전체 모델 총 <strong>'+filtered.length.toLocaleString('ko-KR')+'</strong>개';
-      grid.innerHTML=filtered.slice(0,visible).map(p=>cardHtml(p,type)).join('');
-      grid.querySelectorAll('.catalog-card').forEach(button=>{const p=idx.get(button.dataset.id);bindImage($('img',button),p.remoteImage);});
-      if(!filtered.length){grid.innerHTML='<div class="empty-results"><p>조건에 맞는 제품이 없습니다.</p><button type="button" data-reset>검색 조건 초기화</button></div>';}
-      more.parentElement.hidden=visible>=filtered.length;
-      more.innerHTML=svg('plus')+'제품 더 보기 <span>('+Math.min(visible,filtered.length)+'/'+filtered.length+')</span>';
+    });
+    requestAnimationFrame(updateCatArrows);
+  }
+
+  function getFilteredGroups(){
+    if(!officialCatalogState)return [];
+    const q=search.trim().toLowerCase();
+    let list=(officialCatalogState.groups||[]).filter(g=>{
+      const p=g.primary;
+      if(categoryKey!=='all'&&p?.categoryKey!==categoryKey)return false;
+      if(q){
+        const hit=(g.variants||[]).some(v=>
+          [v.name,v.sku,v.colorName,v.categoryName,v.meta].join(' ').toLowerCase().includes(q)
+        );
+        if(!hit)return false;
+      }
+      return true;
+    });
+    if(sortBy==='price_asc'){
+      list=[...list].sort((a,b)=>{
+        const da=Number(getDefaultOfficialOption(a.primary?.options)?.normalMonthly||9999999);
+        const db=Number(getDefaultOfficialOption(b.primary?.options)?.normalMonthly||9999999);
+        return da-db;
+      });
+    }else if(sortBy==='price_desc'){
+      list=[...list].sort((a,b)=>{
+        const da=Number(getDefaultOfficialOption(a.primary?.options)?.normalMonthly||0);
+        const db=Number(getDefaultOfficialOption(b.primary?.options)?.normalMonthly||0);
+        return db-da;
+      });
+    }else if(sortBy==='latest'){
+      list=[...list].sort((a,b)=>(b.primary?.releaseYear||0)-(a.primary?.releaseYear||0));
+    }
+    return list;
+  }
+
+  function renderGrid(){
+    if(!officialCatalogState){renderSkeletons();return;}
+    const cats=officialCatalogState.categories||[];
+    titleEl.textContent=categoryKey==='all'?'가전구독 제품':(cats.find(c=>c.key===categoryKey)?.name||'가전구독 제품');
+    const filtered=getFilteredGroups();
+    countEl.textContent=filtered.length.toLocaleString('ko-KR')+'개';
+
+    if(!filtered.length){
+      grid.innerHTML='<div class="lgm-empty"><p><strong>조건에 맞는 제품이 없습니다.</strong></p><p>검색어나 카테고리를 변경해 다시 확인해 보세요.</p><button type="button" class="lgm-reset-btn">검색 조건 초기화</button></div>';
+      moreWrap.hidden=true;
+      return;
+    }
+
+    const visible=filtered.slice(0,visibleCount);
+    grid.innerHTML=visible.map((g,idx)=>{
+      const p=g.primary;
+      const def=getDefaultOfficialOption(p.options);
+      const normalFee=def?Number(def.normalMonthly||0):0;
+      const rawImg=p.image||'';
+      const optImg=rawImg?getOptimizedLgImageUrl(rawImg,'thumb'):'';
+      const swatches=(g.variants||[]).slice(0,4).map(v=>
+        '<span class="lgm-swatch" style="background:'+esc(v.colorHex||'#d1d5db')+'" title="'+esc(v.colorName||'')+'"></span>'
+      ).join('');
+      const optSummary=formatOfficialOptSummary(def);
+
+      return '<article class="lgm-card" role="button" tabindex="0" data-gid="'+esc(g.groupId)+'">'+
+        '<span class="lgm-rank">'+(idx+1)+'</span>'+
+        '<div class="lgm-img-col">'+
+          '<div class="lgm-thumb-box">'+
+            (optImg?'<img src="'+esc(optImg)+'" alt="'+esc(p.name)+'" width="260" height="260" referrerpolicy="no-referrer" loading="'+(idx<10?'eager':'lazy')+'" decoding="'+(idx<10?'sync':'async')+'" data-raw="'+esc(rawImg)+'">':'<span class="photo-unavailable">이미지</span>')+
+          '</div>'+
+          (def?'<button type="button" class="lgm-cta-mobile" data-quick-consult="'+esc(g.groupId)+'">구독 상담하기</button>':'')+
+        '</div>'+
+        '<div class="lgm-body">'+
+          '<div class="lgm-meta-top">'+
+            '<span class="lgm-year">'+(p.releaseYear?esc(p.releaseYear)+'년 출시':'')+'</span>'+
+            (swatches?'<span class="lgm-swatches">'+swatches+'</span>':'')+
+          '</div>'+
+          '<h4 class="lgm-name">'+esc(p.name)+'</h4>'+
+          '<div class="lgm-sku">'+esc(p.sku)+'</div>'+
+          (optSummary?'<div class="lgm-opt-meta">'+esc(optSummary)+'</div>':'')+
+          (def?
+            '<div class="lgm-price-wrap">'+
+              '<div class="lgm-price-normal"><span>정가</span><del>월 '+money(normalFee)+'</del></div>'+
+              '<div class="lgm-price-special"><span class="lgm-special-label">특별할인가</span></div>'+
+              '<button type="button" class="lgm-card-benefit" data-open-lg-card-inline>'+svg('card')+'<span>제휴카드 추가할인 가능</span></button>'+
+              '<button type="button" class="lgm-cta-desktop" data-quick-consult="'+esc(g.groupId)+'">구독 상담하기</button>'+
+            '</div>'
+          :'<div class="lgm-price-wrap"><div class="lgm-price-special"><strong>요금 상담</strong></div></div>')+
+        '</div>'+
+      '</article>';
+    }).join('');
+
+    grid.querySelectorAll('img[data-raw]').forEach(im=>{
+      bindLgImgFallback(im,im.dataset.raw);
+    });
+
+    if(filtered.length>visibleCount){
+      moreWrap.hidden=false;
+      moreBtn.textContent='제품 더보기 ('+visible.length+' / '+filtered.length+')';
+    }else{
+      moreWrap.hidden=true;
     }
   }
 
-  finderCards.forEach(btn=>btn.onclick=()=>{
-    mode='rec';
-    activeCatKey=btn.dataset.fcat;
-    visible=8;
-    renderView();
+  function openConsultForGroup(group){
+    const p=group.primary;
+    const def=getDefaultOfficialOption(p.options);
+    const info='LG 구독 특별할인 · '+p.name+' ('+p.sku+')'+(def?' · '+formatOfficialOptSummary(def)+' · 특별할인가':'');
+    openConsult(null,info);
+  }
+
+  catScroll.addEventListener('click',e=>{
+    const btn=e.target.closest('[data-ck]');
+    if(!btn)return;
+    categoryKey=btn.dataset.ck;
+    visibleCount=24;
+    renderCategories();
+    renderGrid();
   });
-  allToggleBtn.onclick=()=>{
-    mode=mode==='all'?'rec':'all';
-    visible=8;
-    renderView();
-  };
-  chips.forEach(btn=>btn.onclick=()=>{
-    fullCat=btn.dataset.tab;
-    chips.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tab===fullCat)));
-    select.value='';visible=8;renderView();
+  searchInput.addEventListener('input',()=>{
+    search=searchInput.value;
+    visibleCount=24;
+    renderGrid();
   });
-  select.onchange=()=>{fullCat='전체';chips.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tab==='전체')));visible=8;renderView();};
-  search.oninput=()=>{visible=8;renderView();};
-  more.onclick=()=>{const prior=visible;visible+=12;renderView();const firstNew=grid.children[prior];firstNew?.focus({preventScroll:true});firstNew?.scrollIntoView({block:'nearest'});};
+  sortSelect.addEventListener('change',()=>{
+    sortBy=sortSelect.value;
+    visibleCount=24;
+    renderGrid();
+  });
+  helpBtn.addEventListener('click',e=>{
+    e.stopPropagation();
+    basisTooltipOpen=!basisTooltipOpen;
+    tooltipEl.hidden=!basisTooltipOpen;
+  });
+  document.addEventListener('click',e=>{
+    if(basisTooltipOpen&&!e.target.closest('.lgm-date-wrap')){
+      basisTooltipOpen=false;
+      tooltipEl.hidden=true;
+    }
+  });
+  moreBtn.onclick=()=>{visibleCount+=24;renderGrid();};
+  allBtn.onclick=()=>{visibleCount=99999;renderGrid();};
+  $('[data-open-lg-card]',node).onclick=()=>openLgCardGuide(null,null);
+  $('[data-lgm-quick-consult]',node).onclick=()=>openConsult(null,'LG가전 구독료 매월 특별할인(구독기간 내내) · 빠른 상담 신청 (제품 상담 시 선택)');
+
   grid.addEventListener('click',e=>{
-    if(e.target.closest('[data-reset]')){search.value='';select.value='';fullCat='전체';chips.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tab==='전체')));visible=8;renderView();search.focus();return;}
-    const button=e.target.closest('.catalog-card');if(button){activeTrigger=button;openProduct(idx.get(button.dataset.id),type);}
-  });
-
-  const recCardBtn=$('[data-open-lg-card]',node);
-  if(recCardBtn)recCardBtn.onclick=()=>openLgCardGuide(null,null);
-  window.addEventListener('message',e=>{
-    if(e.data&&e.data.type==='LGPLUS_RECOMMENDATIONS'&&e.data.recommendations&&typeof e.data.recommendations==='object'){
-      adminRecs=e.data.recommendations;
-      renderView();
+    if(e.target.closest('.lgm-reset-btn')){
+      search='';searchInput.value='';categoryKey='all';sortBy='recommend';sortSelect.value='recommend';visibleCount=24;
+      renderCategories();renderGrid();searchInput.focus();return;
+    }
+    if(e.target.closest('[data-open-lg-card-inline]')){
+      e.stopPropagation();
+      openLgCardGuide(null,null);
+      return;
+    }
+    const quickBtn=e.target.closest('[data-quick-consult]');
+    if(quickBtn){
+      e.stopPropagation();
+      const g=(officialCatalogState?.groups||[]).find(x=>x.groupId===quickBtn.dataset.quickConsult);
+      if(g)openConsultForGroup(g);
+      return;
+    }
+    const card=e.target.closest('.lgm-card[data-gid]');
+    if(card){
+      const g=(officialCatalogState?.groups||[]).find(x=>x.groupId===card.dataset.gid);
+      if(g){activeTrigger=card;openOfficialProduct(g);}
     }
   });
+  grid.addEventListener('keydown',e=>{
+    if(e.key!=='Enter'&&e.key!==' ')return;
+    const card=e.target.closest('.lgm-card[data-gid]');
+    if(!card||e.target!==card)return;
+    e.preventDefault();
+    const g=(officialCatalogState?.groups||[]).find(x=>x.groupId===card.dataset.gid);
+    if(g){activeTrigger=card;openOfficialProduct(g);}
+  });
+
+  window.addEventListener('message',e=>{
+    if(!e.data||typeof e.data!=='object')return;
+    if(e.data.type==='LGPLUS_LG_CATALOG'&&e.data.catalog){
+      officialCatalogState=e.data.catalog;
+      renderCategories();
+      renderGrid();
+    }else if(e.data.type==='LGPLUS_LG_DETAIL'&&e.data.groupId&&Array.isArray(e.data.detailRows)){
+      officialDetailCache.set(e.data.groupId,e.data.detailRows);
+      if(activeDetailContext&&activeDetailContext.groupId===e.data.groupId){
+        activeDetailContext.applyDetail(e.data.detailRows);
+      }
+    }
+  });
+
   if(window.parent&&window.parent!==window){
-    window.parent.postMessage({type:'LGPLUS_REQUEST_RECOMMENDATIONS'},'*');
+    window.parent.postMessage({type:'LGPLUS_REQUEST_LG_CATALOG'},'*');
   }
-  renderView();
+}
+
+function toProxiedLgDetailUrl(url){
+  if(!url)return '';
+  let clean=String(url).trim();
+  if(clean.startsWith('//'))clean='https:'+clean;
+  if(!clean.includes('lge.co.kr'))return clean;
+  const rawTarget=clean.replace(/^https?:\/\//i,'').replace(/^www\.lge\.co\.kr/i,'static.lge.co.kr');
+  return 'https://images.weserv.nl/?url='+encodeURIComponent(rawTarget)+'&w=960&output=webp&q=82';
+}
+function renderDetailSectionHtml(sec){
+  if(!sec||!sec.url)return '';
+  const isVideo=sec.kind==='video'||/\.(?:mp4|webm)(?:\?|$)/i.test(String(sec.url||''));
+  const titleStr=String(sec.title||'').trim();
+  const isGeneric=!titleStr||/^(?:제품\s*)?상세\s*안내\s*\d+$/.test(titleStr);
+  const headHtml=(!isGeneric||sec.text)
+    ?'<figcaption class="lgmd-det-cap">'+
+      (!isGeneric?'<h4>'+esc(titleStr)+'</h4>':'')+
+      (sec.text?'<p>'+esc(sec.text)+'</p>':'')+
+    '</figcaption>'
+    :'';
+  const mediaHtml=isVideo
+    ?'<video src="'+safeSource(sec.url)+'"'+(sec.poster?' poster="'+safeSource(sec.poster)+'"':'')+' controls playsinline muted preload="metadata" data-detail-video></video>'
+    :'<img src="'+esc(toProxiedLgDetailUrl(sec.url))+'" alt="'+esc(titleStr||'제품 상세 안내')+'" loading="lazy" decoding="async" referrerpolicy="no-referrer" data-detail-raw="'+esc(sec.url)+'">';
+  return '<figure class="lgmd-det-card">'+headHtml+'<div class="lgmd-det-media">'+mediaHtml+'</div>'+(sec.notice?'<p class="lgmd-det-notice">'+esc(sec.notice)+'</p>':'')+'</figure>';
+}
+
+function openOfficialProduct(group){
+  const content=$('#product-content');
+  modal.classList.remove('drawer-modal');
+  modal.classList.add('lgm-detail-modal');
+  let activeSku=group.primary.sku;
+  let defOpt=getDefaultOfficialOption(group.primary.options);
+  let selectedMonths=defOpt?defOpt.months:72;
+  let selectedCycle=defOpt?(cleanLgLabel(defOpt.careCycle)||'-'):'-';
+  let selectedType=defOpt?cleanLgLabel(defOpt.careType):'';
+  let detailRows=officialDetailCache.get(group.groupId)||null;
+  let picture=0;
+  let careInfoOpen=false;
+  let showAllDetails=false;
+
+  function getVariant(){
+    const summary=(group.variants||[]).find(v=>v.sku===activeSku)||group.primary;
+    const detail=detailRows?detailRows.find(d=>d.sku===summary.sku):null;
+    return detail?{...summary,...detail}:summary;
+  }
+  function getGallery(v){
+    const raw=(Array.isArray(v.galleryImages)&&v.galleryImages.length>0)
+      ?v.galleryImages.filter(g=>g?.url&&g.kind!=='poster').map(g=>({url:g.url,alt:g.alt||v.name,kind:g.kind}))
+      :(v.image?[{url:v.image,alt:v.name,kind:'photo'}]:[]);
+    return raw;
+  }
+  function getActiveOption(v){
+    const opts=v.options||[];
+    const availTypes=[...new Set(opts.filter(o=>o.months===selectedMonths&&(cleanLgLabel(o.careCycle)||'-')===selectedCycle).map(o=>cleanLgLabel(o.careType)).filter(Boolean))];
+    return opts.find(o=>o.months===selectedMonths&&(cleanLgLabel(o.careCycle)||'-')===selectedCycle&&(availTypes.length===0||cleanLgLabel(o.careType)===selectedType))||getDefaultOfficialOption(opts);
+  }
+  function isMonthPopular(v,m){
+    return Boolean((v.options||[]).some(o=>o.months===m&&o.isPopular));
+  }
+  function isCyclePopular(v,cyc){
+    return Boolean((v.options||[]).some(o=>o.months===selectedMonths&&(cleanLgLabel(o.careCycle)||'-')===cyc&&o.isPopular));
+  }
+  function isTypePopular(v,tp){
+    return Boolean((v.options||[]).some(o=>o.months===selectedMonths&&(cleanLgLabel(o.careCycle)||'-')===selectedCycle&&cleanLgLabel(o.careType)===tp&&o.isPopular));
+  }
+
+  function renderDrawer(resetScroll=false){
+    const prevScrollEl=$('.lgmd-scroll',content);
+    const savedScrollTop=resetScroll?0:(prevScrollEl?prevScrollEl.scrollTop:0);
+    const v=getVariant();
+    const gallery=getGallery(v);
+    if(picture>=gallery.length)picture=0;
+    const opts=v.options||[];
+    const availMonths=[60,72].filter(m=>opts.some(o=>o.months===m));
+    if(availMonths.length&&!availMonths.includes(selectedMonths))selectedMonths=availMonths[0];
+    const availCycles=[...new Set(opts.filter(o=>o.months===selectedMonths).map(o=>cleanLgLabel(o.careCycle)||'-'))];
+    if(availCycles.length&&!availCycles.includes(selectedCycle))selectedCycle=availCycles[0];
+    const availTypes=[...new Set(opts.filter(o=>o.months===selectedMonths&&(cleanLgLabel(o.careCycle)||'-')===selectedCycle).map(o=>cleanLgLabel(o.careType)).filter(Boolean))];
+    if(availTypes.length&&!availTypes.includes(selectedType))selectedType=availTypes[0];
+
+    const curOpt=getActiveOption(v);
+    const normalFee=curOpt?Number(curOpt.normalMonthly||0):0;
+    const termMonths=curOpt?Number(curOpt.months||selectedMonths):selectedMonths;
+    const termYears=termMonths/12;
+    const normalTotal=normalFee*termMonths;
+    const allSpecs=[
+      {name:'모델명',value:v.sku},
+      {name:'제품 분류',value:v.categoryName||'-'},
+      ...(v.colorName&&v.colorName!=='기본'?[{name:'색상',value:v.colorName}]:[]),
+      ...(Array.isArray(v.specifications)?v.specifications:[])
+    ];
+    const allDetailSections=Array.isArray(v.detailSections)?v.detailSections:[];
+    const visibleDetailSections=showAllDetails?allDetailSections:allDetailSections.slice(0,4);
+    const officialDetailUrl=assetUrl(v.overviewUrl||v.officialUrl||'');
+
+    const curImg=gallery[picture];
+    const curIsScene=Boolean(curImg&&isInteriorImageUrl(curImg.url,curImg.kind));
+    const mainSrc=curImg?getOptimizedLgImageUrl(curImg.url,'full'):'';
+
+    content.innerHTML=
+      '<div class="lgmd-topbar">'+
+        '<span class="lgmd-topbar-label">LG전자 공식 베스트 구독 · 매월 특별할인(구독기간 내내)</span>'+
+        '<button type="button" class="lgmd-close" data-drawer-close aria-label="제품 상세 닫기">'+svg('close')+'</button>'+
+      '</div>'+
+      '<div class="lgmd-scroll">'+
+        '<div class="lgmd-grid">'+
+          '<div class="lgmd-gallery-col">'+
+            '<div class="lgmd-stage'+(curIsScene?' is-scene':'')+'">'+
+              (mainSrc?'<img src="'+esc(mainSrc)+'" alt="'+esc(curImg.alt||v.name)+'" referrerpolicy="no-referrer" data-raw="'+esc(curImg.url)+'">':'<span class="photo-unavailable">제품 사진 준비 중</span>')+
+              (gallery.length>1?
+                '<button type="button" class="lgmd-nav is-prev" data-prev aria-label="이전 사진">'+svg('left')+'</button>'+
+                '<button type="button" class="lgmd-nav is-next" data-next aria-label="다음 사진">'+svg('right')+'</button>'
+              :'')+
+              (gallery.length>0?'<span class="lgmd-counter">'+(detailRows?(picture+1)+' / '+gallery.length:'이미지 확인 중...')+'</span>':'')+
+            '</div>'+
+            (gallery.length>1?
+              '<div class="lgmd-thumbs">'+gallery.slice(0,8).map((g,i)=>{
+                const isSc=isInteriorImageUrl(g.url,g.kind);
+                return '<button type="button" class="lgmd-thumb'+(i===picture?' is-active':'')+(isSc?' is-scene':'')+'" data-idx="'+i+'" aria-label="사진 '+(i+1)+'"><img loading="lazy" referrerpolicy="no-referrer" src="'+esc(getOptimizedLgImageUrl(g.url,'thumb'))+'" data-raw="'+esc(g.url)+'" alt=""></button>';
+              }).join('')+'</div>'
+            :'')+
+          '</div>'+
+          '<div class="lgmd-info-col">'+
+            '<div class="lgmd-header">'+
+              '<div class="lgmd-eyebrow">'+(v.releaseYear?esc(v.releaseYear)+'년 출시 · ':'')+esc(v.categoryName||'베스트 구독')+'</div>'+
+              '<h2 id="product-title" class="lgmd-title">'+esc(v.name)+'</h2>'+
+              '<p class="lgmd-sku-line">'+(v.meta?esc(v.meta)+' / ':'')+esc(v.sku)+'</p>'+
+            '</div>'+
+
+            '<section class="lgmd-card">'+
+              '<div class="lgmd-card-head"><h3>옵션 선택</h3><button type="button" class="lgmd-info-ico" data-toggle-care aria-label="옵션 안내">'+svg('info')+'</button></div>'+
+              '<div class="lgmd-opt-rows">'+
+                ((group.variants||[]).length>1?
+                  '<div class="lgmd-opt-row"><span class="lgmd-opt-key">색상</span><div class="lgmd-color-list">'+
+                    group.variants.map(cv=>'<button type="button" class="lgmd-color-btn'+(cv.sku===activeSku?' is-active':'')+'" data-vsku="'+esc(cv.sku)+'"><span class="lgm-swatch" style="background:'+esc(cv.colorHex||'#d1d5db')+'"></span>'+esc(cv.colorName||cv.sku)+'</button>').join('')+
+                  '</div></div>'
+                :(v.colorName&&v.colorName!=='기본'?
+                  '<div class="lgmd-opt-row"><span class="lgmd-opt-key">색상</span><span class="lgmd-color-static"><span class="lgm-swatch" style="background:'+esc(v.colorHex||'#d1d5db')+'"></span>'+esc(v.colorName)+'</span></div>'
+                :''))+
+                (availMonths.length?
+                  '<div class="lgmd-opt-row"><span class="lgmd-opt-key">계약 기간</span><div class="lgmd-seg">'+
+                    availMonths.map(m=>'<button type="button" class="lgmd-seg-btn'+(m===selectedMonths?' is-active':'')+'" data-months="'+m+'"><span>'+(m/12)+'년</span>'+(isMonthPopular(v,m)?'<em>인기</em>':'')+'</button>').join('')+
+                  '</div></div>'
+                :'')+
+                (availCycles.length&&!(availCycles.length===1&&availCycles[0]==='-')?
+                  '<div class="lgmd-opt-row"><span class="lgmd-opt-key">케어 주기</span><div class="lgmd-seg is-wrap">'+
+                    availCycles.map(cyc=>'<button type="button" class="lgmd-seg-btn'+(cyc===selectedCycle?' is-active':'')+'" data-cycle="'+esc(cyc)+'"><span>'+esc(formatCycleLabel(cyc))+'</span>'+(isCyclePopular(v,cyc)?'<em>인기</em>':'')+'</button>').join('')+
+                  '</div></div>'
+                :'')+
+                (availTypes.length?
+                  '<div class="lgmd-opt-row"><span class="lgmd-opt-key">케어 유형</span><div class="lgmd-seg is-wrap">'+
+                    availTypes.map(tp=>'<button type="button" class="lgmd-seg-btn'+(tp===selectedType?' is-active':'')+'" data-type="'+esc(tp)+'"><span>'+esc(tp)+'</span>'+(isTypePopular(v,tp)?'<em>인기</em>':'')+'</button>').join('')+
+                  '</div></div>'
+                :'')+
+              '</div>'+
+              '<div class="lgmd-care-link-row"><button type="button" class="lgmd-care-link" data-toggle-care>케어서비스 상세 안내 '+svg('info')+'</button></div>'+
+              (careInfoOpen?
+                '<div class="lgmd-care-box"><strong>방문/자가관리 케어서비스 안내</strong><p>방문관리는 LG전자 본사 공인 케어 매니저가 주기별로 방문해 점검·세척·소모품 교체를 진행합니다. 자가관리는 정기적으로 필터·소모품을 배송받아 간편하게 관리하는 방식입니다.</p></div>'
+              :'')+
+            '</section>'+
+
+            '<section class="lgmd-card">'+
+              '<div class="lgmd-card-head"><h3>월 구독료</h3></div>'+
+              (curOpt?
+                '<div class="lgmd-fee-list">'+
+                  '<div class="lgmd-fee-normal"><span>정가 (일반회원가)</span><del>월 '+money(normalFee)+'</del></div>'+
+                  '<div class="lgmd-fee-special"><span class="lgmd-fee-special-l">효원 회원 혜택<span class="lgmd-pill-pink">구독기간 내내</span></span><strong>특별할인가</strong></div>'+
+                '</div>'+
+                '<div class="lgmd-benefit-panel">'+
+                  '<div class="lgmd-benefit-top"><strong>제휴카드 추가할인 가능</strong><span>실적 조건 충족 시</span></div>'+
+                  '<p class="lgmd-benefit-desc">전월 이용실적 및 자동납부 조건 충족 시 카드사 청구서에서 추가 할인됩니다. (연회비 별도)</p>'+
+                  '<button type="button" class="lgmd-card-guide-btn" data-card-inline>'+svg('card')+'<span>제휴카드 안내</span></button>'+
+                '</div>'
+              :'<div class="lgmd-fee-special"><span>월 구독료</span><strong>상담 안내</strong></div>')+
+            '</section>'+
+
+            (curOpt?
+              '<section class="lgmd-card">'+
+                '<div class="lgmd-card-head"><h3>총 금액 안내</h3><span class="lgmd-term-sub">'+termYears+'년 계약 ('+termMonths+'회)</span></div>'+
+                '<div class="lgmd-total-dark">'+
+                  '<div class="lgmd-bar-group">'+
+                    '<div class="lgmd-bar-row"><span>정가 구독 총 요금</span><strong>'+money(normalTotal)+'</strong></div>'+
+                    '<div class="lgmd-bar-track"><div class="lgmd-bar-fill is-gray"></div></div>'+
+                  '</div>'+
+                  '<div class="lgmd-bar-group">'+
+                    '<div class="lgmd-bar-row is-gold"><span>효원 회원 특별혜택 적용</span><strong>특별할인가</strong></div>'+
+                    '<div class="lgmd-bar-track"><div class="lgmd-bar-fill is-gold"></div></div>'+
+                  '</div>'+
+                  '<p class="lgmd-total-note">※ 제휴카드 추가할인 가능 · 추가 구독료는 효원 납입금과 별도이며 대상 제품 최대 2대까지 적용됩니다.</p>'+
+                '</div>'+
+              '</section>'
+            :'')+
+          '</div>'+
+        '</div>'+
+
+        '<div class="lgmd-full-sections">'+
+          '<section class="lgmd-card lgmd-specs-section">'+
+            '<div class="lgmd-card-head"><h3>제품 스펙</h3><span class="lgmd-spec-pill">'+(detailRows?'총 '+allSpecs.length+'개 항목':'스펙 불러오는 중...')+'</span></div>'+
+            '<div class="lgmd-spec-grid">'+
+              allSpecs.map(sp=>'<div class="lgmd-spec-row"><span class="lgmd-spec-k">'+esc(sp.name)+'</span><span class="lgmd-spec-v">'+esc(sp.value)+'</span></div>').join('')+
+            '</div>'+
+          '</section>'+
+
+          '<section class="lgmd-card lgmd-detail-section">'+
+            '<div class="lgmd-detail-head">'+
+              '<div><h3>제품 상세 안내'+(allDetailSections.length?' ('+allDetailSections.length+'개)':'')+'</h3><p>LG전자 · '+esc(v.sku)+' | 연출 이미지의 색상과 세부 구성은 선택한 모델과 다를 수 있습니다.</p></div>'+
+              (officialDetailUrl?'<a class="lgmd-official-link" href="'+esc(officialDetailUrl)+'" target="_blank" rel="noopener noreferrer">LG 공식 원문 보기 ↗</a>':'')+
+            '</div>'+
+            (!detailRows
+              ?'<div class="lgmd-det-loading"><div class="lgmd-det-skel-title"></div><div class="lgmd-det-skel-box"></div><p>제품 상세 안내를 불러오는 중입니다...</p></div>'
+              :(allDetailSections.length>0
+                ?'<div class="lgmd-det-list">'+visibleDetailSections.map(renderDetailSectionHtml).join('')+'</div>'+
+                  (allDetailSections.length>4
+                    ?'<div class="lgmd-det-more-wrap"><button type="button" class="lgmd-det-more-btn" data-toggle-details>'+(showAllDetails?'제품 상세 접기 ▲':'제품 상세 더보기 (+'+(allDetailSections.length-4)+'개) ▼')+'</button></div>'
+                    :'')
+                :'<div class="lgmd-det-empty"><p>이 모델의 상세 이미지가 아직 준비되지 않았습니다.</p>'+(officialDetailUrl?'<a class="lgmd-det-empty-btn" href="'+esc(officialDetailUrl)+'" target="_blank" rel="noopener noreferrer">LG 공식 상세페이지 보기 ↗</a>':'')+'</div>'))+
+          '</section>'+
+        '</div>'+
+      '</div>'+
+      '<div class="lgmd-sticky-bar">'+
+        '<div class="lgmd-sticky-price">'+
+          (curOpt?'<span class="lgmd-st-normal">정가 <del>월 '+money(normalFee)+'</del></span><strong class="lgmd-st-special">특별할인가</strong>':'<strong class="lgmd-st-special">상담 안내</strong>')+
+        '</div>'+
+        '<button type="button" class="lgmd-sticky-cta" data-drawer-consult>이 제품으로 상담하기</button>'+
+      '</div>';
+
+    content.querySelectorAll('img[data-raw]').forEach(im=>bindLgImgFallback(im,im.dataset.raw));
+    content.querySelectorAll('img[data-detail-raw]').forEach(im=>{
+      const raw=im.dataset.detailRaw;
+      im.addEventListener('error',function onDetErr(){
+        if(im.src.includes('images.weserv.nl')&&raw){
+          im.src=toStaticLgImageUrl(raw);
+        }else{
+          im.removeEventListener('error',onDetErr);
+          const fig=im.closest('.lgmd-det-card');
+          if(fig)fig.remove();
+        }
+      });
+    });
+    content.querySelectorAll('video[data-detail-video]').forEach(vd=>{
+      vd.addEventListener('error',()=>{
+        const fig=vd.closest('.lgmd-det-card');
+        if(fig)fig.remove();
+      },{once:true});
+    });
+    const toggleDetBtn=$('[data-toggle-details]',content);
+    if(toggleDetBtn)toggleDetBtn.onclick=()=>{showAllDetails=!showAllDetails;renderDrawer(false);};
+    const nextScrollEl=$('.lgmd-scroll',content);
+    if(nextScrollEl&&savedScrollTop>0)nextScrollEl.scrollTop=savedScrollTop;
+    $('[data-drawer-close]',content).onclick=()=>closeDialog(modal);
+    const prevBtn=$('[data-prev]',content), nextBtn=$('[data-next]',content);
+    if(prevBtn)prevBtn.onclick=()=>{picture=(picture-1+gallery.length)%gallery.length;renderDrawer(false);};
+    if(nextBtn)nextBtn.onclick=()=>{picture=(picture+1)%gallery.length;renderDrawer(false);};
+    content.querySelectorAll('.lgmd-thumb').forEach(b=>b.onclick=()=>{picture=Number(b.dataset.idx);renderDrawer(false);});
+    content.querySelectorAll('[data-toggle-care]').forEach(b=>b.onclick=()=>{careInfoOpen=!careInfoOpen;renderDrawer(false);});
+    content.querySelectorAll('[data-vsku]').forEach(b=>b.onclick=()=>{
+      activeSku=b.dataset.vsku;picture=0;showAllDetails=false;
+      const nv=getVariant();const nd=getDefaultOfficialOption(nv.options);
+      if(nd){selectedMonths=nd.months;selectedCycle=cleanLgLabel(nd.careCycle)||'-';selectedType=cleanLgLabel(nd.careType);}
+      renderDrawer(true);
+    });
+    content.querySelectorAll('[data-months]').forEach(b=>b.onclick=()=>{selectedMonths=Number(b.dataset.months);renderDrawer(false);});
+    content.querySelectorAll('[data-cycle]').forEach(b=>b.onclick=()=>{selectedCycle=b.dataset.cycle;renderDrawer(false);});
+    content.querySelectorAll('[data-type]').forEach(b=>b.onclick=()=>{selectedType=b.dataset.type;renderDrawer(false);});
+    const inlineCard=$('[data-card-inline]',content);
+    if(inlineCard)inlineCard.onclick=()=>openLgCardGuide(v,curOpt);
+    $('[data-drawer-consult]',content).onclick=()=>{
+      const summaryOpt=curOpt?formatOfficialOptSummary(curOpt)+' · 특별할인가':'요금 상담';
+      openConsult(null,'LG 구독 특별할인 · '+v.name+' ('+v.sku+')'+(v.colorName?' · '+v.colorName:'')+' · '+summaryOpt);
+    };
+  }
+
+  activeDetailContext={
+    groupId:group.groupId,
+    applyDetail(rows){
+      detailRows=rows;
+      renderDrawer(false);
+    }
+  };
+  modal.addEventListener('close',()=>{
+    modal.classList.remove('lgm-detail-modal');
+    if(activeDetailContext?.groupId===group.groupId)activeDetailContext=null;
+  },{once:true});
+
+  renderDrawer(true);
+  showDialog(modal);
+
+  if(!detailRows&&window.parent&&window.parent!==window){
+    window.parent.postMessage({type:'LGPLUS_REQUEST_LG_DETAIL',groupId:group.groupId,fallbackSku:group.primary.sku},'*');
+  }
 }
 function openProduct(p,type){
   const content=$('#product-content'),isPackage=type==='package';
+  modal.classList.remove('lgm-detail-modal');
   const images=[...new Set([p.image,...(p.images||[])].filter(Boolean))];
   if(isPackage){
     modal.classList.add('drawer-modal');
@@ -392,7 +962,7 @@ function openProduct(p,type){
   const options=p.options||[];let currentOption=lowestOption(p);
   const baseRows=[{name:'제조사',value:p.brand},{name:'제품 분류',value:p.category},{name:'모델명',value:p.model}];
   const specs=p.specs?.length?[...baseRows,...p.specs]:baseRows;
-  content.innerHTML='<div class="drawer-top-bar"><span>LG전자 추가 구독 · 효원회원 10% 할인</span><button type="button" class="icon-button" data-drawer-close aria-label="제품 상세 닫기">'+svg('close')+'</button></div>'+
+  content.innerHTML='<div class="drawer-top-bar"><span>LG전자 추가 구독 · 매월 특별할인(구독기간 내내)</span><button type="button" class="icon-button" data-drawer-close aria-label="제품 상세 닫기">'+svg('close')+'</button></div>'+
     '<div class="drawer-badges"><span class="drawer-acc-badge">효원회원 전용</span><span class="drawer-cat-badge">'+esc(p.category)+'</span></div>'+
     '<h2 id="product-title" class="drawer-title">'+esc(p.name)+'</h2>'+
     '<div class="drawer-sub">'+esc(p.brand)+' · 모델명: '+esc(p.model)+'</div>'+
@@ -427,23 +997,18 @@ function openProduct(p,type){
   selector.innerHTML='<label class="option-label">약정 기간 · 관리 옵션<select class="option-select">'+options.map((o,i)=>'<option value="'+i+'" '+(o===currentOption?'selected':'')+'>'+esc(describeOption(o))+'</option>').join('')+'</select></label>';
   const update=()=>{
     if(!currentOption){priceBox.textContent='구독료 상담';return;}
-    const cardBasic=Math.max(0,currentOption.discount-20000);
-    const cardMax=Math.max(0,currentOption.discount-42000);
     priceBox.innerHTML=
-      priceLine('일반 월 구독료','<del>'+money(currentOption.base)+'</del>')+
-      priceLine('효원회원 월 구독료','<b>'+money(currentOption.discount)+'</b>')+
-      priceLine('한 달 절약 금액',money(currentOption.base-currentOption.discount))+
+      priceLine('정가 (일반 월 구독료)','<del>'+money(currentOption.base)+'</del>')+
+      priceLine('효원회원 혜택 (구독기간 내내)','<b>특별할인가</b>')+
       '<div class="price-card-sep"></div>'+
-      priceLine('제휴카드 할인 <button type="button" class="card-inline-btn">카드 안내</button>','<span class="card-disc-amt">월 -20,000원 ~ -42,000원</span>')+
-      '<div class="price-line price-card-final"><span>제휴카드 적용 시 <small>(40만원 실적 기준)</small></span><b>월 '+money(cardBasic)+'</b></div>'+
-      '<div class="price-card-sub">※ 최대 42,000원 할인 카드 적용 시 <strong>월 '+money(cardMax)+'</strong></div>';
+      priceLine('제휴카드 추가할인 가능 <button type="button" class="card-inline-btn">카드 안내</button>','<span class="card-disc-amt">실적 조건 충족 시</span>');
     const inlineBtn=$('.card-inline-btn',priceBox);
     if(inlineBtn)inlineBtn.onclick=()=>openLgCardGuide(p,currentOption);
   };
   $('select',selector).onchange=e=>{currentOption=options[Number(e.target.value)];update();};update();
-  note.textContent='선택한 약정·관리 옵션 기준입니다. 추가 구독료는 효원 납입금과 별도이며 대상 제품 최대 2대까지 할인을 적용합니다.';
+  note.textContent='선택한 약정·관리 옵션 기준입니다. 추가 구독료는 효원 납입금과 별도이며 대상 제품 최대 2대까지 구독기간 내내 특별할인이 적용됩니다.';
   $('.primary-btn',content).onclick=()=>{
-    const info='LG 추가 구독 · '+p.name+' ('+p.model+') · '+(currentOption?describeOption(currentOption)+' · 할인 월 '+money(currentOption.discount):'요금 상담');
+    const info='LG 추가 구독 · '+p.name+' ('+p.model+') · '+(currentOption?describeOption(currentOption)+' · 특별할인가':'요금 상담');
     openConsult(null,info);
   };
   $('.card-open-btn',content).onclick=()=>openLgCardGuide(p,currentOption);
@@ -467,28 +1032,50 @@ function openLgCardGuide(product,option){
     ]
   };
   let term=7;
-  function render(){
-    const list=cardData[term];
+  const render=()=>{
+    const liveCards=(officialCatalogState&&Array.isArray(officialCatalogState.cards))
+      ?officialCatalogState.cards.filter(c=>c.validityYears===term)
+      :[];
+    const list=liveCards.length
+      ?liveCards.map(c=>({
+          company:c.cardCompany,
+          name:c.cardName,
+          applyType:c.issuanceType||'상담신청',
+          url:c.officialUrl||'',
+          img:getOfficialCardImageUrl(c),
+          features:Array.isArray(c.spendIncluded)&&c.spendIncluded.length?c.spendIncluded.slice(0,2):['전월 실적 조건 충족 시 청구할인'],
+          tiers:(c.tiers||[]).map(t=>[(t.minSpend/10000)+'만원 이상','월 '+money(t.totalDiscount)+' 할인']),
+          period:c.validityYears+'년',
+          fee:c.annualFeeText||'-',
+          feeNote:c.brandNote||'',
+          ars:'구독 상담 시 안내',
+          tel:''
+        }))
+      :cardData[term];
     body.innerHTML=
       '<div class="cg-tabs" role="tablist" aria-label="카드 유효기간 선택">'+
         '<button type="button" role="tab" data-term="7" aria-selected="'+(term===7)+'">카드 유효기간 7년 (72개월)</button>'+
         '<button type="button" role="tab" data-term="5" aria-selected="'+(term===5)+'">카드 유효기간 5년 (60개월)</button>'+
       '</div>'+
       '<div class="cg-table-wrap"><table class="cg-table"><thead><tr><th>제휴카드</th>'+
-      list.map((c,i)=>'<th><span class="cg-badge '+(c.applyType==='간편신청'?'is-easy':'')+'">'+esc(c.applyType)+'</span><a class="cg-card-art" href="'+esc(c.url)+'" target="_blank" rel="noopener"><small>'+esc(c.company)+'</small><strong>'+esc(c.name)+' ›</strong></a><div class="cg-card-btns"><a class="cg-link-btn" href="'+esc(c.url)+'" target="_blank" rel="noopener">공홈 안내 · 신청 ↗</a><button type="button" class="cg-apply-btn" data-card-idx="'+i+'">상담으로 신청</button></div></th>').join('')+
+      list.map((c,i)=>'<th><span class="cg-badge '+(String(c.applyType).includes('간편')?'is-easy':'')+'">'+esc(c.applyType)+'</span>'+
+        (c.img
+          ?'<a class="cg-card-img-wrap" href="'+esc(c.url||'#')+'" target="_blank" rel="noopener"><img src="'+esc(c.img)+'" alt="'+esc(c.company+' '+c.name)+'" referrerpolicy="no-referrer"><small>'+esc(c.company)+'</small><strong>'+esc(c.name)+'</strong></a>'
+          :'<a class="cg-card-art" href="'+esc(c.url||'#')+'" target="_blank" rel="noopener"><small>'+esc(c.company)+'</small><strong>'+esc(c.name)+' ›</strong></a>')+
+        '<div class="cg-card-btns">'+(c.url?'<a class="cg-link-btn" href="'+esc(c.url)+'" target="_blank" rel="noopener">공홈 안내 · 신청 ↗</a>':'')+'<button type="button" class="cg-apply-btn" data-card-idx="'+i+'">상담으로 신청</button></div></th>').join('')+
       '</tr></thead><tbody>'+
       '<tr><th>주요 특징</th>'+list.map(c=>'<td>'+c.features.map(f=>'<div>'+esc(f)+'</div>').join('')+'</td>').join('')+'</tr>'+
       '<tr><th>전월실적별<br>최대 할인혜택</th>'+list.map(c=>'<td>'+c.tiers.map(([t,v])=>'<div class="cg-tier"><small>'+esc(t)+'</small><strong>'+esc(v)+'</strong></div>').join('')+'</td>').join('')+'</tr>'+
       '<tr><th>할인 기간<br><small>(최소 실적)</small></th>'+list.map(c=>'<td><strong>'+esc(c.period)+'</strong></td>').join('')+'</tr>'+
       '<tr><th>연회비</th>'+list.map(c=>'<td><strong>'+esc(c.fee)+'</strong>'+(c.feeNote?'<div class="cg-note">'+esc(c.feeNote)+'</div>':'')+'</td>').join('')+'</tr>'+
-      '<tr><th>발급 ARS</th>'+list.map(c=>'<td>'+(c.tel?'<a class="cg-ars-link" href="tel:'+c.tel+'">'+esc(c.ars)+'</a>':'<span>'+esc(c.ars)+'</span>')+'</td>').join('')+'</tr>'+
+      '<tr><th>발급 안내</th>'+list.map(c=>'<td>'+(c.tel?'<a class="cg-ars-link" href="tel:'+c.tel+'">'+esc(c.ars)+'</a>':'<span>'+esc(c.ars)+'</span>')+'</td>').join('')+'</tr>'+
       '</tbody></table></div>'+
       '<p class="cg-footnote">※ 제휴카드 청구요금 할인은 전월 이용실적 및 자동납부 등록 조건 충족 시 카드사 청구서에서 자동 차감됩니다. 간편신청 카드는 구독 상담 신청 시 함께 발급 안내를 도와드립니다.</p>';
 
     body.querySelectorAll('[data-term]').forEach(b=>b.onclick=()=>{term=Number(b.dataset.term);render();});
     body.querySelectorAll('.cg-apply-btn').forEach(b=>b.onclick=()=>{
       const c=list[Number(b.dataset.cardIdx)];
-      const prodPart=product?' · 관심 제품: '+product.name+' ('+product.model+')'+(option?' / '+describeOption(option):''):'';
+      const prodPart=product?' · 관심 제품: '+product.name+' ('+(product.sku||product.model||'')+')':'';
       openConsult(null,'LG 제휴카드 신청 · ['+c.company+'] '+c.name+' ('+term+'년)'+prodPart);
     });
   }
@@ -508,9 +1095,9 @@ function prepareBundle(){
     const initial=lowestOption(tower);
     area.innerHTML='<div class="bundle-pair">'+products.map(([product,label,name])=>'<div><div class="bundle-art"><img src="'+safeSource(product.image)+'" alt="'+esc(name)+'"></div><small>'+esc(label)+'</small><h3>'+esc(name)+'</h3><span class="model-no">'+esc(product.model)+'</span></div>').join('')+'</div><label class="option-label">워시타워 약정 기간 · 관리 옵션<select class="option-select">'+tower.options.map((o,i)=>'<option value="'+i+'" '+(o===initial?'selected':'')+'>'+esc(describeOption(o))+'</option>').join('')+'</select></label><div class="bundle-lines"></div><p class="sub-note">두 계약을 함께 납부하는 기간의 월 합계입니다. 제휴카드 할인 적용 전이며, 효원 납입은 총 200회입니다. 별도 LG 구독료는 효원 만기 환급금에서 제외됩니다.</p><button type="button" class="primary-btn">이 조합으로 상담하기</button>';
     const select=$('select',area);
-    const render=()=>{const o=tower.options[Number(select.value)];$('.bundle-lines',area).innerHTML='<div class="price-line"><span>효원 '+fridge.accounts+'구좌 월 납입액</span><strong>'+money(fridge.monthly)+'</strong></div><div class="price-line"><span>LG 월 구독료 <small>10% 할인</small></span><span><del>'+money(o.base)+'</del> <strong>'+money(o.discount)+'</strong></span></div><div class="price-line bundle-total"><span>한 달 납입 합계</span><b>'+money(fridge.monthly+o.discount)+'</b></div>';};
+    const render=()=>{const o=tower.options[Number(select.value)];$('.bundle-lines',area).innerHTML='<div class="price-line"><span>효원 '+fridge.accounts+'구좌 월 납입액</span><strong>'+money(fridge.monthly)+'</strong></div><div class="price-line"><span>LG 월 구독료</span><span><del>'+money(o.base)+'</del> <strong>특별할인가</strong></span></div>';};
     select.onchange=render;render();
-    $('.primary-btn',area).onclick=()=>{const o=tower.options[Number(select.value)];openConsult(null,'결합 냉장고 '+fridge.model+' ('+fridge.accounts+'구좌, 월 '+money(fridge.monthly)+') + 추가 구독 워시타워 '+tower.model+' ('+describeOption(o)+', 월 '+money(o.discount)+') · 월 합계 '+money(fridge.monthly+o.discount));};
+    $('.primary-btn',area).onclick=()=>{const o=tower.options[Number(select.value)];openConsult(null,'결합 냉장고 '+fridge.model+' ('+fridge.accounts+'구좌, 월 '+money(fridge.monthly)+') + 추가 구독 워시타워 '+tower.model+' ('+describeOption(o)+', 특별할인가)');};
     showDialog(dialog);
   };
 }

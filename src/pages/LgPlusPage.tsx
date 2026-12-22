@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { useQuery, useMutation } from 'convex/react';
+import { useQuery, useMutation, useConvex } from 'convex/react';
 import { api } from '../../convex/_generated/api';
 import { useTrackVisit } from '../hooks/useTrackVisit';
 import { getInquiryAttribution } from '../utils/attribution';
@@ -11,20 +11,25 @@ import { X, CheckCircle2 } from 'lucide-react';
 interface LgPlusPageProps {
   channelSubdomain?: string;
   landingPath?: string;
+  variant?: 'lgplus' | 'package60';
 }
 
 export default function LgPlusPage({
   channelSubdomain,
   landingPath = '/lgplus',
+  variant = 'lgplus',
 }: LgPlusPageProps) {
+  const isPackage60 = variant === 'package60';
   useTrackVisit(channelSubdomain, landingPath);
 
   const channel = useQuery(
     api.channels.getBySubdomain,
     channelSubdomain ? { subdomain: channelSubdomain } : 'skip'
   );
+  const convex = useConvex();
   const createInquiry = useMutation(api.inquiries.create);
   const recommendations = useQuery(api.settings.getLgplusRecommendations);
+  const officialCatalog = useQuery(api.lgOfficialCatalog.getMemberCatalog, {});
   const iframeRef = useRef<HTMLIFrameElement>(null);
 
   const postRecommendations = useCallback(() => {
@@ -34,6 +39,19 @@ export default function LgPlusPage({
       '*'
     );
   }, [recommendations]);
+
+  const postOfficialCatalog = useCallback(() => {
+    if (!officialCatalog || !iframeRef.current?.contentWindow) return;
+    iframeRef.current.contentWindow.postMessage(
+      { type: 'LGPLUS_LG_CATALOG', catalog: officialCatalog },
+      '*'
+    );
+  }, [officialCatalog]);
+
+  const handleIframeLoad = useCallback(() => {
+    postRecommendations();
+    postOfficialCatalog();
+  }, [postRecommendations, postOfficialCatalog]);
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isPrivacyOpen, setIsPrivacyOpen] = useState(false);
@@ -57,6 +75,28 @@ export default function LgPlusPage({
         setIsModalOpen(true);
       } else if (event.data.type === 'LGPLUS_REQUEST_RECOMMENDATIONS') {
         postRecommendations();
+      } else if (event.data.type === 'LGPLUS_REQUEST_LG_CATALOG') {
+        postOfficialCatalog();
+      } else if (event.data.type === 'LGPLUS_REQUEST_LG_DETAIL') {
+        const groupId = typeof event.data.groupId === 'string' ? event.data.groupId : '';
+        const fallbackSku =
+          typeof event.data.fallbackSku === 'string' ? event.data.fallbackSku : undefined;
+        if (groupId) {
+          convex
+            .query(api.lgOfficialCatalog.getMemberProductGroupDetail, {
+              groupId,
+              fallbackSku,
+            })
+            .then((detailRows) => {
+              iframeRef.current?.contentWindow?.postMessage(
+                { type: 'LGPLUS_LG_DETAIL', groupId, detailRows },
+                '*'
+              );
+            })
+            .catch((err) => {
+              console.error('Failed to load LG official product detail', err);
+            });
+        }
       } else if (event.data.type === 'LGPLUS_OPEN_PRIVACY') {
         setIsPrivacyOpen(true);
       }
@@ -64,11 +104,15 @@ export default function LgPlusPage({
 
     window.addEventListener('message', handleMessage);
     return () => window.removeEventListener('message', handleMessage);
-  }, [postRecommendations]);
+  }, [convex, postRecommendations, postOfficialCatalog]);
 
   useEffect(() => {
     postRecommendations();
   }, [postRecommendations]);
+
+  useEffect(() => {
+    postOfficialCatalog();
+  }, [postOfficialCatalog]);
 
   const handleSubmitInquiry = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -88,9 +132,10 @@ export default function LgPlusPage({
     setIsSubmitting(true);
     try {
       const interestSummary = selectedInterest || '상담 후 결정';
+      const productLabel = isPackage60 ? '해피효원 스페셜299(new)' : '해피효원 스페셜299(1+1)';
       const consultDetails = [
-        `[해피효원 스페셜299(1+1)] 관심상품: ${interestSummary}`,
-        `LG가전구독 10%할인 상담 희망여부: ${lgSubscribeConsult}`,
+        `[${productLabel}] 관심상품: ${interestSummary}`,
+        `LG가전구독 매월 특별할인(구독기간 내내) 상담 희망여부: ${lgSubscribeConsult}`,
         `상담 희망시간: ${callTime}`,
         `유입경로: ${landingPath}`,
       ].join(' | ');
@@ -98,12 +143,12 @@ export default function LgPlusPage({
       await createInquiry({
         name: name.trim(),
         phone: phone.trim(),
-        productName: '해피효원 스페셜299(1+1)',
+        productName: productLabel,
         appliance: interestSummary,
         lgSubscribeConsult,
         channelId: channel?.subdomain || channelSubdomain || undefined,
         message: consultDetails,
-        source: 'lgplus',
+        source: isPackage60 ? 'package60' : 'lgplus',
         status: '대기',
         ...getInquiryAttribution(),
       });
@@ -119,16 +164,24 @@ export default function LgPlusPage({
   return (
     <div className="w-full h-[100dvh] bg-[#183d32] overflow-hidden">
       <SEO
-        title="해피효원 스페셜299(1+1) | 가전은 지금, 돌봄은 든든하게"
-        description="해피효원라이프 스페셜299의 결합 가전과 라이프서비스, LG전자 추가 구독 10% 할인, 리본케어 간병플러스 3 혜택을 확인하세요."
+        title={
+          isPackage60
+            ? '해피효원 스페셜299 | 가전은 지금, 혜택은 더 크게'
+            : '해피효원 스페셜299(1+1) | 가전은 지금, 돌봄은 든든하게'
+        }
+        description={
+          isPackage60
+            ? '해피효원라이프 스페셜299의 결합 가전과 라이프서비스, LG가전 구독료 매월 특별할인(구독기간 내내) 혜택을 확인하세요.'
+            : '해피효원라이프 스페셜299의 결합 가전과 라이프서비스, LG가전 구독료 매월 특별할인(구독기간 내내), 리본케어 간병플러스 3 혜택을 확인하세요.'
+        }
         image="/lgplus/assets/hero-home.webp"
       />
 
       <iframe
         ref={iframeRef}
-        onLoad={postRecommendations}
-        src="/lgplus/landing.html"
-        title="해피효원 스페셜299(1+1)"
+        onLoad={handleIframeLoad}
+        src={isPackage60 ? '/lgplus/package60.html' : '/lgplus/landing.html'}
+        title={isPackage60 ? '해피효원 스페셜299 가전결합' : '해피효원 스페셜299(1+1)'}
         className="w-full h-full border-0 block"
       />
 
@@ -160,7 +213,7 @@ export default function LgPlusPage({
                 <div className="bg-[#f4f7f5] p-4 rounded-xl text-left text-[13px] text-[#15241e] mb-6 space-y-1.5">
                   <div>• 신청자: {name}</div>
                   <div>• 연락처: {phone}</div>
-                  <div>• LG가전구독 10%할인 상담: {lgSubscribeConsult}</div>
+                  <div>• LG가전구독 특별할인 상담: {lgSubscribeConsult}</div>
                   {selectedInterest && <div>• 관심 가전: {selectedInterest}</div>}
                   <div>• 희망시간: {callTime}</div>
                 </div>
@@ -181,10 +234,12 @@ export default function LgPlusPage({
                   HYOWON HOMECARE CONSULTATION
                 </span>
                 <h3 className="text-[19px] font-bold text-[#15241e] mt-1 mb-1.5">
-                  해피효원 스페셜299(1+1) 상담
+                  {isPackage60 ? '해피효원 스페셜299 가전결합 상담' : '해피효원 스페셜299(1+1) 상담'}
                 </h3>
                 <p className="text-[12px] text-[#5c6d66] mb-5">
-                  원하는 모델과 구좌별 월 납입액, LG 10% 추가 구독 및 간병 혜택을 안내해 드립니다.
+                  {isPackage60
+                    ? '원하는 모델과 구좌별 월 납입액, LG가전 구독료 매월 특별할인(구독기간 내내) 혜택을 안내해 드립니다.'
+                    : '원하는 모델과 구좌별 월 납입액, LG가전 구독료 매월 특별할인(구독기간 내내) 및 간병 혜택을 안내해 드립니다.'}
                 </p>
 
                 {selectedInterest && (
@@ -237,7 +292,7 @@ export default function LgPlusPage({
 
                   <div>
                     <label className="block text-[13px] font-bold text-[#15241e] mb-1.5">
-                      LG가전구독 10%할인 상담 희망여부
+                      LG가전구독 매월 특별할인(구독기간 내내) 상담 희망여부
                     </label>
                     <div className="grid grid-cols-2 gap-2">
                       {(['네', '아니오'] as const).map((option) => (

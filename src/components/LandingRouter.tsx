@@ -80,7 +80,7 @@ export default function LandingRouter() {
     const sp = new URLSearchParams(window.location.search);
     const queryCh = sp.get('channel') || Array.from(sp.keys())[0];
     const sub = parts.length >= 2 ? parts[1] : (queryCh || undefined);
-    return withGiftOverlay(<Special299NewPage channelSubdomain={sub} landingPath="/package60" />, '/package60', sub);
+    return withGiftOverlay(<LgPlusPage variant="package60" channelSubdomain={sub} landingPath="/package60" />, '/package60', sub);
   }
 
   // /special_new 경로 → 가전상조 60패키지 (기존 쇼핑몰 랜딩페이지 보관용)
@@ -240,7 +240,7 @@ export default function LandingRouter() {
     return withGiftOverlay(<Package60Page channelSubdomain={channel?.subdomain} landingPath="/package_up" />, '/package_up', channel?.subdomain);
   }
   if (isPackage60Path) {
-    return withGiftOverlay(<Special299NewPage channelSubdomain={channel?.subdomain} landingPath="/package60" />, '/package60', channel?.subdomain);
+    return withGiftOverlay(<LgPlusPage variant="package60" channelSubdomain={channel?.subdomain} landingPath="/package60" />, '/package60', channel?.subdomain);
   }
   if (isSpecialNewPath) {
     return withGiftOverlay(<Package60Page channelSubdomain={channel?.subdomain} landingPath="/special_new" />, '/special_new', channel?.subdomain);
@@ -268,7 +268,7 @@ export default function LandingRouter() {
     const primaryPath = assignedPaths[0] || '/';
     
     if (primaryPath === '/package60' || primaryPath === '/special299' || primaryPath === '/special-new') {
-      return withGiftOverlay(<Special299NewPage channelSubdomain={channel.subdomain} landingPath="/package60" />, '/package60', channel.subdomain);
+      return withGiftOverlay(<LgPlusPage variant="package60" channelSubdomain={channel.subdomain} landingPath="/package60" />, '/package60', channel.subdomain);
     }
     if (primaryPath === '/special_new') {
       return withGiftOverlay(<Package60Page channelSubdomain={channel.subdomain} landingPath="/special_new" />, '/special_new', channel.subdomain);

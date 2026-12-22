@@ -50,9 +50,9 @@ const pages = [
   },
   {
     name: 'package60',
-    title: '해피효원 스페셜299(new) | 최신 가전과 미래 준비를 함께',
-    description: '효원상조 해피효원라이프 스페셜299 가전결합상품 안내. 삼성·LG·바디프랜드 등 가전 혜택, 1~4구좌 납입 구조, 만기 환급 조건과 상담 신청을 한눈에 확인하세요.',
-    image: 'https://res.cloudinary.com/lyjyvy54/image/upload/v1794886099/Group_1_15_llwhjk.png'
+    title: '해피효원 스페셜299 | 가전은 지금, 혜택은 더 크게',
+    description: '해피효원라이프 스페셜299의 결합 가전과 라이프서비스, LG가전 구독료 매월 특별할인(구독기간 내내) 혜택을 한눈에 확인하세요.',
+    image: 'https://hyowon-life.com/lgplus/assets/hero-home.webp'
   },
   {
     name: 'package_up',
@@ -123,7 +123,7 @@ const pages = [
   {
     name: 'lgplus',
     title: '해피효원 스페셜299(1+1) | 가전은 지금, 돌봄은 든든하게',
-    description: '해피효원라이프 스페셜299의 결합 가전과 라이프서비스, LG전자 추가 구독 10% 할인, 리본케어 간병플러스 3 혜택을 확인하세요.',
+    description: '해피효원라이프 스페셜299의 결합 가전과 라이프서비스, LG가전 구독료 매월 특별할인(구독기간 내내), 리본케어 간병플러스 3 혜택을 확인하세요.',
     image: 'https://hyowon-life.com/lgplus/assets/hero-home.webp'
   },
   {
