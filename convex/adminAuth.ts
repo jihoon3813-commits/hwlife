@@ -33,7 +33,10 @@ export const issueMasterAdminSession = mutation({
     password: v.string(),
   },
   handler: async (ctx, args) => {
-    const expectedPassword = process.env.MASTER_ADMIN_PASSWORD || "admin1234";
+    const expectedPassword = process.env.MASTER_ADMIN_PASSWORD;
+    if (!expectedPassword) {
+      throw new Error("총괄관리자 비밀번호 환경변수가 설정되지 않았습니다.");
+    }
     if (args.accountId !== "admin" || args.password !== expectedPassword) {
       throw new Error("총괄관리자 계정 정보가 올바르지 않습니다.");
     }

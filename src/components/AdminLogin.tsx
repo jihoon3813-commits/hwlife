@@ -5,8 +5,8 @@ import { ArrowRight, ArrowLeft, ExternalLink, Loader2 } from 'lucide-react';
 
 export default function AdminLogin({ onLogin }: { onLogin: (user: any) => void }) {
   const convex = useConvex();
-  const [id, setId] = useState('admin');
-  const [password, setPassword] = useState('admin1234');
+  const [id, setId] = useState('');
+  const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
 
@@ -17,7 +17,7 @@ export default function AdminLogin({ onLogin }: { onLogin: (user: any) => void }
 
     try {
       // Master Admin Check (verified on Convex server to issue session token)
-      if (id === 'admin' && password === 'admin1234') {
+      if (id === 'admin') {
         const { token } = await convex.mutation(api.adminAuth.issueMasterAdminSession, {
           accountId: id,
           password,
