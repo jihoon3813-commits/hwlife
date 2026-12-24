@@ -33,6 +33,7 @@ import {
   normalizeKoreanPhone,
 } from '../utils/googleContacts';
 import { RecentSmsCell, LatestSmsSummary } from '../components/RecentSmsCell';
+import CardColumnToggle, { useCardColumns } from '../components/CardColumnToggle';
 import { formatPhoneNumber } from '../utils/phone';
 import {
   getInquiryActivityBadge,
@@ -517,6 +518,7 @@ export default function LgCustomerManagement({
 }) {
   const isMasterAdmin = userType === 'admin';
   const nowTick = useNowTick(60_000);
+  const [cardColumns, setCardColumns] = useCardColumns();
   const [selectedCustomer, setSelectedCustomer] = useState<any>(null);
   const [drawerTab, setDrawerTab] = useState<'sms' | 'info' | 'history'>(isMasterAdmin ? 'sms' : 'info');
   const [memo, setMemo] = useState('');
@@ -1712,9 +1714,12 @@ export default function LgCustomerManagement({
             />
             <span>전체 선택 ({selectedIds.length} / {filteredInquiries.length}건)</span>
           </label>
-          <span className="text-[11.5px] text-[#7d8879]">
-            좌측 띠: <span className="text-[#e11d48] font-bold">신규</span> · <span className="text-[#2563eb] font-bold">최근 수정</span> (24시간 이내)
-          </span>
+          <div className="flex items-center gap-3 flex-wrap">
+            <span className="text-[11.5px] text-[#7d8879]">
+              좌측 띠: <span className="text-[#e11d48] font-bold">신규</span> · <span className="text-[#2563eb] font-bold">최근 수정</span> (24시간 이내)
+            </span>
+            <CardColumnToggle value={cardColumns} onChange={setCardColumns} />
+          </div>
         </div>
 
         {/* LG Customer Card Grid (No Horizontal Scroll) */}
@@ -1723,7 +1728,7 @@ export default function LgCustomerManagement({
             조건에 일치하는 LG구독 고객이 없습니다.
           </div>
         ) : (
-          <div className="adm-card-grid">
+          <div className={`adm-card-grid cols-${cardColumns}`}>
             {filteredInquiries.map((customer, index) => {
               const isOfficialMemberRow = customer.source === 'lg_official_member';
               const rowLgProduct = (customer as any).lgSubscribeProduct;

@@ -28,6 +28,7 @@ import { useQuery, useMutation, useAction } from 'convex/react';
 import { api } from '../../convex/_generated/api';
 import { Id } from '../../convex/_generated/dataModel';
 import { RecentSmsCell, LatestSmsSummary } from '../components/RecentSmsCell';
+import CardColumnToggle, { useCardColumns } from '../components/CardColumnToggle';
 import LgDiscountInviteSmsModal, {
   LgDiscountSmsCell,
   LG_DISCOUNT_SMS_DEFAULT_TITLE,
@@ -82,6 +83,7 @@ export default function LgDiscountCustomerManagement({
 }: LgDiscountCustomerManagementProps) {
   const isMasterAdmin = userType === 'admin';
   const nowTick = useNowTick(60_000);
+  const [cardColumns, setCardColumns] = useCardColumns();
 
   const settings = useQuery(api.settings.get);
   const channels = useQuery(api.channels.get);
@@ -778,9 +780,12 @@ ${companyPhone ? `문의: 효원상조 ${companyPhone}` : ''}`.trim(),
             />
             <span>전체 선택 ({selectedIds.length} / {filteredList.length}건)</span>
           </label>
-          <span className="text-[11.5px] text-[#7d8879]">
-            좌측 띠: <span className="text-[#e11d48] font-bold">신규</span> · <span className="text-[#2563eb] font-bold">최근 수정</span> (24시간 이내)
-          </span>
+          <div className="flex items-center gap-3 flex-wrap">
+            <span className="text-[11.5px] text-[#7d8879]">
+              좌측 띠: <span className="text-[#e11d48] font-bold">신규</span> · <span className="text-[#2563eb] font-bold">최근 수정</span> (24시간 이내)
+            </span>
+            <CardColumnToggle value={cardColumns} onChange={setCardColumns} />
+          </div>
         </div>
 
         {!inquiries ? (
@@ -792,7 +797,7 @@ ${companyPhone ? `문의: 효원상조 ${companyPhone}` : ''}`.trim(),
             조건에 일치하는 구독할인 신청 고객이 없습니다.
           </div>
         ) : (
-          <div className="adm-card-grid">
+          <div className={`adm-card-grid cols-${cardColumns}`}>
             {filteredList.map((customer: any, idx: number) => {
               const mType = getMemberType(customer);
               const offSum = customer.lgOfficialSummary;
