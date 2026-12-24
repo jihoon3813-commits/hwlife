@@ -112,8 +112,9 @@ const pkgMeta={
 function cardHtml(p,type){
   if(type==='package'){
     const meta=pkgMeta[p.accounts]||pkgMeta[1];
+    const labelBadge=p.tag?'<span class="pkg-label-badge">'+esc(p.tag)+'</span>':'';
     return '<button type="button" class="pkg-card" data-id="'+esc(p.id)+'" aria-label="'+esc(p.name+' '+p.model+' 상세 보기')+'">'+
-      '<div class="pkg-card-img"><span class="pkg-cat-badge">'+esc(p.category)+'</span><span class="pkg-acc-badge">'+esc(meta.badge)+'</span><img loading="lazy" decoding="async" src="'+safeSource(p.image)+'" alt=""></div>'+
+      '<div class="pkg-card-img"><span class="pkg-cat-badge">'+esc(p.category)+'</span><span class="pkg-acc-badge">'+esc(meta.badge)+'</span>'+labelBadge+'<img loading="lazy" decoding="async" src="'+safeSource(p.image)+'" alt=""></div>'+
       '<div class="pkg-card-body"><span class="pkg-brand-model">'+esc(p.brand)+' '+esc(p.model)+'</span><h3>'+esc(p.name)+'</h3>'+
       '<div class="pkg-card-price"><div class="pkg-price-top"><span>월 납입금</span><strong>월 '+money(p.monthly)+' <small>(60회)</small></strong></div>'+
       '<div class="pkg-price-split"><div><small>가전 렌탈료</small><b>'+money(p.rental)+'</b></div><div><small>상조 부금</small><b>'+money(p.dues)+'</b></div></div></div></div></button>';
@@ -124,36 +125,59 @@ function cardHtml(p,type){
 }
 async function mountPackageCatalog(){
   const node=$('#package-catalog');
+  if(!node)return;
   node.innerHTML='<p class="result-info" role="status">가전 목록을 불러오는 중입니다.</p>';
-  let list;
-  try{const response=await fetch('catalog/package.json');if(!response.ok)throw new Error('catalog');list=await response.json();}
-  catch{node.innerHTML='<div class="empty-results"><p>가전 목록을 불러오지 못했습니다.</p><button>다시 불러오기</button></div>';$('button',node).onclick=mountPackageCatalog;return;}
-  catalogs.package=list;prepareBundle();
-  const idx=new Map(list.map(p=>[p.id,p]));
-  const searchTerms=new Map(list.map(p=>[p.id,normal([p.name,p.brand,p.model,p.category].join(' '))]));
-  const counts={1:0,2:0,3:0,4:0};list.forEach(p=>{if(counts[p.accounts]!==undefined)counts[p.accounts]++;});
-  let selectedAccount=2, selectedCat='전체', visible=8, filtered=[];
-  node.innerHTML='<div class="pkg-selector-box">'+
-    '<div class="pkg-selector-head"><div><small>SELECT YOUR PACKAGE</small><h3>원하시는 구좌 패키지를 선택하세요</h3></div>'+
-    '<button type="button" class="pkg-all-btn" aria-pressed="false">전체 구좌 한번에 보기 ('+list.length+')</button></div>'+
-    '<div class="pkg-tabs" role="group" aria-label="구좌 패키지 선택">'+
-    [1,2,3,4].map(acc=>{const m=pkgMeta[acc];return '<button type="button" class="pkg-tab" data-acc="'+acc+'" aria-pressed="'+(acc===selectedAccount)+'">'+
-      '<span class="pkg-tab-selected">선택됨</span>'+
-      '<div class="pkg-tab-top"><span>'+esc(m.label)+'</span><span class="pkg-tab-count">'+counts[acc]+'종</span></div>'+
-      '<div class="pkg-tab-price">월 '+money(m.monthly)+'</div>'+
-      '<div class="pkg-tab-foot"><span>가전소유+상조부금 60회 포함</span><span>60회 납입</span></div></button>';}).join('')+
-    '</div>'+
-    '<div class="pkg-detail-bar"><div class="pkg-detail-info"></div><a href="#rental-diff" class="pkg-cond-btn">구좌별 납입 조건 더보기 ↓</a></div>'+
-  '</div>'+
-  '<div class="pkg-filter-bar"><div class="pkg-cats" role="group" aria-label="카테고리 필터"></div>'+
-  '<label class="search-wrap pkg-search">'+svg('search')+'<input type="search" aria-label="결합 모델명 또는 제품명 검색" placeholder="제품명·모델명·브랜드 검색"></label></div>'+
-  '<div class="pkg-result-bar"><div class="pkg-result-count"></div><span class="pkg-result-hint">제품 선택 시 실시간 세부 스펙과 구좌별 납입 조건을 확인하실 수 있습니다.</span></div>'+
-  '<div class="pkg-grid"></div><div class="more-wrap"><button type="button" class="more-btn"></button></div>';
 
-  const allBtn=$('.pkg-all-btn',node), tabs=[...node.querySelectorAll('.pkg-tab')], detailInfo=$('.pkg-detail-info',node);
-  const catsWrap=$('.pkg-cats',node), search=$('input',node), countEl=$('.pkg-result-count',node), grid=$('.pkg-grid',node), more=$('.more-btn',node);
+  const isEmbedded=window.parent&&window.parent!==window;
+  let staticList=null;
+  let staticMap=new Map();
+  let list=[];
+  let idx=new Map();
+  let searchTerms=new Map();
+  let counts={1:0,2:0,3:0,4:0};
+  let selectedAccount=2, selectedCat='전체', visible=8, filtered=[];
+  let mounted=false;
+  let hasLiveData=false;
+
+  let allBtn, tabs, detailInfo, catsWrap, search, countEl, grid, more;
+
+  function mergeWithStaticImages(items){
+    if(!staticMap.size)return items;
+    return items.map(p=>{
+      const st=staticMap.get(p.id);
+      if(!st)return p;
+      const sameMain=Boolean(p.image)&&Boolean(st.remoteImage)&&p.image===st.remoteImage;
+      const mergedImages=sameMain&&Array.isArray(st.images)&&st.images.length?st.images:p.images;
+      return {...p,image:sameMain?st.image:p.image,images:mergedImages};
+    });
+  }
+
+  function updateDerivedData(nextList){
+    list=mergeWithStaticImages(nextList);
+    catalogs.package=list;
+    prepareBundle();
+    idx=new Map(list.map(p=>[p.id,p]));
+    searchTerms=new Map(list.map(p=>[p.id,normal([p.name,p.brand,p.model,p.category,p.tag].join(' '))]));
+    counts={1:0,2:0,3:0,4:0};
+    list.forEach(p=>{if(counts[p.accounts]!==undefined)counts[p.accounts]++;});
+  }
+
+  function renderTabCounts(){
+    if(!tabs)return;
+    tabs.forEach(t=>{
+      const acc=Number(t.dataset.acc);
+      const countSpan=t.querySelector('.pkg-tab-count');
+      if(countSpan)countSpan.textContent=(counts[acc]||0)+'종';
+      t.setAttribute('aria-pressed',String(acc===selectedAccount));
+    });
+    if(allBtn){
+      allBtn.setAttribute('aria-pressed',String(selectedAccount==='all'));
+      allBtn.textContent=selectedAccount==='all'?'2구좌 패키지로 보기':'전체 구좌 한번에 보기 ('+list.length+')';
+    }
+  }
 
   function renderDetailBar(){
+    if(!detailInfo)return;
     if(selectedAccount==='all'){
       detailInfo.innerHTML='<div class="pkg-detail-top"><span class="pkg-detail-pill">전체 구좌 패키지 보기</span><strong>1구좌~4구좌 총 '+list.length+'종</strong></div><p>각 제품 카드에서 해당 구좌의 월 납입금(가전 렌탈료 + 상조 부금)을 바로 확인하실 수 있습니다.</p>';
     }else{
@@ -162,13 +186,14 @@ async function mountPackageCatalog(){
     }
   }
   function renderCats(){
+    if(!catsWrap)return;
     const base=selectedAccount==='all'?list:list.filter(p=>p.accounts===selectedAccount);
     const cats=['전체',...new Set(base.map(p=>p.category))];
     if(!cats.includes(selectedCat))selectedCat='전체';
     catsWrap.innerHTML=cats.map(c=>'<button type="button" data-cat="'+esc(c)+'" aria-pressed="'+(c===selectedCat)+'">'+esc(c)+'</button>').join('');
   }
   function filterList(){
-    const query=normal(search.value);
+    const query=normal(search?search.value:'');
     filtered=list.filter(p=>{
       const accMatch=selectedAccount==='all'||p.accounts===selectedAccount;
       const catMatch=selectedCat==='전체'||p.category===selectedCat;
@@ -177,6 +202,7 @@ async function mountPackageCatalog(){
     draw();
   }
   function draw(){
+    if(!countEl||!grid||!more)return;
     const prefix=selectedAccount==='all'?'전체 구좌 가전':pkgMeta[selectedAccount].label+' 가전';
     countEl.innerHTML=esc(prefix)+' <strong>'+filtered.length+'가지</strong>';
     grid.innerHTML=filtered.slice(0,visible).map(p=>cardHtml(p,'package')).join('');
@@ -189,29 +215,110 @@ async function mountPackageCatalog(){
     selectedAccount=acc;
     selectedCat='전체';
     visible=8;
-    allBtn.setAttribute('aria-pressed',String(acc==='all'));
-    allBtn.textContent=acc==='all'?'2구좌 패키지로 보기':'전체 구좌 한번에 보기 ('+list.length+')';
-    tabs.forEach(t=>t.setAttribute('aria-pressed',String(Number(t.dataset.acc)===acc)));
+    renderTabCounts();
     renderDetailBar();renderCats();filterList();
   }
-  allBtn.onclick=()=>setAccount(selectedAccount==='all'?2:'all');
-  tabs.forEach(t=>t.onclick=()=>setAccount(Number(t.dataset.acc)));
-  const condBtn=$('.pkg-cond-btn',node);
-  if(condBtn)condBtn.onclick=e=>{
-    const diff=$('#rental-diff');if(!diff)return;
-    e.preventDefault();
-    diff.open=true;
-    if(selectedAccount!=='all'){const accTab=diff.querySelector('[data-diff-acc="'+selectedAccount+'"]');if(accTab)accTab.click();}
-    diff.scrollIntoView({behavior:'smooth',block:'start'});
-  };
-  catsWrap.addEventListener('click',e=>{const b=e.target.closest('[data-cat]');if(!b)return;selectedCat=b.dataset.cat;visible=8;renderCats();filterList();});
-  search.oninput=()=>{visible=8;filterList();};
-  more.onclick=()=>{const prior=visible;visible+=12;draw();const firstNew=grid.children[prior];firstNew?.focus({preventScroll:true});firstNew?.scrollIntoView({block:'nearest'});};
-  grid.addEventListener('click',e=>{
-    if(e.target.closest('[data-reset]')){search.value='';selectedCat='전체';visible=8;renderCats();filterList();search.focus();return;}
-    const button=e.target.closest('.pkg-card');if(button){activeTrigger=button;openProduct(idx.get(button.dataset.id),'package');}
-  });
-  setAccount(2);
+
+  function ensureMounted(){
+    if(mounted)return;
+    mounted=true;
+    node.innerHTML='<div class="pkg-selector-box">'+
+      '<div class="pkg-selector-head"><div><small>SELECT YOUR PACKAGE</small><h3>원하시는 구좌 패키지를 선택하세요</h3></div>'+
+      '<button type="button" class="pkg-all-btn" aria-pressed="false">전체 구좌 한번에 보기 ('+list.length+')</button></div>'+
+      '<div class="pkg-tabs" role="group" aria-label="구좌 패키지 선택">'+
+      [1,2,3,4].map(acc=>{const m=pkgMeta[acc];return '<button type="button" class="pkg-tab" data-acc="'+acc+'" aria-pressed="'+(acc===selectedAccount)+'">'+
+        '<span class="pkg-tab-selected">선택됨</span>'+
+        '<div class="pkg-tab-top"><span>'+esc(m.label)+'</span><span class="pkg-tab-count">'+(counts[acc]||0)+'종</span></div>'+
+        '<div class="pkg-tab-price">월 '+money(m.monthly)+'</div>'+
+        '<div class="pkg-tab-foot"><span>가전소유+상조부금 60회 포함</span><span>60회 납입</span></div></button>';}).join('')+
+      '</div>'+
+      '<div class="pkg-detail-bar"><div class="pkg-detail-info"></div><a href="#rental-diff" class="pkg-cond-btn">구좌별 납입 조건 더보기 ↓</a></div>'+
+    '</div>'+
+    '<div class="pkg-filter-bar"><div class="pkg-cats" role="group" aria-label="카테고리 필터"></div>'+
+    '<label class="search-wrap pkg-search">'+svg('search')+'<input type="search" aria-label="결합 모델명 또는 제품명 검색" placeholder="제품명·모델명·브랜드 검색"></label></div>'+
+    '<div class="pkg-result-bar"><div class="pkg-result-count"></div><span class="pkg-result-hint">제품 선택 시 실시간 세부 스펙과 구좌별 납입 조건을 확인하실 수 있습니다.</span></div>'+
+    '<div class="pkg-grid"></div><div class="more-wrap"><button type="button" class="more-btn"></button></div>';
+
+    allBtn=$('.pkg-all-btn',node);
+    tabs=[...node.querySelectorAll('.pkg-tab')];
+    detailInfo=$('.pkg-detail-info',node);
+    catsWrap=$('.pkg-cats',node);
+    search=$('input',node);
+    countEl=$('.pkg-result-count',node);
+    grid=$('.pkg-grid',node);
+    more=$('.more-btn',node);
+
+    allBtn.onclick=()=>setAccount(selectedAccount==='all'?2:'all');
+    tabs.forEach(t=>t.onclick=()=>setAccount(Number(t.dataset.acc)));
+    const condBtn=$('.pkg-cond-btn',node);
+    if(condBtn)condBtn.onclick=e=>{
+      const diff=$('#rental-diff');if(!diff)return;
+      e.preventDefault();
+      diff.open=true;
+      if(selectedAccount!=='all'){const accTab=diff.querySelector('[data-diff-acc="'+selectedAccount+'"]');if(accTab)accTab.click();}
+      diff.scrollIntoView({behavior:'smooth',block:'start'});
+    };
+    catsWrap.addEventListener('click',e=>{const b=e.target.closest('[data-cat]');if(!b)return;selectedCat=b.dataset.cat;visible=8;renderCats();filterList();});
+    search.oninput=()=>{visible=8;filterList();};
+    more.onclick=()=>{const prior=visible;visible+=12;draw();const firstNew=grid.children[prior];firstNew?.focus({preventScroll:true});firstNew?.scrollIntoView({block:'nearest'});};
+    grid.addEventListener('click',e=>{
+      if(e.target.closest('[data-reset]')){search.value='';selectedCat='전체';visible=8;renderCats();filterList();search.focus();return;}
+      const button=e.target.closest('.pkg-card');if(button){activeTrigger=button;openProduct(idx.get(button.dataset.id),'package');}
+    });
+  }
+
+  function applyCatalog(nextList, resetAccount){
+    updateDerivedData(nextList);
+    if(!mounted){
+      ensureMounted();
+      setAccount(2);
+      return;
+    }
+    if(resetAccount){
+      setAccount(2);
+      return;
+    }
+    renderTabCounts();
+    renderDetailBar();
+    renderCats();
+    filterList();
+  }
+
+  if(isEmbedded){
+    window.addEventListener('message',e=>{
+      if(!e.data||typeof e.data!=='object')return;
+      if(e.data.type==='LGPLUS_PACKAGE_CATALOG'&&Array.isArray(e.data.products)){
+        hasLiveData=true;
+        applyCatalog(e.data.products,false);
+      }
+    });
+    window.parent.postMessage({type:'LGPLUS_REQUEST_PACKAGE_CATALOG'},'*');
+  }
+
+  try{
+    const response=await fetch('catalog/package.json');
+    if(!response.ok)throw new Error('catalog');
+    staticList=await response.json();
+    if(Array.isArray(staticList)){
+      staticMap=new Map(staticList.map(p=>[p.id,p]));
+      if(hasLiveData){
+        applyCatalog(list,false);
+      }else if(!isEmbedded){
+        applyCatalog(staticList,true);
+      }else{
+        setTimeout(()=>{
+          if(!hasLiveData&&staticList&&!mounted){
+            applyCatalog(staticList,true);
+          }
+        },2500);
+      }
+    }
+  }catch{
+    if(!hasLiveData&&!isEmbedded){
+      node.innerHTML='<div class="empty-results"><p>가전 목록을 불러오지 못했습니다.</p><button>다시 불러오기</button></div>';
+      $('button',node).onclick=mountPackageCatalog;
+    }
+  }
 }
 const OFFICIAL_CARD_IMAGE_MAP={
   'shinhan-morecare':'https://www.lge.co.kr/kr/home_app_subscribe/src/images/card-list01.png',
@@ -921,7 +1028,7 @@ function openProduct(p,type){
     const baseRows=[{name:'제품명',value:p.name},{name:'모델명',value:p.model},{name:'제조사/브랜드',value:p.brand},{name:'카테고리',value:p.category}];
     const specRows=[...baseRows,...(p.specs||[])];
     content.innerHTML='<div class="drawer-top-bar"><span>SPECIAL 299 COLLECTION · 60패키지</span><button type="button" class="icon-button" data-drawer-close aria-label="제품 상세 닫기">'+svg('close')+'</button></div>'+
-      '<div class="drawer-badges"><span class="drawer-acc-badge">'+esc(m.full)+'</span><span class="drawer-cat-badge">'+esc(p.category)+'</span></div>'+
+      '<div class="drawer-badges"><span class="drawer-acc-badge">'+esc(m.full)+'</span><span class="drawer-cat-badge">'+esc(p.category)+'</span>'+(p.tag?'<span class="drawer-label-badge">'+esc(p.tag)+'</span>':'')+'</div>'+
       '<h2 id="product-title" class="drawer-title">'+esc(p.name)+'</h2>'+
       '<div class="drawer-sub">'+esc(p.brand)+' · 모델명: '+esc(p.model)+'</div>'+
       '<div class="drawer-gallery"><div class="drawer-main-img"></div>'+

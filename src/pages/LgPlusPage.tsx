@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useQuery, useMutation, useConvex } from 'convex/react';
 import { api } from '../../convex/_generated/api';
 import { useTrackVisit } from '../hooks/useTrackVisit';
@@ -7,6 +7,43 @@ import { formatPhoneNumber } from '../utils/phone';
 import SEO from '../components/SEO';
 import PrivacyModal from '../components/PrivacyModal';
 import { X, CheckCircle2 } from 'lucide-react';
+
+const PKG_ACCOUNT_PRICING: Record<
+  1 | 2 | 3 | 4,
+  { monthly: number; rental: number; dues: number; total: number }
+> = {
+  1: { monthly: 29900, rental: 26910, dues: 2990, total: 5980000 },
+  2: { monthly: 59800, rental: 53820, dues: 5980, total: 11960000 },
+  3: { monthly: 89700, rental: 80730, dues: 8970, total: 17940000 },
+  4: { monthly: 119600, rental: 107640, dues: 11960, total: 23920000 },
+};
+
+const PLAN_ID_TO_ACCOUNT_NUM: Record<number, 1 | 2 | 3 | 4> = {
+  5: 1,
+  6: 2,
+  7: 3,
+  8: 4,
+};
+
+function normalizePackageCategory(product: { category?: string; name?: string }): string {
+  const cat = String(product.category || '').trim();
+  const name = String(product.name || '').trim();
+  const combined = `${cat} ${name}`;
+
+  if (/김치냉장고|김치\s*플러스|김치톡톡/.test(combined)) return '김치냉장고';
+  if (/냉장고/.test(combined)) return '냉장고';
+  if (/워시타워|워시콤보|세탁건조|세건세트/.test(combined)) return '워시타워·세탁건조세트';
+  if (/스타일러|에어드레서|의류관리|슈케어/.test(combined)) return '스타일러·의류관리';
+  if (/건조기/.test(combined) && !/세탁기/.test(combined)) return '건조기';
+  if (/세탁기|통돌이|드럼/.test(combined)) return '세탁기';
+  if (/TV|OLED|QNED|스탠바이미|모니터|디스플레이|티비/i.test(combined)) return 'TV·디스플레이';
+  if (/정수기/.test(combined)) return '정수기';
+  if (/공기청정기|공청기|에어로타워|에어컨|에어케어/.test(combined)) return '공기청정기';
+  if (/청소기|로봇청소기|코드제로/.test(combined)) return '청소기';
+  if (/가구|침대|매트리스|소파|리클라이너/.test(combined)) return '가구';
+  if (/주방가전|조리기기|식기세척기|인덕션|전기레인지|오븐|밥솥/.test(combined)) return '주방가전';
+  return cat || '가전';
+}
 
 interface LgPlusPageProps {
   channelSubdomain?: string;
@@ -30,7 +67,134 @@ export default function LgPlusPage({
   const createInquiry = useMutation(api.inquiries.create);
   const recommendations = useQuery(api.settings.getLgplusRecommendations);
   const officialCatalog = useQuery(api.lgOfficialCatalog.getMemberCatalog, {});
+  const visibleProducts = useQuery(api.products.getVisibleProducts);
+  const dbPlans = useQuery(api.plans.get);
   const iframeRef = useRef<HTMLIFrameElement>(null);
+
+  const packageCatalog = useMemo(() => {
+    if (!visibleProducts) return null;
+
+    const planMap = new Map<number, any>();
+    const plan60Ids = new Set<number>([5, 6, 7, 8]);
+    (dbPlans || []).forEach((pl: any) => {
+      if (typeof pl.numericId === 'number') {
+        planMap.set(pl.numericId, pl);
+      }
+      if (
+        pl.name &&
+        (pl.name.includes('60패키지') ||
+          pl.name.includes('싱글') ||
+          pl.name.includes('더블') ||
+          pl.name.includes('트리플') ||
+          pl.name.includes('쿼드')) &&
+        !pl.name.includes('리빙144')
+      ) {
+        if (typeof pl.numericId === 'number' && pl.numericId >= 5) {
+          plan60Ids.add(pl.numericId);
+        } else if (pl.name.includes('60패키지')) {
+          plan60Ids.add(pl.numericId);
+        }
+      }
+    });
+
+    const resolveAccountNum = (p: any): 1 | 2 | 3 | 4 => {
+      const rawAcc = String(p.accountCount || '').replace(/\s/g, '');
+      if (rawAcc.includes('1구좌') || rawAcc.includes('싱글')) return 1;
+      if (rawAcc.includes('2구좌') || rawAcc.includes('더블')) return 2;
+      if (rawAcc.includes('3구좌') || rawAcc.includes('트리플')) return 3;
+      if (rawAcc.includes('4구좌') || rawAcc.includes('쿼드')) return 4;
+
+      if (PLAN_ID_TO_ACCOUNT_NUM[p.planId]) {
+        return PLAN_ID_TO_ACCOUNT_NUM[p.planId];
+      }
+
+      const pl = planMap.get(p.planId);
+      if (pl) {
+        const plAcc = String(pl.accountCount || '').replace(/\s/g, '');
+        if (plAcc.includes('1구좌')) return 1;
+        if (plAcc.includes('2구좌')) return 2;
+        if (plAcc.includes('3구좌')) return 3;
+        if (plAcc.includes('4구좌')) return 4;
+
+        const plName = String(pl.name || '');
+        if (plName.includes('싱글') || plName.includes('1구좌')) return 1;
+        if (plName.includes('더블') || plName.includes('2구좌')) return 2;
+        if (plName.includes('트리플') || plName.includes('3구좌')) return 3;
+        if (plName.includes('쿼드') || plName.includes('4구좌')) return 4;
+      }
+
+      if (p.planId === 1) return 1;
+      if (p.planId === 2) return 2;
+      if (p.planId === 3) return 3;
+      if (p.planId === 4) return 4;
+      return 1;
+    };
+
+    const filtered = visibleProducts.filter((p: any) => {
+      if (plan60Ids.has(p.planId)) return true;
+      if (
+        Array.isArray(p.landingPages) &&
+        (p.landingPages.includes('/package60') ||
+          p.landingPages.includes('/package_up') ||
+          p.landingPages.includes('/special60') ||
+          p.landingPages.includes('/special_new') ||
+          p.landingPages.includes(landingPath))
+      ) {
+        return true;
+      }
+      if (p.isSmartRegistered === true) return true;
+      return false;
+    });
+
+    filtered.sort((a: any, b: any) => {
+      const orderDiff = (a.order ?? 99999) - (b.order ?? 99999);
+      if (orderDiff !== 0) return orderDiff;
+      return (b._creationTime || 0) - (a._creationTime || 0);
+    });
+
+    return filtered.map((p: any) => {
+      const accounts = resolveAccountNum(p);
+      const pricing = PKG_ACCOUNT_PRICING[accounts];
+      const primaryImage =
+        p.image || (Array.isArray(p.images) && p.images[0]) || '';
+      const images = Array.isArray(p.images)
+        ? p.images.filter((url: unknown): url is string => typeof url === 'string' && !!url.trim())
+        : [];
+      const allImages = primaryImage
+        ? [primaryImage, ...images.filter((url) => url !== primaryImage)]
+        : images;
+
+      return {
+        id: `pkg-${p._id}`,
+        name: p.name || '',
+        brand: p.brand || 'LG전자',
+        model: p.model || '',
+        category: normalizePackageCategory(p),
+        sourceCategory: p.category || '',
+        tag: typeof p.tag === 'string' ? p.tag.trim() : '',
+        giftText: typeof p.giftText === 'string' ? p.giftText.trim() : '',
+        order: p.order,
+        image: primaryImage,
+        remoteImage: primaryImage,
+        images: allImages,
+        detailImages: Array.isArray(p.detailImages)
+          ? p.detailImages.filter((url: unknown): url is string => typeof url === 'string' && !!url.trim())
+          : [],
+        specs: Array.isArray(p.specifications)
+          ? p.specifications.map((s: any) => ({
+              name: s?.name || '',
+              value: s?.value || '',
+            }))
+          : [],
+        accounts,
+        monthly: pricing.monthly,
+        total: pricing.total,
+        rental: pricing.rental,
+        dues: pricing.dues,
+        url: 'https://hyowon-life.com/package60#appliances',
+      };
+    });
+  }, [visibleProducts, dbPlans, landingPath]);
 
   const postRecommendations = useCallback(() => {
     if (!recommendations || !iframeRef.current?.contentWindow) return;
@@ -48,10 +212,19 @@ export default function LgPlusPage({
     );
   }, [officialCatalog]);
 
+  const postPackageCatalog = useCallback(() => {
+    if (!packageCatalog || !iframeRef.current?.contentWindow) return;
+    iframeRef.current.contentWindow.postMessage(
+      { type: 'LGPLUS_PACKAGE_CATALOG', products: packageCatalog },
+      '*'
+    );
+  }, [packageCatalog]);
+
   const handleIframeLoad = useCallback(() => {
     postRecommendations();
     postOfficialCatalog();
-  }, [postRecommendations, postOfficialCatalog]);
+    postPackageCatalog();
+  }, [postRecommendations, postOfficialCatalog, postPackageCatalog]);
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isPrivacyOpen, setIsPrivacyOpen] = useState(false);
@@ -77,6 +250,8 @@ export default function LgPlusPage({
         postRecommendations();
       } else if (event.data.type === 'LGPLUS_REQUEST_LG_CATALOG') {
         postOfficialCatalog();
+      } else if (event.data.type === 'LGPLUS_REQUEST_PACKAGE_CATALOG') {
+        postPackageCatalog();
       } else if (event.data.type === 'LGPLUS_REQUEST_LG_DETAIL') {
         const groupId = typeof event.data.groupId === 'string' ? event.data.groupId : '';
         const fallbackSku =
@@ -104,7 +279,7 @@ export default function LgPlusPage({
 
     window.addEventListener('message', handleMessage);
     return () => window.removeEventListener('message', handleMessage);
-  }, [convex, postRecommendations, postOfficialCatalog]);
+  }, [convex, postRecommendations, postOfficialCatalog, postPackageCatalog]);
 
   useEffect(() => {
     postRecommendations();
@@ -113,6 +288,10 @@ export default function LgPlusPage({
   useEffect(() => {
     postOfficialCatalog();
   }, [postOfficialCatalog]);
+
+  useEffect(() => {
+    postPackageCatalog();
+  }, [postPackageCatalog]);
 
   const handleSubmitInquiry = async (e: React.FormEvent) => {
     e.preventDefault();

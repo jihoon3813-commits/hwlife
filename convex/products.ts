@@ -1,12 +1,20 @@
 import { query, mutation } from "./_generated/server";
 import { v } from "convex/values";
 
+const sortProducts = <T extends { order?: number; _creationTime: number }>(items: T[]) => {
+  items.sort((a, b) => {
+    const orderDiff = (a.order ?? 99999) - (b.order ?? 99999);
+    if (orderDiff !== 0) return orderDiff;
+    return (b._creationTime || 0) - (a._creationTime || 0);
+  });
+};
+
 // Admin: Get all products
 export const getAllProducts = query({
   args: {},
   handler: async (ctx) => {
     const products = await ctx.db.query("products").collect();
-    products.sort((a, b) => (a.order ?? 99999) - (b.order ?? 99999));
+    sortProducts(products);
     return await Promise.all(
       products.map(async (p) => {
         const resolveUrl = async (url: string | undefined) => {
@@ -41,7 +49,7 @@ export const getVisibleProducts = query({
       .filter((q) => q.eq(q.field("isVisible"), true))
       .collect();
 
-    products.sort((a, b) => (a.order ?? 99999) - (b.order ?? 99999));
+    sortProducts(products);
 
     return await Promise.all(
       products.map(async (p) => {
@@ -246,7 +254,7 @@ export const getProductsByLanding = query({
       return p.landingPages.includes(args.landingPath);
     });
 
-    filtered.sort((a, b) => (a.order ?? 99999) - (b.order ?? 99999));
+    sortProducts(filtered);
 
     return await Promise.all(
       filtered.map(async (p) => {
