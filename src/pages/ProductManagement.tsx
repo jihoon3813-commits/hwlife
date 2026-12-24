@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { Plus, Download, Upload, Copy, Trash2, Edit, MoveVertical, GripVertical, Eye, EyeOff, ChevronRight, Settings2, ImageIcon, CheckSquare, Square, Link, X, Star, Zap, Sparkles, AlertTriangle, CheckCircle } from 'lucide-react';
 import { useQuery, useMutation, useAction } from 'convex/react';
 import { api } from '../../convex/_generated/api';
@@ -109,6 +109,20 @@ export default function ProductManagement() {
     total: number;
     message: string;
   } | null>(null);
+
+  useEffect(() => {
+    if (!isSmartModalOpen && !smartResultModal?.isOpen) return;
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.isComposing) return;
+      if (smartResultModal?.isOpen) {
+        setSmartResultModal(null);
+      } else if (isSmartModalOpen && !isDirectRegistering) {
+        setIsSmartModalOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleEscape);
+    return () => window.removeEventListener('keydown', handleEscape);
+  }, [isSmartModalOpen, smartResultModal?.isOpen, isDirectRegistering]);
 
   const handleDirectSmartRegister = async () => {
     const rawInput = directModelsText.trim();
@@ -2695,66 +2709,112 @@ export default function ProductManagement() {
 
           {/* 스마트 등록 선택 모달 */}
           {isSmartModalOpen && (
-            <div className="adm-modal-overlay">
+            <div
+              className="adm-modal-overlay"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="smart-crawler-modal-title"
+              onClick={(e) => {
+                if (e.target === e.currentTarget && !isDirectRegistering) {
+                  setIsSmartModalOpen(false);
+                }
+              }}
+            >
               <div className="adm-modal">
                 <div className="adm-modal-head">
-                  <div>
+                  <div className="min-w-0">
                     <span className="adm-eyebrow">SMART CRAWLER</span>
-                    <h3 className="adm-modal-title">스마트 제품 수집 등록</h3>
-                    <p className="text-[12px] text-[#86918a] mt-0.5">개별 모델명 직접 입력 또는 엑셀 파일로 수집합니다.</p>
+                    <h3 id="smart-crawler-modal-title" className="adm-modal-title">스마트 제품 수집 등록</h3>
+                    <p className="text-[12.5px] text-[#7c8881] mt-1">
+                      개별 모델명을 직접 입력하거나 엑셀 파일로 한 번에 수집 등록합니다.
+                    </p>
                   </div>
-                  <button onClick={() => setIsSmartModalOpen(false)} className="adm-btn icon-only sm">
+                  <button
+                    type="button"
+                    onClick={() => setIsSmartModalOpen(false)}
+                    disabled={isDirectRegistering}
+                    aria-label="닫기"
+                    className="adm-btn icon-only sm"
+                  >
                     <X className="w-4 h-4" />
                   </button>
                 </div>
 
-                <div className="adm-modal-body space-y-5">
-                  <div className="adm-field">
-                    <div className="flex justify-between items-center">
-                      <label>개별 모델명 직접 입력</label>
-                      <span className="text-[11px] text-[#86918a]">쉼표(,) 또는 줄바꿈 구분</span>
+                <div className="adm-modal-body space-y-4">
+                  {/* 1. 개별 모델명 직접 입력 카드 */}
+                  <div className="bg-white border border-[#d9e1dc] rounded-[12px] p-4 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-1.5">
+                      <label
+                        htmlFor="smart-direct-models"
+                        className="text-[13px] font-bold text-[#263d36] flex items-center gap-1.5"
+                      >
+                        <Zap className="w-3.5 h-3.5 text-[#295e52]" />
+                        개별 모델명 직접 입력
+                      </label>
+                      <span className="text-[11px] font-medium text-[#7c8881] bg-[#f4f6f3] border border-[#e6eae3] px-2 py-0.5 rounded-full">
+                        쉼표(,) 또는 줄바꿈 구분
+                      </span>
                     </div>
                     <textarea
+                      id="smart-direct-models"
                       rows={4}
                       value={directModelsText}
                       onChange={(e) => setDirectModelsText(e.target.value)}
                       placeholder="예시:&#10;AS195DWWA&#10;AS186LSAA, T18MX7, M344MB14&#10;FX23VVE + RD20WVE"
-                      className="adm-textarea font-mono"
+                      className="adm-textarea font-mono w-full !bg-[#fbfcfa] !border-[#dfe5dc] !rounded-[9px] !text-[12.5px] !p-3 !min-h-[112px]"
                     />
                     <button
+                      type="button"
                       onClick={handleDirectSmartRegister}
                       disabled={isDirectRegistering || !directModelsText.trim()}
-                      className="adm-btn primary lg w-full mt-2"
+                      className="adm-btn primary lg w-full"
                     >
                       <Zap className="w-4 h-4" />
                       {isDirectRegistering ? '스마트 수집 등록 중...' : '입력한 모델명으로 스마트 등록 시작'}
                     </button>
                   </div>
 
-                  <div className="relative flex py-1 items-center">
-                    <div className="flex-grow border-t border-[#e6eae3]" />
-                    <span className="flex-shrink mx-4 text-[11.5px] font-semibold text-[#86918a]">또는 엑셀 일괄 업로드</span>
-                    <div className="flex-grow border-t border-[#e6eae3]" />
+                  {/* 구분선 */}
+                  <div className="relative flex py-0.5 items-center">
+                    <div className="flex-grow border-t border-[#d8e0da]" />
+                    <span className="flex-shrink mx-3 text-[11px] font-semibold tracking-wide text-[#7c8881]">
+                      또는 엑셀 일괄 업로드
+                    </span>
+                    <div className="flex-grow border-t border-[#d8e0da]" />
                   </div>
 
-                  <div className="space-y-3">
-                    <div className="adm-note-card space-y-1.5">
-                      <div className="font-bold text-[#263d36] flex items-center gap-1.5 text-[12.5px]">
-                        <Sparkles className="w-3.5 h-3.5 text-[#295e52]" /> 스마트 등록 엑셀 양식 컬럼 안내
-                      </div>
-                      <div className="font-mono text-[11px] text-[#295e52] font-semibold bg-white p-2 rounded-[8px] border border-[#e6eae3] break-all">
-                        구좌 | 브랜드 | 카테고리 | 모델명1 | 제품명1 | 모델명2 | 제품명2 | 참고 URL
-                      </div>
-                      <p className="text-[11px] text-[#6b7870] leading-relaxed">
-                        • 단일 제품은 모델명1만 입력하고, 결합 제품은 모델명1·모델명2를 함께 입력합니다.<br />
-                        • 제품명을 비워두면 LG전자 공식 제품명으로 자동 수집됩니다.
-                      </p>
+                  {/* 2. 엑셀 일괄 업로드 카드 */}
+                  <div className="bg-white border border-[#d9e1dc] rounded-[12px] p-4 space-y-3">
+                    <div className="flex items-center gap-1.5 text-[13px] font-bold text-[#263d36]">
+                      <Sparkles className="w-3.5 h-3.5 text-[#295e52]" />
+                      스마트 등록 엑셀 양식 컬럼 안내
                     </div>
-                    <div className="grid grid-cols-2 gap-2.5">
-                      <button onClick={downloadSmartTemplate} className="adm-btn sage lg w-full">
-                        <Zap className="w-4 h-4" /> 스마트 엑셀 양식 다운
+                    <div className="flex flex-wrap gap-1.5 bg-[#f6f8f5] p-2.5 rounded-[9px] border border-[#e6eae3]">
+                      {['구좌', '브랜드', '카테고리', '모델명1', '제품명1', '모델명2', '제품명2', '참고 URL'].map((col) => (
+                        <span
+                          key={col}
+                          className="inline-flex items-center px-2 py-0.5 rounded-[6px] bg-white border border-[#dce3dd] text-[11px] font-semibold text-[#295e52]"
+                        >
+                          {col}
+                        </span>
+                      ))}
+                    </div>
+                    <ul className="text-[11.5px] text-[#617068] space-y-1 leading-relaxed">
+                      <li className="flex items-start gap-1.5">
+                        <span className="text-[#295e52] font-bold">•</span>
+                        <span>단일 제품은 <strong>모델명1</strong>만 입력하고, 결합 제품은 <strong>모델명1·모델명2</strong>를 함께 입력합니다.</span>
+                      </li>
+                      <li className="flex items-start gap-1.5">
+                        <span className="text-[#295e52] font-bold">•</span>
+                        <span>제품명을 비워두면 LG전자 공식 제품명으로 자동 수집됩니다.</span>
+                      </li>
+                    </ul>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                      <button type="button" onClick={downloadSmartTemplate} className="adm-btn sage lg w-full">
+                        <Download className="w-4 h-4" /> 스마트 엑셀 양식 다운
                       </button>
                       <button
+                        type="button"
                         onClick={() => {
                           setIsSmartModalOpen(false);
                           smartExcelInputRef.current?.click();
@@ -2772,17 +2832,26 @@ export default function ProductManagement() {
 
           {/* 스마트 수집 등록 처리 결과 모달 */}
           {smartResultModal?.isOpen && (
-            <div className="adm-modal-overlay">
+            <div
+              className="adm-modal-overlay"
+              role="dialog"
+              aria-modal="true"
+              onClick={(e) => {
+                if (e.target === e.currentTarget) {
+                  setSmartResultModal(null);
+                }
+              }}
+            >
               <div className="adm-modal lg">
                 <div className="adm-modal-head">
-                  <div>
+                  <div className="min-w-0">
                     <span className="adm-eyebrow">SMART IMPORT REPORT</span>
                     <h3 className="adm-modal-title">스마트 수집 등록 결과</h3>
-                    <p className="text-[12px] text-[#86918a] mt-0.5">
+                    <p className="text-[12.5px] text-[#7c8881] mt-1">
                       총 {smartResultModal.total}건 중 성공 {smartResultModal.successCount}건 / 실패 {smartResultModal.failCount}건
                     </p>
                   </div>
-                  <button onClick={() => setSmartResultModal(null)} className="adm-btn icon-only sm">
+                  <button type="button" onClick={() => setSmartResultModal(null)} aria-label="닫기" className="adm-btn icon-only sm">
                     <X className="w-4 h-4" />
                   </button>
                 </div>
