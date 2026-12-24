@@ -397,15 +397,19 @@ export default function ChannelManagement({
                       </span>
                     </td>
                     <td className="text-center" onClick={(e) => e.stopPropagation()}>
-                      <button
-                        type="button"
-                        onClick={() => onLoginAsChannel?.(channel)}
-                        className="adm-btn sage small"
-                        title="채널 어드민 워크스페이스 새창 열기"
-                      >
-                        <span>어드민 접속</span>
-                        <ExternalLink />
-                      </button>
+                      {onLoginAsChannel ? (
+                        <button
+                          type="button"
+                          onClick={() => onLoginAsChannel(channel)}
+                          className="adm-btn sage small"
+                          title="채널 어드민 워크스페이스 새창 열기"
+                        >
+                          <span>어드민 접속</span>
+                          <ExternalLink />
+                        </button>
+                      ) : (
+                        <span className="text-[11px] text-[#9ca795]">권한 없음</span>
+                      )}
                     </td>
                   </tr>
                 ))

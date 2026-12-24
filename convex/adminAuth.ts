@@ -1,5 +1,6 @@
 import { v } from "convex/values";
-import { mutation, MutationCtx, QueryCtx } from "./_generated/server";
+import { internalMutation, mutation, query, MutationCtx, QueryCtx } from "./_generated/server";
+import { internal } from "./_generated/api";
 
 const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 30; // 30 days
 
@@ -56,6 +57,68 @@ export const issueMasterAdminSession = mutation({
   },
 });
 
+export const verifyMasterAdminSession = query({
+  args: {
+    adminToken: v.string(),
+  },
+  handler: async (ctx, args) => {
+    if (!args.adminToken) {
+      return { valid: false as const };
+    }
+    const session = await ctx.db
+      .query("admin_sessions")
+      .withIndex("by_token", (q) => q.eq("token", args.adminToken))
+      .first();
+
+    if (!session || session.role !== "admin" || session.expiresAt < Date.now()) {
+      return { valid: false as const };
+    }
+
+    return {
+      valid: true as const,
+      accountId: session.accountId,
+      role: session.role,
+      expiresAt: session.expiresAt,
+    };
+  },
+});
+
+export const verifyProxyAccess = query({
+  args: {
+    adminToken: v.string(),
+    subdomain: v.string(),
+  },
+  handler: async (ctx, args) => {
+    if (!args.adminToken || !args.subdomain) {
+      return { valid: false as const };
+    }
+
+    const session = await ctx.db
+      .query("admin_sessions")
+      .withIndex("by_token", (q) => q.eq("token", args.adminToken))
+      .first();
+
+    if (!session || session.role !== "admin" || session.expiresAt < Date.now()) {
+      return { valid: false as const };
+    }
+
+    const channel = await ctx.db
+      .query("channels")
+      .withIndex("by_subdomain", (q) => q.eq("subdomain", args.subdomain))
+      .first();
+
+    if (!channel) {
+      return { valid: false as const };
+    }
+
+    return {
+      valid: true as const,
+      subdomain: channel.subdomain,
+      channelName: channel.channelName,
+    };
+  },
+});
+
 export const revokeMasterAdminSession = mutation({
   args: {
     adminToken: v.string(),
@@ -69,5 +132,19 @@ export const revokeMasterAdminSession = mutation({
       await ctx.db.delete(session._id);
     }
     return null;
+  },
+});
+
+export const expireAllMasterAdminSessions = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    const batch = await ctx.db.query("admin_sessions").take(100);
+    for (const session of batch) {
+      await ctx.db.delete(session._id);
+    }
+    if (batch.length === 100) {
+      await ctx.scheduler.runAfter(0, internal.adminAuth.expireAllMasterAdminSessions, {});
+    }
+    return { deletedCount: batch.length, hasMore: batch.length === 100 };
   },
 });

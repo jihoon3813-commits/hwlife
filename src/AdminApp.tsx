@@ -1,4 +1,6 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
+import { useConvex, useQuery } from 'convex/react';
+import { api } from '../convex/_generated/api';
 import './styles/admin-theme.css';
 import AdminLogin from './components/AdminLogin';
 import AdminLayout from './components/AdminLayout';
@@ -19,72 +21,256 @@ import DiscountCodeManagement from './pages/DiscountCodeManagement';
 import GiftManagement from './pages/GiftManagement';
 import SEO from './components/SEO';
 
+function readStoredMasterAdminToken(): string | null {
+  try {
+    const saved = localStorage.getItem('admin_user');
+    if (!saved || saved === 'undefined' || saved === 'null') return null;
+    const parsed = JSON.parse(saved);
+    if (parsed?.type === 'admin' && typeof parsed?.adminToken === 'string' && parsed.adminToken.trim()) {
+      return parsed.adminToken;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function stripProxyParamsFromUrl() {
+  const url = new URL(window.location.href);
+  if (url.searchParams.has('proxy') || url.searchParams.has('name')) {
+    url.searchParams.delete('proxy');
+    url.searchParams.delete('name');
+    const nextSearch = url.searchParams.toString();
+    window.history.replaceState({}, '', `${url.pathname}${nextSearch ? `?${nextSearch}` : ''}${url.hash}`);
+  }
+}
+
 export default function AdminApp() {
+  const convex = useConvex();
   const [activeMenu, setActiveMenu] = useState('dashboard');
   const [user, setUser] = useState<any>(null);
+  const [proxyMasterToken, setProxyMasterToken] = useState<string | null>(null);
+  const [authError, setAuthError] = useState<string>('');
   const [isInitialized, setIsInitialized] = useState(false);
 
+  const handleLogout = useCallback(async () => {
+    const tokenToRevoke = user?.type === 'admin' ? user?.adminToken : null;
+    localStorage.removeItem('admin_user');
+    sessionStorage.removeItem('admin_proxy_user');
+    setProxyMasterToken(null);
+    setAuthError('');
+    setUser(null);
+    if (tokenToRevoke) {
+      try {
+        await convex.mutation(api.adminAuth.revokeMasterAdminSession, {
+          adminToken: tokenToRevoke,
+        });
+      } catch (e) {
+        console.error('Failed to revoke master admin session:', e);
+      }
+    }
+  }, [convex, user]);
+
   useEffect(() => {
-    try {
-      const params = new URLSearchParams(window.location.search);
-      const proxySubdomain = params.get('proxy');
-      const proxyName = params.get('name');
+    let cancelled = false;
 
-      // 1. Check for URL Proxy params
-      if (proxySubdomain && proxyName) {
-        const sessionUser = {
-          type: 'channel',
-          accountId: 'proxy',
-          channelName: proxyName,
-          subdomain: proxySubdomain,
-          isProxy: true,
-        };
-        sessionStorage.setItem('admin_proxy_user', JSON.stringify(sessionUser));
-        setUser(sessionUser);
-        setActiveMenu('dashboard');
-        setIsInitialized(true);
-        return;
-      }
+    const initSession = async () => {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const proxySubdomain = params.get('proxy');
 
-      // 2. Check for existing Proxy Session
-      const savedProxy = sessionStorage.getItem('admin_proxy_user');
-      if (savedProxy && savedProxy !== 'null') {
-        const parsedProxy = JSON.parse(savedProxy);
-        setUser(parsedProxy);
-        setActiveMenu(parsedProxy?.type === 'head_office' ? 'customers' : 'dashboard');
-        setIsInitialized(true);
-        return;
-      }
+        // 1. Check for URL Proxy params (strictly requires verified Master Admin token)
+        if (proxySubdomain) {
+          const masterToken = readStoredMasterAdminToken();
+          if (!masterToken) {
+            sessionStorage.removeItem('admin_proxy_user');
+            stripProxyParamsFromUrl();
+            if (!cancelled) {
+              setAuthError('총괄관리자 인증 세션이 필요한 링크입니다. 먼저 총괄관리자로 로그인해 주세요.');
+              setUser(null);
+              setIsInitialized(true);
+            }
+            return;
+          }
 
-      // 3. Check for Master Admin / Staff Session
-      const saved = localStorage.getItem('admin_user');
-      if (saved && saved !== 'undefined' && saved !== 'null') {
-        const parsedUser = JSON.parse(saved);
-        // Require re-login if a legacy master admin session lacks a server-issued adminToken
-        if (parsedUser?.type === 'admin' && !parsedUser?.adminToken) {
-          localStorage.removeItem('admin_user');
-        } else {
-          setUser(parsedUser);
-          setActiveMenu(parsedUser?.type === 'head_office' ? 'customers' : 'dashboard');
+          const proxyCheck = await convex.query(api.adminAuth.verifyProxyAccess, {
+            adminToken: masterToken,
+            subdomain: proxySubdomain,
+          });
+          if (cancelled) return;
+
+          if (!proxyCheck?.valid) {
+            const sessionCheck = await convex.query(api.adminAuth.verifyMasterAdminSession, {
+              adminToken: masterToken,
+            });
+            if (cancelled) return;
+
+            sessionStorage.removeItem('admin_proxy_user');
+            stripProxyParamsFromUrl();
+            if (!sessionCheck?.valid) {
+              localStorage.removeItem('admin_user');
+              setAuthError('총괄관리자 세션이 만료되었거나 유효하지 않습니다. 다시 로그인해 주세요.');
+            } else {
+              setAuthError('유효하지 않은 파트너 채널 링크입니다.');
+            }
+            setUser(null);
+            setIsInitialized(true);
+            return;
+          }
+
+          const sessionUser = {
+            type: 'channel',
+            accountId: 'proxy',
+            channelName: proxyCheck.channelName,
+            subdomain: proxyCheck.subdomain,
+            isProxy: true,
+          };
+          sessionStorage.setItem('admin_proxy_user', JSON.stringify(sessionUser));
+          setProxyMasterToken(masterToken);
+          setUser(sessionUser);
+          setActiveMenu('dashboard');
+          setIsInitialized(true);
+          return;
+        }
+
+        // 2. Check for existing Proxy Session (re-verify Master Admin token on server)
+        const savedProxy = sessionStorage.getItem('admin_proxy_user');
+        if (savedProxy && savedProxy !== 'null') {
+          const parsedProxy = JSON.parse(savedProxy);
+          const masterToken = readStoredMasterAdminToken();
+
+          if (!masterToken || !parsedProxy?.subdomain) {
+            sessionStorage.removeItem('admin_proxy_user');
+            if (!cancelled) {
+              setUser(null);
+              setIsInitialized(true);
+            }
+            return;
+          }
+
+          const proxyCheck = await convex.query(api.adminAuth.verifyProxyAccess, {
+            adminToken: masterToken,
+            subdomain: parsedProxy.subdomain,
+          });
+          if (cancelled) return;
+
+          if (!proxyCheck?.valid) {
+            const sessionCheck = await convex.query(api.adminAuth.verifyMasterAdminSession, {
+              adminToken: masterToken,
+            });
+            if (cancelled) return;
+
+            sessionStorage.removeItem('admin_proxy_user');
+            if (!sessionCheck?.valid) {
+              localStorage.removeItem('admin_user');
+              setAuthError('총괄관리자 세션이 만료되어 파트너 접속이 종료되었습니다.');
+            }
+            setUser(null);
+            setIsInitialized(true);
+            return;
+          }
+
+          const verifiedProxyUser = {
+            type: 'channel',
+            accountId: 'proxy',
+            channelName: proxyCheck.channelName,
+            subdomain: proxyCheck.subdomain,
+            isProxy: true,
+          };
+          sessionStorage.setItem('admin_proxy_user', JSON.stringify(verifiedProxyUser));
+          setProxyMasterToken(masterToken);
+          setUser(verifiedProxyUser);
+          setActiveMenu('dashboard');
+          setIsInitialized(true);
+          return;
+        }
+
+        // 3. Check for Master Admin / Staff Session
+        const saved = localStorage.getItem('admin_user');
+        if (saved && saved !== 'undefined' && saved !== 'null') {
+          const parsedUser = JSON.parse(saved);
+          if (parsedUser?.type === 'admin') {
+            if (!parsedUser?.adminToken) {
+              localStorage.removeItem('admin_user');
+            } else {
+              const verification = await convex.query(api.adminAuth.verifyMasterAdminSession, {
+                adminToken: parsedUser.adminToken,
+              });
+              if (cancelled) return;
+
+              if (verification?.valid) {
+                setUser(parsedUser);
+                setActiveMenu('dashboard');
+              } else {
+                localStorage.removeItem('admin_user');
+                setAuthError('총괄관리자 세션이 만료되었거나 해제되었습니다. 다시 로그인해 주세요.');
+              }
+            }
+          } else {
+            setUser(parsedUser);
+            setActiveMenu(parsedUser?.type === 'head_office' ? 'customers' : 'dashboard');
+          }
+        }
+        if (!cancelled) {
+          setIsInitialized(true);
+        }
+      } catch (e) {
+        console.error('Admin session initialization error:', e);
+        sessionStorage.removeItem('admin_proxy_user');
+        if (!cancelled) {
+          setAuthError('세션 확인 중 오류가 발생했습니다. 다시 로그인해 주세요.');
+          setUser(null);
+          setIsInitialized(true);
         }
       }
-      setIsInitialized(true);
-    } catch (e) {
-      console.error('Admin session initialization error:', e);
-      setIsInitialized(true);
-    }
-  }, []);
+    };
+
+    initSession();
+    return () => {
+      cancelled = true;
+    };
+  }, [convex]);
+
+  const liveAdminSession = useQuery(
+    api.adminAuth.verifyMasterAdminSession,
+    isInitialized && user?.type === 'admin' && user?.adminToken
+      ? { adminToken: user.adminToken }
+      : 'skip'
+  );
+
+  const liveProxySession = useQuery(
+    api.adminAuth.verifyProxyAccess,
+    isInitialized && user?.isProxy && proxyMasterToken && user?.subdomain
+      ? { adminToken: proxyMasterToken, subdomain: user.subdomain }
+      : 'skip'
+  );
 
   useEffect(() => {
-    if (user) {
-      if (!user.isProxy) {
-        localStorage.setItem('admin_user', JSON.stringify(user));
-      }
-    } else {
+    if (liveAdminSession && !liveAdminSession.valid) {
       localStorage.removeItem('admin_user');
       sessionStorage.removeItem('admin_proxy_user');
+      setProxyMasterToken(null);
+      setAuthError('총괄관리자 세션이 만료되었거나 로그아웃되었습니다. 다시 로그인해 주세요.');
+      setUser(null);
     }
-  }, [user]);
+  }, [liveAdminSession]);
+
+  useEffect(() => {
+    if (liveProxySession && !liveProxySession.valid) {
+      sessionStorage.removeItem('admin_proxy_user');
+      stripProxyParamsFromUrl();
+      setProxyMasterToken(null);
+      setAuthError('총괄관리자 인증 세션이 만료되어 파트너 접속이 종료되었습니다.');
+      setUser(null);
+    }
+  }, [liveProxySession]);
+
+  useEffect(() => {
+    if (!isInitialized) return;
+    if (user && !user.isProxy) {
+      localStorage.setItem('admin_user', JSON.stringify(user));
+    }
+  }, [user, isInitialized]);
 
   if (!isInitialized) {
     return (
@@ -113,7 +299,14 @@ export default function AdminApp() {
           url="https://hyowon-life.com/admin"
         />
         <AdminLogin
+          initialError={authError}
           onLogin={(userData) => {
+            setAuthError('');
+            setProxyMasterToken(null);
+            sessionStorage.removeItem('admin_proxy_user');
+            if (!userData?.isProxy) {
+              localStorage.setItem('admin_user', JSON.stringify(userData));
+            }
             setUser(userData);
             setActiveMenu(userData?.type === 'head_office' ? 'customers' : 'dashboard');
           }}
@@ -180,10 +373,14 @@ export default function AdminApp() {
         return (
           <ChannelManagement
             currentChannelId={channelScopeId}
-            onLoginAsChannel={(channel) => {
-              const url = `${window.location.origin}/admin?proxy=${channel.subdomain}&name=${encodeURIComponent(channel.channelName)}`;
-              window.open(url, '_blank');
-            }}
+            onLoginAsChannel={
+              user.type === 'admin' && user.adminToken
+                ? (channel) => {
+                    const url = `${window.location.origin}/admin?proxy=${encodeURIComponent(channel.subdomain)}&name=${encodeURIComponent(channel.channelName)}`;
+                    window.open(url, '_blank');
+                  }
+                : undefined
+            }
           />
         );
       case 'landings':
@@ -217,17 +414,15 @@ export default function AdminApp() {
         isProxyMode={!!user?.isProxy}
         onExitProxy={() => {
           if (user?.isProxy) {
+            sessionStorage.removeItem('admin_proxy_user');
+            setProxyMasterToken(null);
             window.close();
           } else {
-            setUser(null);
-            localStorage.removeItem('admin_user');
-            sessionStorage.removeItem('admin_proxy_user');
+            void handleLogout();
           }
         }}
         onLogout={() => {
-          setUser(null);
-          localStorage.removeItem('admin_user');
-          sessionStorage.removeItem('admin_proxy_user');
+          void handleLogout();
         }}
         subdomain={user?.subdomain}
         channelId={channelScopeId}

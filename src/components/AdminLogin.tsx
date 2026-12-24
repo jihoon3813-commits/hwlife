@@ -3,11 +3,17 @@ import { useConvex } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import { ArrowRight, ArrowLeft, ExternalLink, Loader2 } from 'lucide-react';
 
-export default function AdminLogin({ onLogin }: { onLogin: (user: any) => void }) {
+export default function AdminLogin({
+  onLogin,
+  initialError = '',
+}: {
+  onLogin: (user: any) => void;
+  initialError?: string;
+}) {
   const convex = useConvex();
   const [id, setId] = useState('');
   const [password, setPassword] = useState('');
-  const [error, setError] = useState('');
+  const [error, setError] = useState(initialError);
   const [isLoading, setIsLoading] = useState(false);
 
   const handleLogin = async (e: React.FormEvent) => {
