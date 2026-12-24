@@ -162,6 +162,7 @@ export const create = mutation({
     channelId: v.optional(v.string()),
     gender: v.optional(v.string()),
     birth: v.optional(v.string()),
+    zipCode: v.optional(v.string()),
     address: v.optional(v.string()),
     detailAddress: v.optional(v.string()),
     account: v.optional(v.string()),
@@ -222,6 +223,7 @@ export const create = mutation({
     if (effectiveChannelId) insertData.channelId = effectiveChannelId;
     if (args.gender) insertData.gender = args.gender;
     if (args.birth) insertData.birth = args.birth;
+    if (args.zipCode) insertData.zipCode = args.zipCode;
     if (args.address) insertData.address = args.address;
     if (args.detailAddress) insertData.detailAddress = args.detailAddress;
     if (args.account) insertData.account = args.account;
@@ -481,6 +483,7 @@ export const update = mutation({
     status: v.optional(v.string()),
     gender: v.optional(v.string()),
     birth: v.optional(v.string()),
+    zipCode: v.optional(v.string()),
     address: v.optional(v.string()),
     detailAddress: v.optional(v.string()),
     newRegDate: v.optional(v.string()),

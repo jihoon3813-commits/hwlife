@@ -562,6 +562,7 @@ export default function LgCustomerManagement({
     careType: '',
     birth: '',
     gender: '',
+    zipCode: '',
     address: '',
     detailAddress: '',
   });
@@ -893,7 +894,11 @@ export default function LgCustomerManagement({
           parts.push(bldg);
         }
         if (parts.length > 0) fullAddr += ` (${parts.join(', ')})`;
-        setEditData((prev: any) => ({ ...prev, address: fullAddr }));
+        setEditData((prev: any) => ({
+          ...prev,
+          zipCode: String(data.zonecode || '').trim(),
+          address: fullAddr,
+        }));
       },
     }).open();
   };
@@ -914,16 +919,17 @@ export default function LgCustomerManagement({
           }
           fullAddr += extraAddr !== '' ? ' (' + extraAddr + ')' : '';
         }
-        setRegisterForm((prev: any) => ({ ...prev, address: fullAddr }));
+        setRegisterForm((prev: any) => ({
+          ...prev,
+          zipCode: String(data.zonecode || '').trim(),
+          address: fullAddr,
+        }));
       },
     }).open();
   };
 
   const formatBirthDate = (value: string) => {
-    const numbers = value.replace(/[^\d]/g, '');
-    if (numbers.length <= 4) return numbers;
-    if (numbers.length <= 6) return `${numbers.slice(0, 2)}-${numbers.slice(2)}`;
-    return `${numbers.slice(0, 2)}-${numbers.slice(2, 4)}-${numbers.slice(4, 6)}`;
+    return value.replace(/[^\d]/g, '').slice(0, 6);
   };
 
   const handleAddToList = () => {
@@ -942,6 +948,7 @@ export default function LgCustomerManagement({
         careType: '',
         birth: '',
         gender: '',
+        zipCode: '',
         address: '',
         detailAddress: '',
       });
@@ -986,6 +993,7 @@ export default function LgCustomerManagement({
       careType: '',
       birth: '',
       gender: '',
+      zipCode: '',
       address: '',
       detailAddress: '',
     });
@@ -1044,7 +1052,7 @@ export default function LgCustomerManagement({
     if (!selectedCustomer) return;
     try {
       const allowedFields = [
-        'name', 'phone', 'gender', 'birth', 'address', 'detailAddress',
+        'name', 'phone', 'gender', 'birth', 'zipCode', 'address', 'detailAddress',
         'newRegDate', 'cardPaymentDate', 'purchaseConsentDate', 'sangjoContractDate',
         'rentalContractDate', 'cancelDate', 'terminationDate', 'deliveryDate',
         'consentStatus', 'consentFileUrl', 'consentSentDate', 'note',
@@ -2017,13 +2025,6 @@ export default function LgCustomerManagement({
                           compact
                           hideMeta
                         />
-                        <button
-                          type="button"
-                          onClick={() => setSelectedCustomer(customer)}
-                          className="adm-ref-detail-btn"
-                        >
-                          상세보기
-                        </button>
                       </div>
 
                       <div className="adm-ref-right-sub">
@@ -2783,10 +2784,21 @@ export default function LgCustomerManagement({
                         <label>생년월일</label>
                         <input
                           type="text"
-                          value={editData.birth || ''}
-                          onChange={(e) => setEditData({ ...editData, birth: e.target.value })}
+                          inputMode="numeric"
+                          value={
+                            String(editData.birth || '').replace(/\D/g, '').length === 6
+                              ? String(editData.birth || '').replace(/\D/g, '')
+                              : editData.birth || ''
+                          }
+                          onChange={(e) => {
+                            const digits = e.target.value.replace(/[^\d]/g, '');
+                            setEditData({
+                              ...editData,
+                              birth: digits.length <= 6 ? digits : e.target.value,
+                            });
+                          }}
                           className="adm-input font-mono"
-                          placeholder="YYYY.MM.DD"
+                          placeholder="YYMMDD"
                         />
                       </div>
                       {(selectedCustomer.source === 'lg_official_member' || editData._contractorAddress) && (
@@ -2915,14 +2927,30 @@ export default function LgCustomerManagement({
                             우편번호 검색
                           </button>
                         </div>
-                        <input
-                          type="text"
-                          value={editData.address || ''}
-                          readOnly
-                          onClick={openPostcode}
-                          className="adm-input cursor-pointer !bg-[#f8f9f5]"
-                          placeholder="기본 주소 (우편번호 검색)"
-                        />
+                        <div className="grid grid-cols-[110px_1fr] gap-2">
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            maxLength={5}
+                            value={editData.zipCode || ''}
+                            onChange={(e) =>
+                              setEditData({
+                                ...editData,
+                                zipCode: e.target.value.replace(/\D/g, '').slice(0, 5),
+                              })
+                            }
+                            className="adm-input font-mono text-center"
+                            placeholder="우편번호"
+                          />
+                          <input
+                            type="text"
+                            value={editData.address || ''}
+                            readOnly
+                            onClick={openPostcode}
+                            className="adm-input cursor-pointer !bg-[#f8f9f5]"
+                            placeholder="기본 주소 (우편번호 검색)"
+                          />
+                        </div>
                         <input
                           type="text"
                           value={editData.detailAddress || ''}
@@ -3211,8 +3239,8 @@ export default function LgCustomerManagement({
                         value={registerForm.birth}
                         onChange={(e) => setRegisterForm({ ...registerForm, birth: formatBirthDate(e.target.value) })}
                         className="adm-input font-mono"
-                        placeholder="YY-MM-DD"
-                        maxLength={8}
+                        placeholder="YYMMDD"
+                        maxLength={6}
                       />
                     </div>
 
@@ -3239,14 +3267,30 @@ export default function LgCustomerManagement({
                           주소 검색
                         </button>
                       </div>
-                      <input
-                        type="text"
-                        value={registerForm.address}
-                        readOnly
-                        onClick={openRegisterPostcode}
-                        className="adm-input cursor-pointer !bg-[#f8f9f5]"
-                        placeholder="주소 검색을 클릭해주세요"
-                      />
+                      <div className="grid grid-cols-[110px_1fr] gap-2">
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          maxLength={5}
+                          value={registerForm.zipCode || ''}
+                          onChange={(e) =>
+                            setRegisterForm({
+                              ...registerForm,
+                              zipCode: e.target.value.replace(/\D/g, '').slice(0, 5),
+                            })
+                          }
+                          className="adm-input font-mono text-center"
+                          placeholder="우편번호"
+                        />
+                        <input
+                          type="text"
+                          value={registerForm.address}
+                          readOnly
+                          onClick={openRegisterPostcode}
+                          className="adm-input cursor-pointer !bg-[#f8f9f5]"
+                          placeholder="주소 검색을 클릭해주세요"
+                        />
+                      </div>
                       <input
                         type="text"
                         value={registerForm.detailAddress}

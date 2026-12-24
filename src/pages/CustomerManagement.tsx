@@ -25,6 +25,7 @@ import { api } from '../../convex/_generated/api';
 import { LG_OFFICIAL_PRODUCTS } from '../data/lgCareProducts';
 import { getCustomerInflow, getCustomerTrafficDetail, INFLOW_META, InflowType } from '../utils/inflow';
 import DaangnLeadModal from '../components/DaangnLeadModal';
+import BsonSubmitModal from '../components/BsonSubmitModal';
 import LgDiscountInviteSmsModal, { LgDiscountSmsCell, formatSmsSentShort } from '../components/LgDiscountInviteSmsModal';
 import {
   syncCustomersToGoogleContacts,
@@ -101,9 +102,11 @@ const getFilterDateRange = (filter: string, customStart?: string, customEnd?: st
 export default function CustomerManagement({
   channelId,
   userType = 'admin',
+  adminToken,
 }: {
   channelId?: string;
   userType?: 'admin' | 'channel' | 'head_office';
+  adminToken?: string;
 }) {
   const isMasterAdmin = userType === 'admin' && !channelId;
   const nowTick = useNowTick(60_000);
@@ -146,8 +149,10 @@ export default function CustomerManagement({
     account: '',
     appliance: '',
     supplier: 'BSON',
+    lgSubscribeConsult: '',
     birth: '',
     gender: '',
+    zipCode: '',
     address: '',
     detailAddress: '',
   });
@@ -179,6 +184,7 @@ export default function CustomerManagement({
   const sendCustomGuideSms = useAction(api.sms.sendCustomGuideSms);
   const retrySmsLog = useAction(api.sms.retrySmsLog);
   const scrapeLgCareProductAction = useAction(api.crawler.scrapeLgCareProduct);
+  const syncBsonStatusesAction = useAction(api.bson.syncStatuses);
   const markInboundRead = useMutation(api.sms.markInboundRead);
   const unreadSmsCounts = useQuery(api.sms.getUnreadInboundCounts) ?? {};
   const latestSmsMap = (useQuery(api.sms.getLatestSmsByInquiry) ?? {}) as Record<string, LatestSmsSummary>;
@@ -193,6 +199,8 @@ export default function CustomerManagement({
   const [expandedSmsLogId, setExpandedSmsLogId] = useState<string | null>(null);
   const [retryingSmsLogId, setRetryingSmsLogId] = useState<string | null>(null);
   const [discountSmsTarget, setDiscountSmsTarget] = useState<any>(null);
+  const [bsonTarget, setBsonTarget] = useState<any>(null);
+  const [isSyncingBson, setIsSyncingBson] = useState(false);
   const chatScrollRef = useRef<HTMLDivElement | null>(null);
 
   const smsLogs = useQuery(
@@ -226,7 +234,7 @@ export default function CustomerManagement({
   useEffect(() => {
     const handleEscape = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.isComposing) return;
-      if (discountSmsTarget || isDaangnModalOpen) return;
+      if (discountSmsTarget || isDaangnModalOpen || bsonTarget) return;
       if (isRegisterModalOpen) {
         e.preventDefault();
         setIsRegisterModalOpen(false);
@@ -239,7 +247,7 @@ export default function CustomerManagement({
     };
     window.addEventListener('keydown', handleEscape);
     return () => window.removeEventListener('keydown', handleEscape);
-  }, [discountSmsTarget, isDaangnModalOpen, isRegisterModalOpen, selectedCustomer]);
+  }, [discountSmsTarget, isDaangnModalOpen, bsonTarget, isRegisterModalOpen, selectedCustomer]);
 
   const handleSendQuickReply = async () => {
     if (!selectedCustomer) return;
@@ -411,12 +419,82 @@ export default function CustomerManagement({
     } catch (e) {}
   };
 
+  const findProductSupplier = (applianceText?: string, productNameText?: string): string | null => {
+    const cleanApp = applianceText && applianceText !== '-' ? applianceText.trim() : '';
+    const cleanProd = productNameText && productNameText !== '-' ? productNameText.trim() : '';
+    const combinedText = `${cleanApp} ${cleanProd}`.trim();
+    if (!allProducts || allProducts.length === 0 || !combinedText) return null;
+
+    // Prioritize products belonging to the customer's selected plan when the same model exists in multiple plans
+    const matchedPlan = cleanProd ? allPlans?.find((pl) => pl.name === cleanProd) : undefined;
+    const pools = matchedPlan
+      ? [
+          allProducts.filter((p) => p.planId === matchedPlan.numericId),
+          allProducts.filter((p) => p.planId !== matchedPlan.numericId),
+        ]
+      : [allProducts];
+
+    const cleanCombined = combinedText.toUpperCase().replace(/\s+/g, '');
+
+    for (const pool of pools) {
+      if (pool.length === 0) continue;
+
+      let matched = pool.find((p) => {
+        if (!p.model) return false;
+        const cleanModel = p.model.toUpperCase().replace(/\s+/g, '');
+        return cleanModel.length >= 3 && cleanCombined.includes(cleanModel);
+      });
+
+      if (!matched) {
+        matched = pool.find((p) => {
+          if (!p.name) return false;
+          const cleanName = p.name.trim();
+          return (
+            cleanName.length >= 3 &&
+            (combinedText.includes(cleanName) || cleanName.includes(combinedText))
+          );
+        });
+      }
+
+      if (!matched) {
+        matched = pool.find((p) => {
+          const fullTitle = `${p.brand} ${p.name}`.trim();
+          return (
+            fullTitle.length >= 3 &&
+            (combinedText.includes(fullTitle) || fullTitle.includes(combinedText))
+          );
+        });
+      }
+
+      if (matched) {
+        const supplierValue = (matched as any).supplier || matched.supplyPrice;
+        if (supplierValue && String(supplierValue).trim()) {
+          return String(supplierValue).trim();
+        }
+      }
+    }
+
+    return null;
+  };
+
   const getSupplier = (customer: any): string => {
+    const productNameText = customer.productName && customer.productName !== '-' ? customer.productName.trim() : '';
+    const applianceText = customer.appliance && customer.appliance !== '-' ? customer.appliance.trim() : '';
+
+    // 1. Always prioritize the supplier registered on the matched product in ProductManagement
+    //    (unless the inquiry has already been submitted to BS-ON).
+    if (!customer.bsonSubmittedAt) {
+      const productSupplier = findProductSupplier(applianceText, productNameText);
+      if (productSupplier) {
+        return productSupplier;
+      }
+    }
+
+    // 2. Fallback to explicitly stored supplier on the inquiry
     if (customer.supplier && String(customer.supplier).trim() !== '' && customer.supplier !== '-') {
       return String(customer.supplier).trim();
     }
 
-    const productNameText = customer.productName && customer.productName !== '-' ? customer.productName.trim() : '';
     const isGeneralCombined =
       productNameText.includes('리빙144') ||
       productNameText.includes('스페셜299') ||
@@ -432,38 +510,10 @@ export default function CustomerManagement({
         customer.productName?.includes('할인코드') ||
         customer.appliance?.includes('할인코드'));
 
-    const applianceText = customer.appliance && customer.appliance !== '-' ? customer.appliance.trim() : '';
-    const combinedText = `${applianceText} ${productNameText}`.trim();
-
-    if (allProducts && allProducts.length > 0 && combinedText) {
-      const cleanCombined = combinedText.toUpperCase().replace(/\s+/g, '');
-
-      let matched = allProducts.find((p) => {
-        if (!p.model) return false;
-        const cleanModel = p.model.toUpperCase().replace(/\s+/g, '');
-        return cleanModel.length >= 3 && cleanCombined.includes(cleanModel);
-      });
-
-      if (!matched) {
-        matched = allProducts.find((p) => {
-          if (!p.name) return false;
-          const cleanName = p.name.trim();
-          return cleanName.length >= 3 && (combinedText.includes(cleanName) || cleanName.includes(combinedText));
-        });
-      }
-
-      if (!matched) {
-        matched = allProducts.find((p) => {
-          const fullTitle = `${p.brand} ${p.name}`.trim();
-          return fullTitle.length >= 3 && (combinedText.includes(fullTitle) || fullTitle.includes(combinedText));
-        });
-      }
-
-      if (matched) {
-        const supplierValue = (matched as any).supplier || matched.supplyPrice;
-        if (supplierValue && String(supplierValue).trim()) {
-          return String(supplierValue).trim();
-        }
+    if (customer.bsonSubmittedAt) {
+      const productSupplier = findProductSupplier(applianceText, productNameText);
+      if (productSupplier) {
+        return productSupplier;
       }
     }
 
@@ -563,12 +613,18 @@ export default function CustomerManagement({
         initialAppliance = initialAppliance.replace(/\s*\[효원상조\s*\d+구좌\s*결합[^\]]*\]/g, '').trim();
       }
 
+      const matchedProductSupplier = !selectedCustomer.bsonSubmittedAt
+        ? findProductSupplier(initialAppliance, resolvedCategoryName || selectedCustomer.productName)
+        : null;
       const autoSupplier = getSupplier({
         ...selectedCustomer,
         productName: resolvedCategoryName || selectedCustomer.productName,
         appliance: initialAppliance,
       });
-      const initialSupplier = selectedCustomer.supplier || (autoSupplier !== '-' ? autoSupplier : 'BSON');
+      const initialSupplier =
+        matchedProductSupplier ||
+        selectedCustomer.supplier ||
+        (autoSupplier !== '-' ? autoSupplier : 'BSON');
 
       setEditData({
         ...selectedCustomer,
@@ -577,6 +633,7 @@ export default function CustomerManagement({
             ? '본사'
             : selectedCustomer.channelId,
         phone: formatPhoneNumber(selectedCustomer.phone || ''),
+        birth: String(selectedCustomer.birth || '').replace(/\D/g, '').slice(0, 6),
         newRegDate:
           selectedCustomer.newRegDate ||
           new Date(selectedCustomer.createdAt + 9 * 60 * 60 * 1000).toISOString().split('T')[0],
@@ -613,6 +670,7 @@ export default function CustomerManagement({
 
         setEditData((prev: any) => ({
           ...prev,
+          zipCode: String(data.zonecode || '').trim(),
           address: fullAddr,
         }));
       },
@@ -639,6 +697,7 @@ export default function CustomerManagement({
 
         setRegisterForm((prev: any) => ({
           ...prev,
+          zipCode: String(data.zonecode || '').trim(),
           address: fullAddr,
         }));
       },
@@ -646,10 +705,7 @@ export default function CustomerManagement({
   };
 
   const formatBirthDate = (value: string) => {
-    const numbers = value.replace(/[^\d]/g, '');
-    if (numbers.length <= 4) return numbers;
-    if (numbers.length <= 6) return `${numbers.slice(0, 2)}-${numbers.slice(2)}`;
-    return `${numbers.slice(0, 2)}-${numbers.slice(2, 4)}-${numbers.slice(4, 6)}`;
+    return value.replace(/[^\d]/g, '').slice(0, 6);
   };
 
   const handleAddToList = () => {
@@ -663,8 +719,10 @@ export default function CustomerManagement({
         account: '',
         appliance: '',
         supplier: 'BSON',
+        lgSubscribeConsult: '',
         birth: '',
         gender: '',
+        zipCode: '',
         address: '',
         detailAddress: '',
       });
@@ -806,7 +864,7 @@ export default function CustomerManagement({
     if (!selectedCustomer) return;
     try {
       const allowedFields = [
-        'name', 'phone', 'gender', 'birth', 'address', 'detailAddress',
+        'name', 'phone', 'gender', 'birth', 'zipCode', 'address', 'detailAddress',
         'newRegDate', 'cardPaymentDate', 'purchaseConsentDate', 'sangjoContractDate',
         'rentalContractDate', 'cancelDate', 'terminationDate', 'deliveryDate',
         'consentStatus', 'consentFileUrl', 'consentSentDate', 'note',
@@ -908,6 +966,20 @@ export default function CustomerManagement({
     }
   };
 
+  const BSON_STATUS_DEFAULTS: Record<string, { bg: string; text: string }> = {
+    '렌탈진행': { bg: '#E8F3FF', text: '#1D569E' },
+    '간편중단': { bg: '#F4F5F7', text: '#5F6672' },
+    '렌탈(1차완료)': { bg: '#E7F3FF', text: '#1E5288' },
+    '렌탈취소': { bg: '#FFF0F0', text: '#B42318' },
+    '상조(출금전)': { bg: '#FFF8E1', text: '#8C5B00' },
+    '상조(출금완료)': { bg: '#E7F9F3', text: '#156A48' },
+    '렌탈(2차완료)': { bg: '#E4F4ED', text: '#185E45' },
+    '렌탈(2차보류)': { bg: '#F5F0FF', text: '#5E35B1' },
+    '상조해피콜完': { bg: '#E3F6F5', text: '#155E63' },
+    '배송요청': { bg: '#EEF2FF', text: '#3730A3' },
+    '배송완료': { bg: '#DCFCE7', text: '#166534' },
+  };
+
   const getStatusStyle = (statusName: string) => {
     const statusSetting = settings?.statuses?.find((s: any) => s.name === statusName);
     if (statusSetting && statusSetting.color) {
@@ -924,6 +996,9 @@ export default function CustomerManagement({
         textColor = '#263d36';
       }
       return { bg: hex, text: textColor };
+    }
+    if (BSON_STATUS_DEFAULTS[statusName]) {
+      return BSON_STATUS_DEFAULTS[statusName];
     }
     return { bg: '#f0f2ed', text: '#5c6b5b' };
   };
@@ -961,11 +1036,18 @@ export default function CustomerManagement({
     return result;
   };
 
-  const usedStatuses = settings?.statuses?.filter((s: any) => s.isUsed) || [
-    { name: '대기', isUsed: true },
-    { name: '상담완료', isUsed: true },
-    { name: '거절', isUsed: true },
-  ];
+  const usedStatuses = useMemo(() => {
+    const base = settings?.statuses?.filter((s: any) => s.isUsed) || [
+      { name: '대기', isUsed: true },
+      { name: '상담완료', isUsed: true },
+      { name: '거절', isUsed: true },
+    ];
+    const existingNames = new Set(base.map((s: any) => s.name));
+    const extras = Object.keys(BSON_STATUS_DEFAULTS)
+      .filter((name) => !existingNames.has(name))
+      .map((name) => ({ name, isUsed: true, color: BSON_STATUS_DEFAULTS[name].bg }));
+    return [...base, ...extras];
+  }, [settings?.statuses]);
 
   const summaryStats = useMemo(() => {
     const list = nonLgInquiries || [];
@@ -1121,6 +1203,37 @@ export default function CustomerManagement({
                   : '구글 주소록 자동 등록'}
             </span>
           </button>
+          {isMasterAdmin && adminToken && (
+            <button
+              type="button"
+              disabled={isSyncingBson}
+              onClick={async () => {
+                setIsSyncingBson(true);
+                try {
+                  const res = await syncBsonStatusesAction({ adminToken });
+                  if (res.ok) {
+                    alert(
+                      `비에스온 상태 동기화가 완료되었습니다.\n\n` +
+                        `• 조회 건수: ${res.totalFetched}건\n` +
+                        `• 매칭 갱신: ${res.matchedCount}건\n` +
+                        `• 상태 변경: ${res.statusChangedCount}건`
+                    );
+                  } else {
+                    alert(res.error || '비에스온 상태 동기화에 실패했습니다.');
+                  }
+                } catch (err: any) {
+                  alert(`비에스온 동기화 오류: ${err?.message || '알 수 없는 오류'}`);
+                } finally {
+                  setIsSyncingBson(false);
+                }
+              }}
+              className="adm-btn sage"
+              title="비에스온 실적조회 상태를 즉시 가져와 반영합니다 (5분마다 자동 동기화)"
+            >
+              <RefreshCw className={isSyncingBson ? 'animate-spin' : ''} />
+              <span>{isSyncingBson ? 'BS 동기화 중...' : 'BS 상태 동기화'}</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setIsDaangnModalOpen(true)}
@@ -1671,9 +1784,22 @@ export default function CustomerManagement({
                               LG10% 희망
                             </span>
                           )}
+                          {customer.lgSubscribeConsult === '아니오' && (
+                            <span className="px-1.5 py-0.5 rounded bg-[#f1f3f0] text-[#6d7871] text-[10px] font-bold whitespace-nowrap">
+                              LG10% 미희망
+                            </span>
+                          )}
                           {customer.lgSubscribeStatus && (
                             <span className="px-1.5 py-0.5 rounded bg-[#e8f1fb] text-[#1f5c99] text-[10px] font-bold whitespace-nowrap">
                               {customer.lgSubscribeStatus}
+                            </span>
+                          )}
+                          {customer.bsonSubmittedAt && (
+                            <span
+                              className="px-1.5 py-0.5 rounded bg-[#e8f5ef] text-[#1a6249] text-[10px] font-bold whitespace-nowrap"
+                              title={`BS전산 접수됨 · ${customer.bsonProductName || ''}`}
+                            >
+                              BS접수완료
                             </span>
                           )}
                         </div>
@@ -1701,12 +1827,23 @@ export default function CustomerManagement({
                         <div className="min-w-0">
                           {latestMemo ? (
                             <>
-                              <div className="adm-ref-feed-text" title={latestMemo.memo}>
-                                {latestMemo.memo}
+                              <div
+                                className="adm-ref-feed-text"
+                                title={
+                                  String(latestMemo.memo || '').startsWith('[BS전산 자동동기화]')
+                                    ? 'BS전산 확인 및 반영 완료'
+                                    : latestMemo.memo
+                                }
+                              >
+                                {String(latestMemo.memo || '').startsWith('[BS전산 자동동기화]')
+                                  ? 'BS전산 확인 및 반영 완료'
+                                  : latestMemo.memo}
                               </div>
                               <div className="adm-ref-feed-sub truncate">
                                 {latestMemo.date}
-                                {latestMemo.writer ? ` · ${latestMemo.writer}` : ''}
+                                {latestMemo.writer && latestMemo.writer !== 'BS-ON 자동연동'
+                                  ? ` · ${latestMemo.writer}`
+                                  : ''}
                                 {memoList.length > 1 ? ` (총 ${memoList.length}건)` : ''}
                               </div>
                             </>
@@ -1763,13 +1900,24 @@ export default function CustomerManagement({
                           compact
                           hideMeta
                         />
-                        <button
-                          type="button"
-                          onClick={() => setSelectedCustomer(customer)}
-                          className="adm-ref-detail-btn"
-                        >
-                          상세보기
-                        </button>
+                        {isMasterAdmin && adminToken && (
+                          <button
+                            type="button"
+                            onClick={() => setBsonTarget(customer)}
+                            className={`inline-flex items-center gap-1 h-[28px] px-2.5 rounded-[6px] text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap border ${
+                              customer.bsonSubmittedAt
+                                ? 'bg-[#e8f5ef] border-[#b7dccb] text-[#1a6249] hover:bg-[#d8efe4]'
+                                : 'bg-[#295e52] border-[#295e52] text-white hover:bg-[#1f4a40]'
+                            }`}
+                            title={
+                              customer.bsonSubmittedAt
+                                ? `BS전산 접수 완료 (${customer.bsonProductName || ''}) - 클릭하여 확인/재접수`
+                                : 'BS전산 접수 미리보기 및 알림톡 발송'
+                            }
+                          >
+                            {customer.bsonSubmittedAt ? '● BS접수' : 'BS접수'}
+                          </button>
+                        )}
                       </div>
 
                       <div className="adm-ref-right-sub">
@@ -2027,8 +2175,10 @@ export default function CustomerManagement({
                         <label>생년월일 (6자리)</label>
                         <input
                           type="text"
+                          inputMode="numeric"
+                          maxLength={6}
                           value={editData.birth || ''}
-                          onChange={(e) => setEditData({ ...editData, birth: e.target.value })}
+                          onChange={(e) => setEditData({ ...editData, birth: formatBirthDate(e.target.value) })}
                           className="adm-input font-mono"
                           placeholder="YYMMDD"
                         />
@@ -2064,14 +2214,30 @@ export default function CustomerManagement({
                             우편번호 검색
                           </button>
                         </div>
-                        <input
-                          type="text"
-                          value={editData.address || ''}
-                          readOnly
-                          onClick={openPostcode}
-                          className="adm-input cursor-pointer !bg-[#f8f9f5]"
-                          placeholder="우편번호 검색을 클릭해 기본 주소를 선택하세요"
-                        />
+                        <div className="grid grid-cols-[110px_1fr] gap-2">
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            maxLength={5}
+                            value={editData.zipCode || ''}
+                            onChange={(e) =>
+                              setEditData({
+                                ...editData,
+                                zipCode: e.target.value.replace(/\D/g, '').slice(0, 5),
+                              })
+                            }
+                            className="adm-input font-mono text-center"
+                            placeholder="우편번호"
+                          />
+                          <input
+                            type="text"
+                            value={editData.address || ''}
+                            readOnly
+                            onClick={openPostcode}
+                            className="adm-input cursor-pointer !bg-[#f8f9f5]"
+                            placeholder="우편번호 검색을 클릭해 기본 주소를 선택하세요"
+                          />
+                        </div>
                         <input
                           type="text"
                           value={editData.detailAddress || ''}
@@ -2287,15 +2453,9 @@ export default function CustomerManagement({
                             const val = e.target.value;
                             let newSupplier = editData.supplier;
                             if (val) {
-                              const found = allProducts?.find(
-                                (p) =>
-                                  `${p.name} (${p.model})` === val ||
-                                  p.model === val ||
-                                  `${p.brand} ${p.name} (${p.model})` === val
-                              );
-                              if (found) {
-                                const supp = (found as any).supplier || found.supplyPrice;
-                                if (supp) newSupplier = String(supp).trim();
+                              const matchedSupp = findProductSupplier(val, editData.productName);
+                              if (matchedSupp) {
+                                newSupplier = matchedSupp;
                               } else if (val.includes('LG') || editData.productName?.includes('LG')) {
                                 newSupplier = 'TU';
                               }
@@ -2761,9 +2921,15 @@ export default function CustomerManagement({
                               <span className="adm-pill green">{history.status}</span>
                               <span className="font-mono text-[11px] text-[#86918a]">{history.date}</span>
                             </div>
-                            <p className="text-[12.5px] text-[#263d36] break-all">{history.memo}</p>
+                            <p className="text-[12.5px] text-[#263d36] break-all">
+                              {String(history.memo || '').startsWith('[BS전산 자동동기화]')
+                                ? 'BS전산 확인 및 반영 완료'
+                                : history.memo}
+                            </p>
                           </div>
-                          {history.writer && <span className="adm-pill gray shrink-0">{history.writer}</span>}
+                          {history.writer && history.writer !== 'BS-ON 자동연동' && (
+                            <span className="adm-pill gray shrink-0">{history.writer}</span>
+                          )}
                         </div>
                       ))}
                     </div>
@@ -2872,8 +3038,8 @@ export default function CustomerManagement({
                         value={registerForm.birth}
                         onChange={(e) => setRegisterForm({ ...registerForm, birth: formatBirthDate(e.target.value) })}
                         className="adm-input font-mono"
-                        placeholder="YY-MM-DD"
-                        maxLength={8}
+                        placeholder="YYMMDD"
+                        maxLength={6}
                       />
                     </div>
 
@@ -2900,14 +3066,30 @@ export default function CustomerManagement({
                           주소 검색
                         </button>
                       </div>
-                      <input
-                        type="text"
-                        value={registerForm.address}
-                        readOnly
-                        onClick={openRegisterPostcode}
-                        className="adm-input cursor-pointer !bg-[#f8f9f5]"
-                        placeholder="주소 검색 버튼을 클릭해주세요"
-                      />
+                      <div className="grid grid-cols-[110px_1fr] gap-2">
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          maxLength={5}
+                          value={registerForm.zipCode || ''}
+                          onChange={(e) =>
+                            setRegisterForm({
+                              ...registerForm,
+                              zipCode: e.target.value.replace(/\D/g, '').slice(0, 5),
+                            })
+                          }
+                          className="adm-input font-mono text-center"
+                          placeholder="우편번호"
+                        />
+                        <input
+                          type="text"
+                          value={registerForm.address}
+                          readOnly
+                          onClick={openRegisterPostcode}
+                          className="adm-input cursor-pointer !bg-[#f8f9f5]"
+                          placeholder="주소 검색 버튼을 클릭해주세요"
+                        />
+                      </div>
                       <input
                         type="text"
                         value={registerForm.detailAddress}
@@ -2998,15 +3180,9 @@ export default function CustomerManagement({
                           const appVal = e.target.value;
                           let newSupplier = registerForm.supplier;
                           if (appVal) {
-                            const found = allProducts?.find(
-                              (p) =>
-                                `${p.name} (${p.model})` === appVal ||
-                                p.model === appVal ||
-                                `${p.brand} ${p.name} (${p.model})` === appVal
-                            );
-                            if (found) {
-                              const supp = (found as any).supplier || found.supplyPrice;
-                              if (supp) newSupplier = String(supp).trim();
+                            const matchedSupp = findProductSupplier(appVal, registerForm.productName);
+                            if (matchedSupp) {
+                              newSupplier = matchedSupp;
                             } else if (appVal.includes('LG') || registerForm.productName?.includes('LG')) {
                               newSupplier = 'TU';
                             }
@@ -3050,6 +3226,27 @@ export default function CustomerManagement({
                         )}
                       </select>
                     </div>
+                    <div className="adm-field full">
+                      <label>LG구독 10% 할인 여부</label>
+                      <div className="adm-segmented w-full">
+                        {[
+                          { label: '해당없음', value: '' },
+                          { label: '네 (희망)', value: '네' },
+                          { label: '아니오', value: '아니오' },
+                        ].map((opt) => (
+                          <button
+                            key={opt.label}
+                            type="button"
+                            onClick={() =>
+                              setRegisterForm({ ...registerForm, lgSubscribeConsult: opt.value })
+                            }
+                            className={`flex-1 justify-center ${(registerForm.lgSubscribeConsult || '') === opt.value ? 'active' : ''}`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
                   </div>
 
                   <button type="button" onClick={handleAddToList} className="adm-btn sage w-full">
@@ -3090,6 +3287,16 @@ export default function CustomerManagement({
                             {item.appliance && (
                               <span className="adm-pill teal truncate max-w-[180px]">{item.appliance}</span>
                             )}
+                            {item.lgSubscribeConsult === '네' && (
+                              <span className="px-1.5 py-0.5 rounded bg-[#f0ecfb] text-[#6d3fb3] text-[10px] font-bold whitespace-nowrap">
+                                LG10% 희망
+                              </span>
+                            )}
+                            {item.lgSubscribeConsult === '아니오' && (
+                              <span className="px-1.5 py-0.5 rounded bg-[#f1f3f0] text-[#6d7871] text-[10px] font-bold whitespace-nowrap">
+                                LG10% 미희망
+                              </span>
+                            )}
                           </div>
                         </div>
                       ))
@@ -3127,6 +3334,15 @@ export default function CustomerManagement({
         }
         onClose={() => setDiscountSmsTarget(null)}
       />
+
+      {bsonTarget && isMasterAdmin && adminToken && (
+        <BsonSubmitModal
+          customer={bsonTarget}
+          adminToken={adminToken}
+          writerName="총괄관리자"
+          onClose={() => setBsonTarget(null)}
+        />
+      )}
     </div>
   );
 }

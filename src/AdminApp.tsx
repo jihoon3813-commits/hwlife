@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useConvex, useQuery } from 'convex/react';
+import { getFunctionName } from 'convex/server';
 import { api } from '../convex/_generated/api';
 import './styles/admin-theme.css';
 import AdminLogin from './components/AdminLogin';
@@ -23,6 +24,113 @@ import SEO from './components/SEO';
 import { useAutoUpdateReload } from './hooks/useAutoUpdateReload';
 
 const ACTIVE_MENU_KEY = 'admin_active_menu';
+const SESSION_VERIFY_HTTP_TIMEOUT_MS = 5000;
+const SESSION_VERIFY_WS_TIMEOUT_MS = 3500;
+const SESSION_SLOW_HINT_MS = 3000;
+
+async function queryViaHttp<T>(
+  convexUrl: string,
+  path: string,
+  args: Record<string, unknown>,
+  timeoutMs: number,
+  signal?: AbortSignal
+): Promise<T> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  const onAbort = () => controller.abort();
+  signal?.addEventListener('abort', onAbort, { once: true });
+
+  try {
+    const res = await fetch(`${convexUrl.replace(/\/$/, '')}/api/query`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path, args, format: 'json' }),
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}`);
+    }
+    const payload = await res.json();
+    if (payload?.status === 'success') {
+      return payload.value as T;
+    }
+    throw new Error(payload?.errorMessage || '세션 검증 응답이 올바르지 않습니다.');
+  } finally {
+    window.clearTimeout(timer);
+    signal?.removeEventListener('abort', onAbort);
+  }
+}
+
+async function queryWatchWithTimeout<T>(
+  convex: ReturnType<typeof useConvex>,
+  queryRef: any,
+  args: Record<string, unknown>,
+  timeoutMs: number,
+  signal?: AbortSignal
+): Promise<T> {
+  const watch = convex.watchQuery(queryRef, args);
+  const existingResult = watch.localQueryResult();
+  if (existingResult !== undefined) {
+    return existingResult as T;
+  }
+
+  return await new Promise<T>((resolve, reject) => {
+    let settled = false;
+    let unsubscribe = () => {};
+
+    const cleanup = () => {
+      window.clearTimeout(timer);
+      signal?.removeEventListener('abort', onAbort);
+      unsubscribe();
+    };
+
+    const onAbort = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(new DOMException('Aborted', 'AbortError'));
+    };
+
+    const timer = window.setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(new Error('세션 확인 요청 시간이 초과되었습니다.'));
+    }, timeoutMs);
+
+    if (signal?.aborted) {
+      onAbort();
+      return;
+    }
+    signal?.addEventListener('abort', onAbort, { once: true });
+
+    unsubscribe = watch.onUpdate(() => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      try {
+        resolve(watch.localQueryResult() as T);
+      } catch (err) {
+        reject(err);
+      }
+    });
+  });
+}
+
+async function verifySessionQuery<T>(
+  convex: ReturnType<typeof useConvex>,
+  queryRef: any,
+  args: Record<string, unknown>,
+  signal?: AbortSignal
+): Promise<T> {
+  const path = getFunctionName(queryRef);
+  try {
+    return await queryViaHttp<T>(convex.url, path, args, SESSION_VERIFY_HTTP_TIMEOUT_MS, signal);
+  } catch (httpErr) {
+    if (signal?.aborted) throw httpErr;
+    return await queryWatchWithTimeout<T>(convex, queryRef, args, SESSION_VERIFY_WS_TIMEOUT_MS, signal);
+  }
+}
 
 function readSavedActiveMenu(fallback: string): string {
   try {
@@ -73,6 +181,18 @@ export default function AdminApp() {
   const [proxyMasterToken, setProxyMasterToken] = useState<string | null>(null);
   const [authError, setAuthError] = useState<string>('');
   const [isInitialized, setIsInitialized] = useState(false);
+  const [sessionCheckDelayed, setSessionCheckDelayed] = useState(false);
+
+  const handleResetSession = useCallback(() => {
+    localStorage.removeItem('admin_user');
+    sessionStorage.removeItem('admin_proxy_user');
+    stripProxyParamsFromUrl();
+    setProxyMasterToken(null);
+    setAuthError('세션을 초기화했습니다. 다시 로그인해 주세요.');
+    setUser(null);
+    setSessionCheckDelayed(false);
+    setIsInitialized(true);
+  }, []);
 
   const handleLogout = useCallback(async () => {
     const tokenToRevoke = user?.type === 'admin' ? user?.adminToken : null;
@@ -95,6 +215,12 @@ export default function AdminApp() {
 
   useEffect(() => {
     let cancelled = false;
+    const abortController = new AbortController();
+    const slowTimer = window.setTimeout(() => {
+      if (!cancelled) {
+        setSessionCheckDelayed(true);
+      }
+    }, SESSION_SLOW_HINT_MS);
 
     const initSession = async () => {
       try {
@@ -115,16 +241,30 @@ export default function AdminApp() {
             return;
           }
 
-          const proxyCheck = await convex.query(api.adminAuth.verifyProxyAccess, {
-            adminToken: masterToken,
-            subdomain: proxySubdomain,
-          });
+          const proxyCheck = await verifySessionQuery<{
+            valid: boolean;
+            subdomain?: string;
+            channelName?: string;
+          }>(
+            convex,
+            api.adminAuth.verifyProxyAccess,
+            {
+              adminToken: masterToken,
+              subdomain: proxySubdomain,
+            },
+            abortController.signal
+          );
           if (cancelled) return;
 
           if (!proxyCheck?.valid) {
-            const sessionCheck = await convex.query(api.adminAuth.verifyMasterAdminSession, {
-              adminToken: masterToken,
-            });
+            const sessionCheck = await verifySessionQuery<{ valid: boolean }>(
+              convex,
+              api.adminAuth.verifyMasterAdminSession,
+              {
+                adminToken: masterToken,
+              },
+              abortController.signal
+            );
             if (cancelled) return;
 
             sessionStorage.removeItem('admin_proxy_user');
@@ -170,16 +310,30 @@ export default function AdminApp() {
             return;
           }
 
-          const proxyCheck = await convex.query(api.adminAuth.verifyProxyAccess, {
-            adminToken: masterToken,
-            subdomain: parsedProxy.subdomain,
-          });
+          const proxyCheck = await verifySessionQuery<{
+            valid: boolean;
+            subdomain?: string;
+            channelName?: string;
+          }>(
+            convex,
+            api.adminAuth.verifyProxyAccess,
+            {
+              adminToken: masterToken,
+              subdomain: parsedProxy.subdomain,
+            },
+            abortController.signal
+          );
           if (cancelled) return;
 
           if (!proxyCheck?.valid) {
-            const sessionCheck = await convex.query(api.adminAuth.verifyMasterAdminSession, {
-              adminToken: masterToken,
-            });
+            const sessionCheck = await verifySessionQuery<{ valid: boolean }>(
+              convex,
+              api.adminAuth.verifyMasterAdminSession,
+              {
+                adminToken: masterToken,
+              },
+              abortController.signal
+            );
             if (cancelled) return;
 
             sessionStorage.removeItem('admin_proxy_user');
@@ -212,12 +366,17 @@ export default function AdminApp() {
         if (saved && saved !== 'undefined' && saved !== 'null') {
           const parsedUser = JSON.parse(saved);
           if (parsedUser?.type === 'admin') {
-            if (!parsedUser?.adminToken) {
+            if (typeof parsedUser?.adminToken !== 'string' || !parsedUser.adminToken.trim()) {
               localStorage.removeItem('admin_user');
             } else {
-              const verification = await convex.query(api.adminAuth.verifyMasterAdminSession, {
-                adminToken: parsedUser.adminToken,
-              });
+              const verification = await verifySessionQuery<{ valid: boolean }>(
+                convex,
+                api.adminAuth.verifyMasterAdminSession,
+                {
+                  adminToken: parsedUser.adminToken,
+                },
+                abortController.signal
+              );
               if (cancelled) return;
 
               if (verification?.valid) {
@@ -238,19 +397,22 @@ export default function AdminApp() {
           setIsInitialized(true);
         }
       } catch (e) {
+        if (cancelled) return;
         console.error('Admin session initialization error:', e);
         sessionStorage.removeItem('admin_proxy_user');
-        if (!cancelled) {
-          setAuthError('세션 확인 중 오류가 발생했습니다. 다시 로그인해 주세요.');
-          setUser(null);
-          setIsInitialized(true);
-        }
+        setAuthError('세션 확인 중 오류가 발생했습니다. 다시 로그인해 주세요.');
+        setUser(null);
+        setIsInitialized(true);
+      } finally {
+        window.clearTimeout(slowTimer);
       }
     };
 
     initSession();
     return () => {
       cancelled = true;
+      abortController.abort();
+      window.clearTimeout(slowTimer);
     };
   }, [convex]);
 
@@ -304,9 +466,23 @@ export default function AdminApp() {
           image="https://hyowon-life.com/admin-og.jpg"
           url="https://hyowon-life.com/admin"
         />
-        <div className="sono-admin-theme h-screen flex flex-col items-center justify-center bg-[#f5f6f3]">
+        <div className="sono-admin-theme h-screen flex flex-col items-center justify-center bg-[#f5f6f3] px-6 text-center">
         <div className="w-9 h-9 border-[3px] border-[#295e52] border-t-transparent rounded-full animate-spin mb-4" />
         <p className="text-[#45554e] text-[13px] font-semibold">워크스페이스 세션을 확인하고 있습니다...</p>
+        {sessionCheckDelayed && (
+          <div className="mt-5 flex flex-col items-center gap-2.5">
+            <p className="text-[#86918a] text-[12px]">
+              응답이 지연되고 있습니다. 잠시 기다리거나 세션을 초기화해 주세요.
+            </p>
+            <button
+              type="button"
+              onClick={handleResetSession}
+              className="px-4 py-2 rounded-[8px] border border-[#dfe5d9] bg-white hover:bg-[#f9faf7] text-[#263d36] text-[12px] font-semibold transition-colors cursor-pointer"
+            >
+              세션 초기화 후 로그인
+            </button>
+          </div>
+        )}
         </div>
       </>
     );
@@ -346,7 +522,13 @@ export default function AdminApp() {
     switch (activeMenu) {
       case 'dashboard':
         if (user.type === 'head_office') {
-          return <CustomerManagement channelId={undefined} userType={user.type} />;
+          return (
+            <CustomerManagement
+              channelId={undefined}
+              userType={user.type}
+              adminToken={user.type === 'admin' ? user.adminToken : undefined}
+            />
+          );
         }
         return (
           <AdminDashboard
@@ -356,7 +538,13 @@ export default function AdminApp() {
           />
         );
       case 'customers':
-        return <CustomerManagement channelId={channelScopeId} userType={user.type} />;
+        return (
+          <CustomerManagement
+            channelId={channelScopeId}
+            userType={user.type}
+            adminToken={user.type === 'admin' ? user.adminToken : undefined}
+          />
+        );
       case 'lg_customers':
         return <LgCustomerManagement channelId={channelScopeId} userType={user.type} />;
       case 'lg_discount_customers':
@@ -416,7 +604,13 @@ export default function AdminApp() {
         if (user.type === ('head_office' as any)) return <CustomerManagement channelId={undefined} userType={user.type} />;
         return <Settings user={user} />;
       default:
-        return <CustomerManagement channelId={channelScopeId} userType={user.type} />;
+        return (
+          <CustomerManagement
+            channelId={channelScopeId}
+            userType={user.type}
+            adminToken={user.type === 'admin' ? user.adminToken : undefined}
+          />
+        );
     }
   };
 

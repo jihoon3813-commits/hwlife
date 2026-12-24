@@ -112,6 +112,7 @@ export default defineSchema({
     // Additional Detail Fields
     gender: v.optional(v.string()),
     birth: v.optional(v.string()),
+    zipCode: v.optional(v.string()),
     address: v.optional(v.string()),
     detailAddress: v.optional(v.string()),
     
@@ -202,6 +203,32 @@ export default defineSchema({
         })
       )
     ),
+    // BS-ON (비에스온) 연동 필드
+    bsonProductCode: v.optional(v.string()),
+    bsonProductName: v.optional(v.string()),
+    bsonRentalFee: v.optional(v.number()),
+    bsonRentalTerm: v.optional(v.number()),
+    bsonAccountCount: v.optional(v.string()),
+    bsonSalesName: v.optional(v.string()),
+    bsonSalesTel: v.optional(v.string()),
+    bsonSubmittedAt: v.optional(v.number()),
+    bsonSubmitResult: v.optional(v.string()), // "SUCCESS" | "FAILED"
+    bsonSubmitMessage: v.optional(v.string()),
+    bsonLastSyncedAt: v.optional(v.number()),
+    bsonLastMappedStatus: v.optional(v.string()),
+    bsonRawStatuses: v.optional(
+      v.object({
+        snjfldsts: v.optional(v.string()),
+        confldsts: v.optional(v.string()),
+        cotprosts: v.optional(v.string()),
+        senusssts: v.optional(v.string()),
+        retprosts: v.optional(v.string()),
+        isprstcde: v.optional(v.string()),
+        sencusfdt: v.optional(v.string()),
+        confldnbr: v.optional(v.string()),
+        reqdt: v.optional(v.string()),
+      })
+    ),
   })
     .index("by_requestKey", ["requestKey"])
     .index("by_name", ["name"])
@@ -264,6 +291,13 @@ export default defineSchema({
     }))),
     googleContacts: v.optional(v.object({
       clientId: v.string(),
+    })),
+    bson: v.optional(v.object({
+      accountId: v.optional(v.string()),
+      password: v.optional(v.string()),
+      defaultSalesName: v.optional(v.string()),
+      defaultSalesTel: v.optional(v.string()),
+      autoSyncEnabled: v.optional(v.boolean()),
     })),
     lgplusRecommendations: v.optional(v.record(v.string(), v.array(v.string()))),
   }),

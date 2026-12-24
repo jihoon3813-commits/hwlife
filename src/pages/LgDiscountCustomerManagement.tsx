@@ -68,8 +68,7 @@ const formatDateTime = (ts?: number): string => {
 
 const formatBirthHyphen = (raw: string): string => {
   const digits = raw.replace(/\D/g, '').slice(0, 8);
-  if (digits.length <= 4) return digits;
-  if (digits.length <= 6) return `${digits.slice(0, 4)}-${digits.slice(4)}`;
+  if (digits.length <= 6) return digits;
   return `${digits.slice(0, 4)}-${digits.slice(4, 6)}-${digits.slice(6)}`;
 };
 
@@ -987,13 +986,6 @@ ${companyPhone ? `문의: 효원상조 ${companyPhone}` : ''}`.trim(),
                           compact
                           hideMeta
                         />
-                        <button
-                          type="button"
-                          onClick={() => setSelectedCustomer(customer)}
-                          className="adm-ref-detail-btn"
-                        >
-                          상세보기
-                        </button>
                       </div>
 
                       <div className="adm-ref-right-sub">

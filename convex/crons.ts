@@ -27,4 +27,12 @@ crons.cron(
   {}
 );
 
+// 매 5분마다 비에스온(BS-ON) 실적조회 상태를 확인해 효원 어드민 상태값에 자동 반영
+crons.interval(
+  "sync bson order statuses",
+  { minutes: 5 },
+  internal.bson.internalSyncStatuses,
+  {}
+);
+
 export default crons;

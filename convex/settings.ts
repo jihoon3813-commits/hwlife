@@ -78,6 +78,15 @@ export const get = query({
     }
     return {
       ...settings,
+      bson: settings.bson
+        ? {
+            accountId: settings.bson.accountId,
+            hasPassword: Boolean(settings.bson.password),
+            defaultSalesName: settings.bson.defaultSalesName,
+            defaultSalesTel: settings.bson.defaultSalesTel,
+            autoSyncEnabled: settings.bson.autoSyncEnabled,
+          }
+        : undefined,
       guideTemplates:
         settings.guideTemplates && settings.guideTemplates.length > 0
           ? settings.guideTemplates
@@ -133,6 +142,13 @@ export const update = mutation({
     googleContacts: v.optional(v.object({
       clientId: v.string(),
     })),
+    bson: v.optional(v.object({
+      accountId: v.optional(v.string()),
+      password: v.optional(v.string()),
+      defaultSalesName: v.optional(v.string()),
+      defaultSalesTel: v.optional(v.string()),
+      autoSyncEnabled: v.optional(v.boolean()),
+    })),
   },
   handler: async (ctx, args) => {
     const existing = await ctx.db.query("settings").first();
@@ -147,6 +163,7 @@ export const update = mutation({
     if (args.staffAccounts !== undefined) data.staffAccounts = args.staffAccounts;
     if (args.guideTemplates !== undefined) data.guideTemplates = args.guideTemplates;
     if (args.googleContacts !== undefined) data.googleContacts = args.googleContacts;
+    if (args.bson !== undefined) data.bson = args.bson;
 
     if (existing) {
       await ctx.db.patch(existing._id, data);
