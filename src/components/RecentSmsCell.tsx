@@ -12,6 +12,7 @@ export interface LatestSmsSummary {
 interface RecentSmsCellProps {
   latestSms?: LatestSmsSummary;
   unreadCount?: number;
+  inline?: boolean;
 }
 
 export function formatSmsShortTime(createdAt: number): string {
@@ -23,8 +24,20 @@ export function formatSmsShortTime(createdAt: number): string {
   return `${mm}.${dd} ${hh}:${min}`;
 }
 
-export const RecentSmsCell: React.FC<RecentSmsCellProps> = ({ latestSms, unreadCount = 0 }) => {
+export const RecentSmsCell: React.FC<RecentSmsCellProps> = ({
+  latestSms,
+  unreadCount = 0,
+  inline = false,
+}) => {
   if (!latestSms) {
+    if (inline) {
+      return (
+        <div className="flex items-center gap-2 text-[11px] text-[#98a39b] min-w-0">
+          <span className="shrink-0 font-semibold text-[#8a968d]">최근 문자</span>
+          <span className="truncate">발송/수신 내역 없음</span>
+        </div>
+      );
+    }
     return <span className="text-[#9ba594] text-[12px]">-</span>;
   }
 
@@ -42,6 +55,29 @@ export const RecentSmsCell: React.FC<RecentSmsCellProps> = ({ latestSms, unreadC
   } else if (latestSms.status === '발송대기') {
     badgeClass = 'orange';
     badgeLabel = '대기';
+  }
+
+  if (inline) {
+    return (
+      <div
+        className="flex items-center gap-2 min-w-0 w-full overflow-hidden"
+        title={latestSms.message}
+      >
+        <span className={`adm-pill ${badgeClass} !py-0 !px-1.5 !text-[10px] shrink-0`}>
+          {badgeLabel}
+        </span>
+        <span
+          className={`truncate text-[11.5px] leading-tight min-w-0 flex-1 ${
+            isUnread ? 'font-bold text-[#a85042]' : 'text-[#4f5d55]'
+          }`}
+        >
+          {latestSms.message.replace(/\s+/g, ' ')}
+        </span>
+        <span className="text-[10.5px] font-mono text-[#86918a] shrink-0 tabular-nums">
+          {formatSmsShortTime(latestSms.createdAt)}
+        </span>
+      </div>
+    );
   }
 
   return (

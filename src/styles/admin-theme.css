@@ -1767,152 +1767,14 @@
   display: grid;
   grid-template-columns: repeat(1, minmax(0, 1fr));
   gap: 12px;
-  padding: 16px;
-  background: #f5f7f3;
+  padding: 14px;
+  background: #f4f6f2;
 }
 
 .sono-admin-theme .adm-card-grid.cols-1 {
   grid-template-columns: repeat(1, minmax(0, 1fr));
-  gap: 5px;
-  padding: 10px 14px;
-}
-
-.sono-admin-theme .adm-c-row-top,
-.sono-admin-theme .adm-c-row-body {
-  display: contents;
-}
-
-@media (min-width: 960px) {
-  .sono-admin-theme .adm-card-grid.cols-1 .adm-customer-card {
-    padding: 6px 12px;
-    gap: 5px;
-    border-radius: 9px;
-  }
-
-  .sono-admin-theme .adm-card-grid.cols-1 .adm-c-row-top {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    min-width: 0;
-    flex-wrap: wrap;
-  }
-
-  .sono-admin-theme .adm-card-grid.cols-1 .adm-c-top {
-    display: contents;
-  }
-
-  .sono-admin-theme .adm-card-grid.cols-1 .adm-c-top > div:first-child {
-    order: 0;
-    flex: 1 1 auto;
-    min-width: 0;
-  }
-
-  .sono-admin-theme .adm-card-grid.cols-1 .adm-c-sub {
-    order: 1;
-    margin-top: 0 !important;
-    white-space: nowrap;
-    max-width: 240px;
-  }
-
-  .sono-admin-theme .adm-card-grid.cols-1 .adm-c-partner {
-    order: 2;
-    margin-left: auto;
-    flex: 0 0 auto;
-    gap: 5px;
-  }
-
-  .sono-admin-theme .adm-card-grid.cols-1 .adm-c-partner > span:first-child {
-    font-size: 10.5px;
-  }
-
-  .sono-admin-theme .adm-card-grid.cols-1 .adm-c-status {
-    order: 3;
-    margin-left: 0;
-  }
-
-  .sono-admin-theme .adm-card-grid.cols-1 .adm-c-foot {
-    order: 4;
-    margin-top: 0 !important;
-    padding-top: 0 !important;
-    border-top: 0 !important;
-    flex: 0 0 auto;
-  }
-
-  .sono-admin-theme .adm-card-grid.cols-1 .adm-c-hint {
-    display: none;
-  }
-
-  .sono-admin-theme .adm-card-grid.cols-1 .adm-c-row-body {
-    display: grid;
-    grid-template-columns: minmax(220px, 0.95fr) minmax(260px, 2fr);
-    gap: 8px;
-    align-items: center;
-    min-width: 0;
-    padding-top: 5px;
-    border-top: 1px solid #eef1ea;
-  }
-
-  .sono-admin-theme .adm-card-grid.cols-1 .adm-c-row-body.has-sms .adm-c-sms {
-    grid-column: 1 / -1;
-  }
-
-  .sono-admin-theme .adm-card-grid.cols-1 .adm-c-id {
-    align-items: center;
-  }
-
-  .sono-admin-theme .adm-card-grid.cols-1 .adm-c-avatar {
-    width: 26px !important;
-    height: 26px !important;
-    font-size: 11px !important;
-  }
-
-  .sono-admin-theme .adm-card-grid.cols-1 .adm-c-id strong {
-    font-size: 13px !important;
-  }
-
-  .sono-admin-theme .adm-card-grid.cols-1 .adm-c-id-meta {
-    margin-top: 1px !important;
-  }
-
-  .sono-admin-theme .adm-card-grid.cols-1 .adm-c-info {
-    padding: 4px 9px !important;
-    border-radius: 7px !important;
-    display: flex !important;
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: center;
-    column-gap: 10px;
-    row-gap: 2px;
-    margin-top: 0 !important;
-  }
-
-  .sono-admin-theme .adm-card-grid.cols-1 .adm-c-info > * {
-    margin-top: 0 !important;
-  }
-
-  .sono-admin-theme .adm-card-grid.cols-1 .adm-c-info .border-t {
-    border-top: 0 !important;
-    padding-top: 0 !important;
-  }
-
-  .sono-admin-theme .adm-card-grid.cols-1 .adm-c-info .line-clamp-2 {
-    -webkit-line-clamp: 1;
-  }
-
-  .sono-admin-theme .adm-card-grid.cols-1 .adm-c-sms {
-    padding: 3px 8px !important;
-    border-radius: 7px !important;
-  }
-}
-
-@media (min-width: 1200px) {
-  .sono-admin-theme .adm-card-grid.cols-1 .adm-c-row-body.has-sms {
-    grid-template-columns: minmax(215px, 0.9fr) minmax(260px, 1.75fr) minmax(180px, 0.85fr);
-  }
-
-  .sono-admin-theme .adm-card-grid.cols-1 .adm-c-row-body.has-sms .adm-c-sms {
-    grid-column: auto;
-  }
+  gap: 6px;
+  padding: 10px 14px 14px;
 }
 
 @media (min-width: 768px) {
@@ -1928,60 +1790,281 @@
   }
 }
 
-.sono-admin-theme .adm-customer-card {
+/* --- Unified Customer Card (2열/3열 기본 & 1열 테이블형 정렬) --- */
+.sono-admin-theme .adm-k-card {
   position: relative;
   min-width: 0;
   background: #fff;
-  border: 1px solid #e1e6dd;
+  border: 1px solid #dde3d8;
   border-radius: 12px;
-  padding: 14px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
   cursor: pointer;
   overflow: hidden;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
-  box-shadow: 0 1px 2px rgba(25, 63, 57, 0.04);
+  transition: border-color 0.14s ease, box-shadow 0.14s ease, background-color 0.14s ease;
+  box-shadow: 0 1px 2px rgba(25, 63, 57, 0.035);
 }
 
-.sono-admin-theme .adm-customer-card:hover {
-  border-color: rgba(41, 94, 82, 0.48);
-  box-shadow: 0 6px 18px rgba(25, 63, 57, 0.09);
+.sono-admin-theme .adm-k-card:hover {
+  border-color: rgba(41, 94, 82, 0.5);
+  box-shadow: 0 5px 14px rgba(25, 63, 57, 0.08);
 }
 
-.sono-admin-theme .adm-customer-card.is-selected {
+.sono-admin-theme .adm-k-card.is-selected {
   background: #f2f6ef;
   border-color: #295e52;
-  box-shadow: 0 0 0 1px rgba(41, 94, 82, 0.2);
+  box-shadow: 0 0 0 1px rgba(41, 94, 82, 0.22);
 }
 
-.sono-admin-theme .adm-customer-card.is-unread {
-  background: #fdf5f3;
+.sono-admin-theme .adm-k-card.is-unread {
+  background: #fffaf9;
   border-color: #e4b9b0;
 }
 
-.sono-admin-theme .adm-customer-card.adm-card-new {
-  box-shadow: inset 4px 0 0 #e11d48, 0 1px 2px rgba(25, 63, 57, 0.04);
+.sono-admin-theme .adm-k-card.adm-card-new {
+  box-shadow: inset 4px 0 0 #e11d48, 0 1px 2px rgba(25, 63, 57, 0.035);
 }
 
-.sono-admin-theme .adm-customer-card.adm-card-updated {
-  box-shadow: inset 4px 0 0 #2563eb, 0 1px 2px rgba(25, 63, 57, 0.04);
+.sono-admin-theme .adm-k-card.adm-card-updated {
+  box-shadow: inset 4px 0 0 #2563eb, 0 1px 2px rgba(25, 63, 57, 0.035);
 }
 
-.sono-admin-theme .adm-customer-card.adm-card-new:hover {
-  box-shadow: inset 4px 0 0 #e11d48, 0 6px 18px rgba(25, 63, 57, 0.09);
+.sono-admin-theme .adm-k-card.adm-card-new:hover {
+  box-shadow: inset 4px 0 0 #e11d48, 0 5px 14px rgba(25, 63, 57, 0.08);
 }
 
-.sono-admin-theme .adm-customer-card.adm-card-updated:hover {
-  box-shadow: inset 4px 0 0 #2563eb, 0 6px 18px rgba(25, 63, 57, 0.09);
+.sono-admin-theme .adm-k-card.adm-card-updated:hover {
+  box-shadow: inset 4px 0 0 #2563eb, 0 5px 14px rgba(25, 63, 57, 0.08);
 }
 
-.sono-admin-theme .adm-customer-card.adm-card-new.is-selected {
-  box-shadow: inset 4px 0 0 #e11d48, 0 0 0 1px rgba(41, 94, 82, 0.2);
+.sono-admin-theme .adm-k-card.adm-card-new.is-selected {
+  box-shadow: inset 4px 0 0 #e11d48, 0 0 0 1px rgba(41, 94, 82, 0.22);
 }
 
-.sono-admin-theme .adm-customer-card.adm-card-updated.is-selected {
-  box-shadow: inset 4px 0 0 #2563eb, 0 0 0 1px rgba(41, 94, 82, 0.2);
+.sono-admin-theme .adm-k-card.adm-card-updated.is-selected {
+  box-shadow: inset 4px 0 0 #2563eb, 0 0 0 1px rgba(41, 94, 82, 0.22);
+}
+
+/* Band 1: Header */
+.sono-admin-theme .adm-k-hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 13px 8px 15px;
+  border-bottom: 1px solid #eef2ea;
+  min-width: 0;
+  background: #fbfcfa;
+}
+
+.sono-admin-theme .adm-k-hdr-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+}
+
+.sono-admin-theme .adm-k-hdr-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/* Band 2: Person + Partner/Proof */
+.sono-admin-theme .adm-k-person {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 13px 9px 15px;
+  min-width: 0;
+}
+
+/* Band 3: Strictly aligned 2-column Spec Grid */
+.sono-admin-theme .adm-k-specs {
+  margin: 0 13px 10px 15px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #f7f9f6;
+  border: 1px solid #e9eee6;
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  column-gap: 10px;
+  row-gap: 5px;
+  align-items: center;
+  font-size: 12px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.sono-admin-theme .adm-k-label {
+  color: #7c877d;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.sono-admin-theme .adm-k-val {
+  color: #263d36;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  line-height: 1.3;
+}
+
+/* Band 4: Actions Bar */
+.sono-admin-theme .adm-k-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 13px 8px 15px;
+  border-top: 1px solid #eef1ea;
+  margin-top: auto;
+  min-width: 0;
+}
+
+/* Band 5: Master Admin ONLY - Very Bottom SMS Strip */
+.sono-admin-theme .adm-k-sms-bar {
+  padding: 7px 13px 7px 15px;
+  border-top: 1px dashed #dce3d7;
+  background: #f3f6f1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sono-admin-theme .adm-k-sms-bar.is-unread {
+  background: #fdf2f0;
+  border-top-color: #eabfb7;
+}
+
+.sono-admin-theme .adm-k-sms-bar.is-empty {
+  background: #f8f9f7;
+}
+
+/* --- Desktop 1열 Precision-Aligned Row Layout (≥1240px) --- */
+.sono-admin-theme .adm-k-col-head {
+  display: none;
+}
+
+.sono-admin-theme .adm-k-row-main {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.sono-admin-theme .adm-k-cell-idx,
+.sono-admin-theme .adm-k-cell-person,
+.sono-admin-theme .adm-k-cell-meta,
+.sono-admin-theme .adm-k-cell-prod,
+.sono-admin-theme .adm-k-cell-extra,
+.sono-admin-theme .adm-k-cell-status,
+.sono-admin-theme .adm-k-cell-smsbtn {
+  display: contents;
+}
+
+.sono-admin-theme .adm-k-1col-only {
+  display: none;
+}
+
+@media (min-width: 1240px) {
+  .sono-admin-theme .adm-k-col-head {
+    display: grid;
+    align-items: center;
+    column-gap: 10px;
+    padding: 7px 27px 7px 30px;
+    background: #eef2ec;
+    border-bottom: 1px solid #dde3d8;
+    font-size: 11px;
+    font-weight: 700;
+    color: #55645c;
+    letter-spacing: -0.01em;
+  }
+
+  .sono-admin-theme .adm-k-col-head.grid-general {
+    grid-template-columns: 92px 175px 128px minmax(200px, 1.8fr) minmax(160px, 1.2fr) 76px 148px;
+  }
+
+  .sono-admin-theme .adm-k-col-head.grid-lg {
+    grid-template-columns: 102px 175px 128px minmax(200px, 1.8fr) minmax(170px, 1.2fr) 76px 148px;
+  }
+
+  .sono-admin-theme .adm-k-col-head.grid-discount {
+    grid-template-columns: 106px 170px 126px minmax(210px, 1.9fr) minmax(165px, 1.15fr) 76px 148px;
+  }
+
+  .sono-admin-theme .adm-card-grid.cols-1 .adm-k-card {
+    border-radius: 9px;
+  }
+
+  .sono-admin-theme .adm-card-grid.cols-1 .adm-k-hdr,
+  .sono-admin-theme .adm-card-grid.cols-1 .adm-k-person,
+  .sono-admin-theme .adm-card-grid.cols-1 .adm-k-specs,
+  .sono-admin-theme .adm-card-grid.cols-1 .adm-k-actions {
+    display: none;
+  }
+
+  .sono-admin-theme .adm-card-grid.cols-1 .adm-k-1col-only {
+    display: grid;
+    align-items: center;
+    column-gap: 10px;
+    padding: 8px 12px 8px 15px;
+    min-width: 0;
+  }
+
+  .sono-admin-theme .adm-card-grid.cols-1 .adm-k-1col-only.grid-general {
+    grid-template-columns: 92px 175px 128px minmax(200px, 1.8fr) minmax(160px, 1.2fr) 76px 148px;
+  }
+
+  .sono-admin-theme .adm-card-grid.cols-1 .adm-k-1col-only.grid-lg {
+    grid-template-columns: 102px 175px 128px minmax(200px, 1.8fr) minmax(170px, 1.2fr) 76px 148px;
+  }
+
+  .sono-admin-theme .adm-card-grid.cols-1 .adm-k-1col-only.grid-discount {
+    grid-template-columns: 106px 170px 126px minmax(210px, 1.9fr) minmax(165px, 1.15fr) 76px 148px;
+  }
+
+  .sono-admin-theme .adm-card-grid.cols-1 .adm-k-sms-bar {
+    padding: 5px 12px 5px 15px;
+    background: #f5f7f3;
+  }
+
+  .sono-admin-theme .adm-card-grid.cols-1 .adm-k-sms-bar.is-unread {
+    background: #fdf2f0;
+  }
+}
+
+/* Compact 1열 fallback for medium widths (768px ~ 1239px) */
+@media (min-width: 768px) and (max-width: 1239px) {
+  .sono-admin-theme .adm-card-grid.cols-1 .adm-k-specs {
+    grid-template-columns: 56px minmax(0, 1fr) 56px minmax(0, 1fr);
+    padding: 6px 10px;
+    margin-bottom: 6px;
+    row-gap: 4px;
+  }
+
+  .sono-admin-theme .adm-card-grid.cols-1 .adm-k-hdr {
+    padding: 6px 12px 6px 15px;
+  }
+
+  .sono-admin-theme .adm-card-grid.cols-1 .adm-k-person {
+    padding: 7px 12px 6px 15px;
+  }
+
+  .sono-admin-theme .adm-card-grid.cols-1 .adm-k-actions {
+    padding: 5px 12px 6px 15px;
+  }
+
+  .sono-admin-theme .adm-card-grid.cols-1 .adm-k-sms-bar {
+    padding: 5px 12px 5px 15px;
+  }
 }
 
 .sono-admin-theme .adm-flow-mini {

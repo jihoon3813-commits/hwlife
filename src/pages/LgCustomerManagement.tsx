@@ -1722,9 +1722,22 @@ export default function LgCustomerManagement({
           </div>
         </div>
 
+        {/* 1열 Desktop Column Header Bar */}
+        {cardColumns === 1 && filteredInquiries.length > 0 && (
+          <div className="adm-k-col-head grid-lg">
+            <span>선택 · 구분</span>
+            <span>고객 · 연락처</span>
+            <span>접수일시 · 파트너</span>
+            <span>신청상품 · 제품모델</span>
+            <span>구독옵션 · 유입/번호</span>
+            <span className="text-center">진행상태</span>
+            <span className="text-right">구독할인문자</span>
+          </div>
+        )}
+
         {/* LG Customer Card Grid (No Horizontal Scroll) */}
         {filteredInquiries.length === 0 ? (
-          <div className="py-20 text-center text-[13px] text-[#86918a] bg-[#f5f7f3]">
+          <div className="py-20 text-center text-[13px] text-[#86918a] bg-[#f4f6f2]">
             조건에 일치하는 LG구독 고객이 없습니다.
           </div>
         ) : (
@@ -1774,7 +1787,7 @@ export default function LgCustomerManagement({
               }
 
               const supplierName = getSupplier(customer);
-              const unreadSmsCount = unreadSmsCounts[String(customer._id)] || 0;
+              const unreadSmsCount = isMasterAdmin ? (unreadSmsCounts[String(customer._id)] || 0) : 0;
               const isRowSelected = selectedIds.includes(customer._id);
               const activityBadge = getInquiryActivityBadge(customer as any, nowTick);
               const inflow = getCustomerInflow(customer);
@@ -1798,6 +1811,75 @@ export default function LgCustomerManagement({
               const hasChannelMatch =
                 currentCid === '본사' ||
                 Boolean(channels?.some((c) => c.subdomain === currentCid));
+              const latestSms = isMasterAdmin ? latestSmsMap[String(customer._id)] : undefined;
+              const inflowOrReceipt =
+                isOfficialMemberRow && receiptNo
+                  ? receiptNo
+                  : `${meta.label}${detail && !detail.label?.includes('카톡') && !detail.label?.includes('전화') ? ` · ${detail.label}` : ''}`;
+
+              const renderPartnerControl = (compactSelect = false) =>
+                isMasterAdmin && !channelId ? (
+                  <select
+                    value={currentCid}
+                    onChange={(e) => handleQuickAssignChannel(customer._id, e.target.value)}
+                    title={`파트너 지정 (현재: ${getChannelName(customer.channelId)})`}
+                    onClick={(e) => e.stopPropagation()}
+                    className={`${compactSelect ? 'w-full max-w-[126px] h-[22px] text-[10.5px]' : 'max-w-[140px] h-6 text-[11px]'} px-1.5 rounded-[5px] font-bold border cursor-pointer focus:outline-none focus:ring-1 focus:ring-[#295e52] ${
+                      currentCid === '본사'
+                        ? 'bg-[#f0f2ed] text-[#5c6b5b] border-[#dfe5da]'
+                        : 'bg-[#e6f3f0] text-[#1f6b5c] border-[#bfe0d8]'
+                    }`}
+                  >
+                    <option value="본사">본사</option>
+                    {!hasChannelMatch && (
+                      <option value={currentCid}>{getChannelName(currentCid)}</option>
+                    )}
+                    {channels?.map((c) => (
+                      <option key={c._id} value={c.subdomain}>
+                        {c.channelName}
+                        {c.status !== '정상' ? ` (${c.status})` : ''}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <span
+                    className={`adm-pill ${!customer.channelId || customer.channelId === '본사' ? 'gray' : 'teal'} max-w-[130px] truncate`}
+                    title={getChannelName(customer.channelId)}
+                  >
+                    {getChannelName(customer.channelId)}
+                  </span>
+                );
+
+              const renderOptionPills = () =>
+                customer.subscriptionPeriod ||
+                customer.careCycle ||
+                customer.careType ||
+                (isOfficialMemberRow && rowOfficialSummary?.oldAppliancePickup !== undefined) ? (
+                  <div className="flex flex-wrap gap-1 min-w-0">
+                    {customer.subscriptionPeriod && (
+                      <span className="adm-pill gray !text-[10px] !px-1.5 !py-0">{customer.subscriptionPeriod}</span>
+                    )}
+                    {customer.careCycle && (
+                      <span className="adm-pill blue !text-[10px] !px-1.5 !py-0">{customer.careCycle}</span>
+                    )}
+                    {customer.careType && (
+                      <span className="adm-pill teal !text-[10px] !px-1.5 !py-0 truncate max-w-[130px]" title={customer.careType}>
+                        {customer.careType}
+                      </span>
+                    )}
+                    {isOfficialMemberRow && rowOfficialSummary?.oldAppliancePickup !== undefined && (
+                      <span
+                        className={`adm-pill !text-[10px] !px-1.5 !py-0 ${
+                          rowOfficialSummary.oldAppliancePickup ? 'orange' : 'gray'
+                        }`}
+                      >
+                        {rowOfficialSummary.oldAppliancePickup ? '폐가전 수거' : '수거 미요청'}
+                      </span>
+                    )}
+                  </div>
+                ) : (
+                  <span className="text-[#a0aaa2] text-[11px]">-</span>
+                );
 
               return (
                 <article
@@ -1809,7 +1891,7 @@ export default function LgCustomerManagement({
                         ? '신규 등록 (24시간 이내)'
                         : undefined
                   }
-                  className={`adm-customer-card ${
+                  className={`adm-k-card ${
                     activityBadge === 'updated'
                       ? 'adm-card-updated'
                       : activityBadge === 'new'
@@ -1818,14 +1900,148 @@ export default function LgCustomerManagement({
                   } ${isRowSelected ? 'is-selected' : unreadSmsCount > 0 ? 'is-unread' : ''}`}
                   onClick={() => setSelectedCustomer(customer)}
                 >
-                  <div className="adm-c-row-top">
-                    {/* Top Row: Checkbox + Index + Consult Type / Source */}
-                    <div className="adm-c-top flex items-center justify-between gap-2 min-w-0">
-                      <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
-                        <span
-                          className="inline-flex items-center shrink-0"
-                          onClick={(e) => e.stopPropagation()}
-                        >
+                  {/* 2열 / 3열 (및 태블릿·모바일) 정렬형 카드 레이아웃 */}
+                  <div className="adm-k-hdr">
+                    <div className="adm-k-hdr-left">
+                      <span className="inline-flex items-center shrink-0" onClick={(e) => e.stopPropagation()}>
+                        <input
+                          type="checkbox"
+                          checked={isRowSelected}
+                          onChange={(e) => {
+                            e.stopPropagation();
+                            toggleSelect(customer._id, e as any);
+                          }}
+                          className="w-4 h-4 rounded cursor-pointer"
+                          aria-label={`${customer.name} 선택`}
+                        />
+                      </span>
+                      <span className="font-mono text-[11px] font-semibold text-[#7d8879] shrink-0 tabular-nums">
+                        #{filteredInquiries.length - index}
+                      </span>
+                      {isOfficialMemberRow ? (
+                        <span className="adm-pill teal !text-[10px] !py-0.5 !px-1.5 shrink-0">효원 회원전용</span>
+                      ) : (
+                        <span className={`adm-pill ${consultType === 'kakao' ? 'orange' : 'green'} !text-[10px] !py-0.5 !px-1.5 shrink-0`}>
+                          {consultType === 'kakao' ? '카톡 안내' : '전화 상담'}
+                        </span>
+                      )}
+                    </div>
+                    <div className="adm-k-hdr-right">
+                      <span className="text-[10.5px] font-mono text-[#7d8879] tabular-nums whitespace-nowrap">
+                        {createdDate} {createdTime}
+                      </span>
+                      <span
+                        className="inline-block text-[11px] font-bold px-2 py-0.5 rounded-[5px] whitespace-nowrap min-w-[54px] text-center"
+                        style={{
+                          backgroundColor: statusStyle.bg,
+                          color: statusStyle.text,
+                        }}
+                      >
+                        {customer.status || '대기'}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="adm-k-person">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="adm-person-circle alt shrink-0">{(customer.name || '고').slice(0, 1)}</div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <strong className="text-[14px] font-bold text-[#263d36] truncate">
+                            {customer.name}
+                          </strong>
+                          {isMasterAdmin && unreadSmsCount > 0 && (
+                            <span
+                              title={`읽지 않은 고객 답장 ${unreadSmsCount}건`}
+                              className="inline-flex items-center justify-center min-w-[17px] h-[17px] px-1 rounded-full bg-[#c96453] text-white text-[10px] font-bold leading-none shrink-0"
+                            >
+                              {unreadSmsCount > 99 ? '99+' : unreadSmsCount}
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-1.5 mt-0.5 min-w-0">
+                          <span className="font-mono text-[12px] text-[#45554e] whitespace-nowrap">
+                            {formatPhoneNumber(customer.phone || '')}
+                          </span>
+                          {isSynced ? (
+                            <span
+                              className="inline-flex items-center px-1.5 py-0.5 rounded bg-[#e8f4ee] text-[#295e52] text-[9.5px] font-semibold leading-none shrink-0"
+                              title="구글 주소록에 연동된 번호입니다"
+                            >
+                              ● 연동
+                            </span>
+                          ) : (
+                            <span
+                              className="inline-flex items-center px-1.5 py-0.5 rounded bg-[#f1f3ef] text-[#7d8879] text-[9.5px] font-medium leading-none shrink-0"
+                              title="구글 주소록에 아직 등록되지 않았습니다"
+                            >
+                              미연동
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="shrink-0" onClick={(e) => e.stopPropagation()}>
+                      {renderPartnerControl(false)}
+                    </div>
+                  </div>
+
+                  <div className="adm-k-specs">
+                    <span className="adm-k-label">신청상품</span>
+                    <div className="adm-k-val justify-between">
+                      <span className="font-bold truncate min-w-0" title={finalOutput}>
+                        {finalOutput}
+                      </span>
+                      <span className={`adm-pill ${supplierName === 'TU' ? 'orange' : 'blue'} shrink-0 !text-[10px] !py-0 !px-1.5`}>
+                        {supplierName}
+                      </span>
+                    </div>
+
+                    <span className="adm-k-label">제품모델</span>
+                    <div className="adm-k-val">
+                      <span className="text-[#45554e] truncate min-w-0" title={displayAppliance}>
+                        {displayAppliance}
+                      </span>
+                    </div>
+
+                    <span className="adm-k-label">구독옵션</span>
+                    <div className="adm-k-val">{renderOptionPills()}</div>
+
+                    <span className="adm-k-label">{isOfficialMemberRow && receiptNo ? '접수번호' : '유입경로'}</span>
+                    <div className="adm-k-val">
+                      <span
+                        className={`truncate min-w-0 text-[11px] ${
+                          isOfficialMemberRow && receiptNo ? 'font-mono text-[#5f6d65]' : 'text-[#6c7970]'
+                        }`}
+                        title={inflowOrReceipt}
+                      >
+                        {inflowOrReceipt}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="adm-k-actions">
+                    <span className="text-[11px] font-medium text-[#7d8879] truncate">
+                      {activityBadge === 'updated'
+                        ? '● 최근 수정됨'
+                        : activityBadge === 'new'
+                          ? '● 신규 접수'
+                          : '상세보기'}
+                    </span>
+                    <div className="shrink-0" onClick={(e) => e.stopPropagation()}>
+                      <LgDiscountSmsCell
+                        customer={customer as any}
+                        onOpen={(c) => setDiscountSmsTarget(c)}
+                        compact
+                      />
+                    </div>
+                  </div>
+
+                  {/* 1열 데스크톱 전용(≥1240px) 정밀 행/열 정렬 레이아웃 */}
+                  <div className="adm-k-1col-only grid-lg">
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex items-center gap-1.5">
+                        <span className="inline-flex items-center shrink-0" onClick={(e) => e.stopPropagation()}>
                           <input
                             type="checkbox"
                             checked={isRowSelected}
@@ -1837,19 +2053,76 @@ export default function LgCustomerManagement({
                             aria-label={`${customer.name} 선택`}
                           />
                         </span>
-                        <span className="font-mono text-[11px] font-semibold text-[#7d8879] shrink-0">
+                        <span className="font-mono text-[11px] font-semibold text-[#7d8879] tabular-nums">
                           #{filteredInquiries.length - index}
                         </span>
-                        {isOfficialMemberRow ? (
-                          <span className="adm-pill teal !text-[10.5px] !py-0.5 !px-2">효원 회원전용</span>
-                        ) : (
-                          <span className={`adm-pill ${consultType === 'kakao' ? 'orange' : 'green'} !text-[10.5px] !py-0.5 !px-2`}>
-                            {consultType === 'kakao' ? '카톡 안내' : '전화 상담'}
+                      </div>
+                      {isOfficialMemberRow ? (
+                        <span className="adm-pill teal !text-[9.5px] !py-0 !px-1.5 inline-flex">효원 회원전용</span>
+                      ) : (
+                        <span className={`adm-pill ${consultType === 'kakao' ? 'orange' : 'green'} !text-[9.5px] !py-0 !px-1.5 inline-flex`}>
+                          {consultType === 'kakao' ? '카톡 안내' : '전화 상담'}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <strong className="text-[13.5px] font-bold text-[#263d36] truncate">
+                          {customer.name}
+                        </strong>
+                        {isMasterAdmin && unreadSmsCount > 0 && (
+                          <span className="inline-flex items-center justify-center min-w-[16px] h-[16px] px-1 rounded-full bg-[#c96453] text-white text-[9.5px] font-bold shrink-0">
+                            {unreadSmsCount > 99 ? '99+' : unreadSmsCount}
                           </span>
                         )}
+                        {isSynced ? (
+                          <span className="text-[9.5px] font-semibold text-[#295e52] shrink-0" title="구글 주소록 연동">●</span>
+                        ) : null}
                       </div>
+                      <div className="font-mono text-[11.5px] text-[#4f5d55] truncate">
+                        {formatPhoneNumber(customer.phone || '')}
+                      </div>
+                    </div>
+
+                    <div className="min-w-0 space-y-1">
+                      <div className="text-[11px] font-mono text-[#526058] tabular-nums whitespace-nowrap">
+                        {createdDate} <span className="text-[#8a968e]">{createdTime}</span>
+                      </div>
+                      <div onClick={(e) => e.stopPropagation()}>
+                        {renderPartnerControl(true)}
+                      </div>
+                    </div>
+
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className="text-[12px] font-bold text-[#263d36] truncate" title={finalOutput}>
+                          {finalOutput}
+                        </span>
+                        <span className={`adm-pill ${supplierName === 'TU' ? 'orange' : 'blue'} shrink-0 !text-[9.5px] !py-0 !px-1.5`}>
+                          {supplierName}
+                        </span>
+                      </div>
+                      <div className="text-[11.5px] text-[#55645c] truncate" title={displayAppliance}>
+                        {displayAppliance}
+                      </div>
+                    </div>
+
+                    <div className="min-w-0 space-y-1">
+                      <div>{renderOptionPills()}</div>
+                      <div
+                        className={`text-[10.5px] truncate ${
+                          isOfficialMemberRow && receiptNo ? 'font-mono text-[#6a7870]' : 'text-[#7c877d]'
+                        }`}
+                        title={inflowOrReceipt}
+                      >
+                        {inflowOrReceipt}
+                      </div>
+                    </div>
+
+                    <div className="text-center">
                       <span
-                        className="adm-c-status inline-block text-[11px] font-bold px-2.5 py-0.5 rounded-[5px] shrink-0 whitespace-nowrap"
+                        className="inline-block text-[11px] font-bold px-2 py-0.5 rounded-[5px] whitespace-nowrap min-w-[56px] text-center"
                         style={{
                           backgroundColor: statusStyle.bg,
                           color: statusStyle.text,
@@ -1859,184 +2132,29 @@ export default function LgCustomerManagement({
                       </span>
                     </div>
 
-                    {/* Inflow / Receipt Sub-line */}
-                    <div className="adm-c-sub text-[10.5px] text-[#7d8879] truncate -mt-1">
-                      {isOfficialMemberRow && receiptNo ? (
-                        <span className="font-mono text-[#6a7870]" title={receiptNo}>
-                          접수번호 {receiptNo}
-                        </span>
-                      ) : (
-                        <span>
-                          {meta.label}
-                          {detail && !detail.label?.includes('카톡') && !detail.label?.includes('전화')
-                            ? ` · ${detail.label}`
-                            : ''}
-                        </span>
-                      )}
-                    </div>
-
-                    {/* Partner Row */}
-                    <div className="adm-c-partner flex items-center justify-between gap-2 min-w-0 text-[11.5px]">
-                      <span className="text-[#7d8879] font-medium shrink-0">파트너</span>
-                      <div
-                        className="min-w-0 flex-1 flex justify-end"
-                        onClick={isMasterAdmin && !channelId ? (e) => e.stopPropagation() : undefined}
-                      >
-                        {isMasterAdmin && !channelId ? (
-                          <select
-                            value={currentCid}
-                            onChange={(e) => handleQuickAssignChannel(customer._id, e.target.value)}
-                            title={`파트너 지정 (현재: ${getChannelName(customer.channelId)})`}
-                            className={`max-w-[200px] w-auto h-6 px-2 rounded-[5px] text-[11px] font-bold border cursor-pointer focus:outline-none focus:ring-1 focus:ring-[#295e52] ${
-                              currentCid === '본사'
-                                ? 'bg-[#f0f2ed] text-[#5c6b5b] border-[#dfe5da]'
-                                : 'bg-[#e6f3f0] text-[#1f6b5c] border-[#bfe0d8]'
-                            }`}
-                          >
-                            <option value="본사">본사</option>
-                            {!hasChannelMatch && (
-                              <option value={currentCid}>{getChannelName(currentCid)}</option>
-                            )}
-                            {channels?.map((c) => (
-                              <option key={c._id} value={c.subdomain}>
-                                {c.channelName}
-                                {c.status !== '정상' ? ` (${c.status})` : ''}
-                              </option>
-                            ))}
-                          </select>
-                        ) : (
-                          <span
-                            className={`adm-pill ${!customer.channelId || customer.channelId === '본사' ? 'gray' : 'teal'} max-w-full truncate`}
-                            title={getChannelName(customer.channelId)}
-                          >
-                            {getChannelName(customer.channelId)}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Footer */}
-                    <div className="adm-c-foot pt-2 border-t border-[#edf0e8] flex items-center justify-between gap-2 mt-auto min-w-0">
-                      <span className="adm-c-hint text-[11px] font-medium text-[#7d8879] truncate">
-                        {activityBadge === 'updated'
-                          ? '최근 수정 · 상세보기'
-                          : activityBadge === 'new'
-                            ? '신규 접수 · 상세보기'
-                            : '카드 클릭 · 상세보기'}
-                      </span>
-                      <div className="shrink-0" onClick={(e) => e.stopPropagation()}>
-                        <LgDiscountSmsCell
-                          customer={customer as any}
-                          onOpen={(c) => setDiscountSmsTarget(c)}
-                          compact
-                        />
-                      </div>
+                    <div className="flex justify-end" onClick={(e) => e.stopPropagation()}>
+                      <LgDiscountSmsCell
+                        customer={customer as any}
+                        onOpen={(c) => setDiscountSmsTarget(c)}
+                        compact
+                      />
                     </div>
                   </div>
 
-                  <div className={`adm-c-row-body ${isMasterAdmin && latestSmsMap[String(customer._id)] ? 'has-sms' : ''}`}>
-                    {/* Identity Row */}
-                    <div className="adm-c-id flex items-start justify-between gap-2 min-w-0">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <div className="adm-c-avatar adm-person-circle alt shrink-0">{(customer.name || '고').slice(0, 1)}</div>
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5 min-w-0">
-                            <strong className="text-[14px] font-bold text-[#263d36] truncate">
-                              {customer.name}
-                            </strong>
-                            {isMasterAdmin && unreadSmsCount > 0 && (
-                              <span
-                                title={`읽지 않은 고객 답장 ${unreadSmsCount}건`}
-                                className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-[#c96453] text-white text-[10px] font-bold leading-none shrink-0"
-                              >
-                                {unreadSmsCount > 99 ? '99+' : unreadSmsCount}
-                              </span>
-                            )}
-                          </div>
-                          <div className="adm-c-id-meta flex items-center gap-1.5 flex-wrap mt-0.5">
-                            <span className="font-mono text-[12px] text-[#45554e]">
-                              {formatPhoneNumber(customer.phone || '')}
-                            </span>
-                            {isSynced ? (
-                              <span
-                                className="inline-flex items-center px-1.5 py-0.5 rounded bg-[#e8f4ee] text-[#295e52] text-[10px] font-semibold leading-none"
-                                title="구글 주소록에 연동된 번호입니다"
-                              >
-                                ● 구글연동
-                              </span>
-                            ) : (
-                              <span
-                                className="inline-flex items-center px-1.5 py-0.5 rounded bg-[#f1f3ef] text-[#7d8879] text-[10px] font-medium leading-none"
-                                title="구글 주소록에 아직 등록되지 않았습니다"
-                              >
-                                미연동
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                      <div className="text-right shrink-0">
-                        <div className="text-[11px] font-semibold font-mono text-[#3a4d45] leading-tight">
-                          {createdDate}
-                        </div>
-                        <div className="text-[10px] font-mono text-[#86918a] leading-tight mt-0.5">
-                          {createdTime}
-                        </div>
-                      </div>
+                  {/* 맨 밑행: 총괄어드민 전용 최근 문자 내역 */}
+                  {isMasterAdmin && (
+                    <div
+                      className={`adm-k-sms-bar ${
+                        unreadSmsCount > 0 ? 'is-unread' : !latestSms ? 'is-empty' : ''
+                      }`}
+                    >
+                      <RecentSmsCell
+                        latestSms={latestSms}
+                        unreadCount={unreadSmsCount}
+                        inline
+                      />
                     </div>
-
-                    {/* Product & Subscription Options */}
-                    <div className="adm-c-info rounded-[9px] bg-[#f8faf7] border border-[#ebf0e7] p-2.5 space-y-1.5 min-w-0 flex-1">
-                      <div className="flex items-start justify-between gap-2 min-w-0">
-                        <span className="text-[12.5px] font-bold text-[#263d36] leading-snug break-keep min-w-0">
-                          {finalOutput}
-                        </span>
-                        <span className={`adm-pill ${supplierName === 'TU' ? 'orange' : 'blue'} shrink-0 !text-[10px] !py-0.5 !px-1.5`}>
-                          {supplierName}
-                        </span>
-                      </div>
-                      <div className="text-[12px] font-medium text-[#2c4038] leading-snug line-clamp-2 break-keep" title={displayAppliance}>
-                        {displayAppliance}
-                      </div>
-                      {(customer.subscriptionPeriod ||
-                        customer.careCycle ||
-                        customer.careType ||
-                        (isOfficialMemberRow && rowOfficialSummary?.oldAppliancePickup !== undefined)) && (
-                        <div className="flex flex-wrap gap-1 pt-1 border-t border-[#edf1ea]">
-                          {customer.subscriptionPeriod && (
-                            <span className="adm-pill gray !text-[10px] !px-1.5 !py-0.5">{customer.subscriptionPeriod}</span>
-                          )}
-                          {customer.careCycle && (
-                            <span className="adm-pill blue !text-[10px] !px-1.5 !py-0.5">{customer.careCycle}</span>
-                          )}
-                          {customer.careType && (
-                            <span className="adm-pill teal !text-[10px] !px-1.5 !py-0.5 truncate max-w-[160px]" title={customer.careType}>
-                              {customer.careType}
-                            </span>
-                          )}
-                          {isOfficialMemberRow && rowOfficialSummary?.oldAppliancePickup !== undefined && (
-                            <span
-                              className={`adm-pill !text-[10px] !px-1.5 !py-0.5 ${
-                                rowOfficialSummary.oldAppliancePickup ? 'orange' : 'gray'
-                              }`}
-                            >
-                              {rowOfficialSummary.oldAppliancePickup ? '폐가전 수거' : '수거 미요청'}
-                            </span>
-                          )}
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Recent SMS Preview */}
-                    {isMasterAdmin && latestSmsMap[String(customer._id)] && (
-                      <div className="adm-c-sms rounded-[8px] bg-[#f4f6f3] border border-[#e6ebe4] px-2.5 py-2 min-w-0">
-                        <RecentSmsCell
-                          latestSms={latestSmsMap[String(customer._id)]}
-                          unreadCount={unreadSmsCount}
-                        />
-                      </div>
-                    )}
-                  </div>
+                  )}
                 </article>
               );
             })}

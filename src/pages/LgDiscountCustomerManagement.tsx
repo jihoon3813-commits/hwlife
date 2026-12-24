@@ -788,12 +788,25 @@ ${companyPhone ? `문의: 효원상조 ${companyPhone}` : ''}`.trim(),
           </div>
         </div>
 
+        {/* 1열 Desktop Column Header Bar */}
+        {cardColumns === 1 && inquiries && filteredList.length > 0 && (
+          <div className="adm-k-col-head grid-discount">
+            <span>선택 · 회원구분</span>
+            <span>고객 · 연락처</span>
+            <span>접수일시 · 증빙</span>
+            <span>신청제품 · 구독조건</span>
+            <span>구분옵션 · 효원월액</span>
+            <span className="text-center">진행상태</span>
+            <span className="text-right">구독할인문자</span>
+          </div>
+        )}
+
         {!inquiries ? (
-          <div className="py-16 text-center text-[13px] text-[#86918a] bg-[#f5f7f3]">
+          <div className="py-16 text-center text-[13px] text-[#86918a] bg-[#f4f6f2]">
             불러오는 중...
           </div>
         ) : filteredList.length === 0 ? (
-          <div className="py-16 text-center text-[13px] text-[#86918a] bg-[#f5f7f3]">
+          <div className="py-16 text-center text-[13px] text-[#86918a] bg-[#f4f6f2]">
             조건에 일치하는 구독할인 신청 고객이 없습니다.
           </div>
         ) : (
@@ -808,6 +821,57 @@ ${companyPhone ? `문의: 효원상조 ${companyPhone}` : ''}`.trim(),
               const activityBadge = getInquiryActivityBadge(customer, nowTick);
               const isRowSelected = selectedIds.includes(String(customer._id));
               const statusStyle = getStatusStyle(customer.status);
+              const latestSms = isMasterAdmin ? latestSmsMap[String(customer._id)] : undefined;
+              const productTitle = lgProd?.name || customer.appliance || customer.productName || '-';
+              const conditionText = isQuickConsult
+                ? '빠른 상담 · 상담 시 선택'
+                : [
+                    customer.lgSubscribeModel || lgProd?.model || '',
+                    customer.subscriptionPeriod || '',
+                    customer.careCycle || '',
+                    customer.careType || '',
+                  ]
+                    .filter(Boolean)
+                    .join(' · ') || '-';
+
+              const renderProofBadge = () =>
+                proofCount > 0 ? (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#fdf3df] text-[#8a5d10] border border-[#ebd3a1] text-[10.5px] font-bold whitespace-nowrap">
+                    <Paperclip className="w-3 h-3" />
+                    증빙 {proofCount}건
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[#f3f5f3] text-[#89948d] text-[10.5px] whitespace-nowrap">
+                    증빙 미첨부
+                  </span>
+                );
+
+              const renderOptionBadges = () => (
+                <div className="flex items-center gap-1 flex-wrap min-w-0">
+                  {renderApplyTypeBadge(getApplyType(customer))}
+                  {offSum?.oldAppliancePickup !== undefined && (
+                    <span
+                      className={`px-1.5 py-0.5 rounded text-[10px] font-bold whitespace-nowrap ${
+                        offSum.oldAppliancePickup
+                          ? 'bg-[#fff2e2] text-[#b45309]'
+                          : 'bg-[#f1f3ef] text-[#7a847b]'
+                      }`}
+                    >
+                      {offSum.oldAppliancePickup ? '폐가전 수거' : '수거 미요청'}
+                    </span>
+                  )}
+                  {offSum?.sameAsContractor === false && (
+                    <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#eaf2fc] text-[#1f4d82] whitespace-nowrap">
+                      신청자≠설치자
+                    </span>
+                  )}
+                  {offSum?.isDevMock && (
+                    <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#fdf3d7] text-[#8a6022] whitespace-nowrap">
+                      모의
+                    </span>
+                  )}
+                </div>
+              );
 
               return (
                 <article
@@ -820,7 +884,7 @@ ${companyPhone ? `문의: 효원상조 ${companyPhone}` : ''}`.trim(),
                         : undefined
                   }
                   onClick={() => setSelectedCustomer(customer)}
-                  className={`adm-customer-card ${
+                  className={`adm-k-card ${
                     activityBadge === 'updated'
                       ? 'adm-card-updated'
                       : activityBadge === 'new'
@@ -828,14 +892,121 @@ ${companyPhone ? `문의: 효원상조 ${companyPhone}` : ''}`.trim(),
                         : ''
                   } ${isRowSelected ? 'is-selected' : unreadCount > 0 ? 'is-unread' : ''}`}
                 >
-                  <div className="adm-c-row-top">
-                    {/* Top Row: Checkbox + Index + Member Type */}
-                    <div className="adm-c-top flex items-center justify-between gap-2 min-w-0">
-                      <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
-                        <span
-                          className="inline-flex items-center shrink-0"
-                          onClick={(e) => e.stopPropagation()}
-                        >
+                  {/* 2열 / 3열 (및 태블릿·모바일) 정렬형 카드 레이아웃 */}
+                  <div className="adm-k-hdr">
+                    <div className="adm-k-hdr-left">
+                      <span className="inline-flex items-center shrink-0" onClick={(e) => e.stopPropagation()}>
+                        <input
+                          type="checkbox"
+                          checked={isRowSelected}
+                          onChange={() => toggleSelectOne(String(customer._id))}
+                          aria-label={`${customer.name} 선택`}
+                          className="w-4 h-4 rounded cursor-pointer"
+                        />
+                      </span>
+                      <span className="font-mono text-[11px] font-semibold text-[#7d8879] shrink-0 tabular-nums">
+                        #{filteredList.length - idx}
+                      </span>
+                      {renderMemberTypeBadge(mType)}
+                    </div>
+                    <div className="adm-k-hdr-right">
+                      <span className="text-[10.5px] font-mono text-[#7d8879] tabular-nums whitespace-nowrap">
+                        {formatDateTime(customer.createdAt)}
+                      </span>
+                      <span
+                        className="inline-block text-[11px] font-bold px-2 py-0.5 rounded-[5px] whitespace-nowrap min-w-[54px] text-center"
+                        style={{
+                          backgroundColor: statusStyle.bg,
+                          color: statusStyle.text,
+                        }}
+                      >
+                        {customer.status || '대기'}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="adm-k-person">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-8 h-8 rounded-full bg-[#dff0e6] text-[#22594a] font-bold text-[12.5px] grid place-items-center shrink-0">
+                        {(customer.name || '?').slice(0, 1)}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <strong className="text-[14px] font-bold text-[#1f342d] truncate">
+                            {customer.name}
+                          </strong>
+                          {isMasterAdmin && unreadCount > 0 && (
+                            <span className="inline-flex items-center justify-center min-w-[17px] h-[17px] px-1 rounded-full bg-[#c96453] text-white text-[10px] font-bold shrink-0">
+                              {unreadCount > 99 ? '99+' : unreadCount}
+                            </span>
+                          )}
+                        </div>
+                        <div className="font-mono text-[12px] text-[#45554e] mt-0.5 whitespace-nowrap">
+                          {formatPhoneNumber(customer.phone || '')}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="shrink-0">{renderProofBadge()}</div>
+                  </div>
+
+                  <div className="adm-k-specs">
+                    <span className="adm-k-label">신청제품</span>
+                    <div className="adm-k-val">
+                      <span className="font-bold text-[#1f342d] truncate min-w-0" title={productTitle}>
+                        {productTitle}
+                      </span>
+                    </div>
+
+                    <span className="adm-k-label">구독조건</span>
+                    <div className="adm-k-val">
+                      {isQuickConsult ? (
+                        <span className="px-1.5 py-0.5 rounded bg-[#eef1f4] text-[#4c5560] font-bold text-[10px]">
+                          빠른 상담 · 상담 시 선택
+                        </span>
+                      ) : (
+                        <span className="text-[#5e6b62] text-[11.5px] truncate min-w-0" title={conditionText}>
+                          {conditionText}
+                        </span>
+                      )}
+                    </div>
+
+                    <span className="adm-k-label">구분옵션</span>
+                    <div className="adm-k-val">{renderOptionBadges()}</div>
+
+                    <span className="adm-k-label">효원월액</span>
+                    <div className="adm-k-val justify-end">
+                      {offSum?.hyowonMonthly ? (
+                        <span className="text-[#c0264e] font-extrabold tabular-nums">
+                          월 {Number(offSum.hyowonMonthly).toLocaleString('ko-KR')}원
+                        </span>
+                      ) : (
+                        <span className="text-[#8a968e] font-normal text-[11.5px]">상담 시 안내</span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="adm-k-actions">
+                    <span className="text-[11px] font-medium text-[#7d8879] truncate">
+                      {activityBadge === 'updated'
+                        ? '● 최근 수정됨'
+                        : activityBadge === 'new'
+                          ? '● 신규 접수'
+                          : '상세보기'}
+                    </span>
+                    <div className="shrink-0" onClick={(e) => e.stopPropagation()}>
+                      <LgDiscountSmsCell
+                        customer={customer}
+                        onOpen={(c) => setDiscountSmsTarget(c)}
+                        compact
+                      />
+                    </div>
+                  </div>
+
+                  {/* 1열 데스크톱 전용(≥1240px) 정밀 행/열 정렬 레이아웃 */}
+                  <div className="adm-k-1col-only grid-discount">
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex items-center gap-1.5">
+                        <span className="inline-flex items-center shrink-0" onClick={(e) => e.stopPropagation()}>
                           <input
                             type="checkbox"
                             checked={isRowSelected}
@@ -844,13 +1015,61 @@ ${companyPhone ? `문의: 효원상조 ${companyPhone}` : ''}`.trim(),
                             className="w-4 h-4 rounded cursor-pointer"
                           />
                         </span>
-                        <span className="font-mono text-[11px] font-semibold text-[#7d8879] shrink-0 tabular-nums">
+                        <span className="font-mono text-[11px] font-semibold text-[#7d8879] tabular-nums">
                           #{filteredList.length - idx}
                         </span>
-                        {renderMemberTypeBadge(mType)}
                       </div>
+                      <div className="truncate">{renderMemberTypeBadge(mType)}</div>
+                    </div>
+
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <strong className="text-[13.5px] font-bold text-[#1f342d] truncate">
+                          {customer.name}
+                        </strong>
+                        {isMasterAdmin && unreadCount > 0 && (
+                          <span className="inline-flex items-center justify-center min-w-[16px] h-[16px] px-1 rounded-full bg-[#c96453] text-white text-[9.5px] font-bold shrink-0">
+                            {unreadCount > 99 ? '99+' : unreadCount}
+                          </span>
+                        )}
+                      </div>
+                      <div className="font-mono text-[11.5px] text-[#4f5d55] truncate">
+                        {formatPhoneNumber(customer.phone || '')}
+                      </div>
+                    </div>
+
+                    <div className="min-w-0 space-y-1">
+                      <div className="text-[11px] font-mono text-[#526058] tabular-nums whitespace-nowrap">
+                        {formatDateTime(customer.createdAt)}
+                      </div>
+                      <div>{renderProofBadge()}</div>
+                    </div>
+
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="text-[12px] font-bold text-[#1f342d] truncate" title={productTitle}>
+                        {productTitle}
+                      </div>
+                      <div className="text-[11px] text-[#5e6b62] truncate" title={conditionText}>
+                        {conditionText}
+                      </div>
+                    </div>
+
+                    <div className="min-w-0 space-y-1">
+                      <div>{renderOptionBadges()}</div>
+                      <div className="text-[12px] tabular-nums">
+                        {offSum?.hyowonMonthly ? (
+                          <span className="text-[#c0264e] font-extrabold">
+                            월 {Number(offSum.hyowonMonthly).toLocaleString('ko-KR')}원
+                          </span>
+                        ) : (
+                          <span className="text-[#8a968e] text-[11px]">상담 시 안내</span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="text-center">
                       <span
-                        className="adm-c-status inline-block text-[11px] font-bold px-2.5 py-0.5 rounded-[5px] shrink-0 whitespace-nowrap"
+                        className="inline-block text-[11px] font-bold px-2 py-0.5 rounded-[5px] whitespace-nowrap min-w-[56px] text-center"
                         style={{
                           backgroundColor: statusStyle.bg,
                           color: statusStyle.text,
@@ -860,132 +1079,29 @@ ${companyPhone ? `문의: 효원상조 ${companyPhone}` : ''}`.trim(),
                       </span>
                     </div>
 
-                    {/* Footer */}
-                    <div className="adm-c-foot pt-2 border-t border-[#edf0e8] flex items-center justify-between gap-2 mt-auto min-w-0">
-                      <span className="adm-c-hint text-[11px] font-medium text-[#7d8879] truncate">
-                        {activityBadge === 'updated'
-                          ? '최근 수정 · 상세보기'
-                          : activityBadge === 'new'
-                            ? '신규 접수 · 상세보기'
-                            : '카드 클릭 · 상세보기'}
-                      </span>
-                      <div className="shrink-0" onClick={(e) => e.stopPropagation()}>
-                        <LgDiscountSmsCell
-                          customer={customer}
-                          onOpen={(c) => setDiscountSmsTarget(c)}
-                          compact
-                        />
-                      </div>
+                    <div className="flex justify-end" onClick={(e) => e.stopPropagation()}>
+                      <LgDiscountSmsCell
+                        customer={customer}
+                        onOpen={(c) => setDiscountSmsTarget(c)}
+                        compact
+                      />
                     </div>
                   </div>
 
-                  <div className={`adm-c-row-body ${isMasterAdmin && latestSmsMap[String(customer._id)] ? 'has-sms' : ''}`}>
-                    {/* Identity Row */}
-                    <div className="adm-c-id flex items-start justify-between gap-2 min-w-0">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <div className="adm-c-avatar w-8 h-8 rounded-full bg-[#dff0e6] text-[#22594a] font-bold text-[12.5px] grid place-items-center shrink-0">
-                          {(customer.name || '?').slice(0, 1)}
-                        </div>
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5 min-w-0">
-                            <strong className="text-[14px] font-bold text-[#1f342d] truncate">
-                              {customer.name}
-                            </strong>
-                            {isMasterAdmin && unreadCount > 0 && (
-                              <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-[#c96453] text-white text-[10px] font-bold shrink-0">
-                                {unreadCount > 99 ? '99+' : unreadCount}
-                              </span>
-                            )}
-                          </div>
-                          <div className="adm-c-id-meta font-mono text-[12px] text-[#45554e] mt-0.5">
-                            {formatPhoneNumber(customer.phone || '')}
-                          </div>
-                        </div>
-                      </div>
-                      <div className="text-right shrink-0">
-                        <div className="text-[11px] text-[#55645c] font-mono tabular-nums whitespace-nowrap">
-                          {formatDateTime(customer.createdAt)}
-                        </div>
-                        <div className="mt-1 flex justify-end">
-                          {proofCount > 0 ? (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#fdf3df] text-[#8a5d10] border border-[#ebd3a1] text-[10.5px] font-bold whitespace-nowrap">
-                              <Paperclip className="w-3 h-3" />
-                              증빙 {proofCount}건
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[#f3f5f3] text-[#89948d] text-[10.5px] whitespace-nowrap">
-                              증빙 미첨부
-                            </span>
-                          )}
-                        </div>
-                      </div>
+                  {/* 맨 밑행: 총괄어드민 전용 최근 문자 내역 */}
+                  {isMasterAdmin && (
+                    <div
+                      className={`adm-k-sms-bar ${
+                        unreadCount > 0 ? 'is-unread' : !latestSms ? 'is-empty' : ''
+                      }`}
+                    >
+                      <RecentSmsCell
+                        latestSms={latestSms}
+                        unreadCount={unreadCount}
+                        inline
+                      />
                     </div>
-
-                    {/* Product / Conditions / Monthly Price */}
-                    <div className="adm-c-info rounded-[9px] bg-[#f8faf7] border border-[#ebf0e7] p-2.5 space-y-1.5 min-w-0 flex-1">
-                      <div className="font-bold text-[12.5px] text-[#1f342d] leading-snug line-clamp-2 break-keep">
-                        {lgProd?.name || customer.appliance || customer.productName || '-'}
-                      </div>
-                      <div className="flex items-center gap-1.5 flex-wrap text-[11px] text-[#6d7c74]">
-                        {isQuickConsult ? (
-                          <span className="px-1.5 py-0.5 rounded bg-[#f1f3f5] text-[#4c5560] font-bold text-[10px]">
-                            빠른 상담 · 상담 시 선택
-                          </span>
-                        ) : (
-                          <span className="break-words min-w-0">
-                            {customer.lgSubscribeModel || lgProd?.model || ''}
-                            {customer.subscriptionPeriod ? ` · ${customer.subscriptionPeriod}` : ''}
-                            {customer.careCycle ? ` · ${customer.careCycle}` : ''}
-                            {customer.careType ? ` · ${customer.careType}` : ''}
-                          </span>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        {renderApplyTypeBadge(getApplyType(customer))}
-                        {offSum?.oldAppliancePickup !== undefined && (
-                          <span
-                            className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
-                              offSum.oldAppliancePickup
-                                ? 'bg-[#fff2e2] text-[#b45309]'
-                                : 'bg-[#f1f3ef] text-[#7a847b]'
-                            }`}
-                          >
-                            {offSum.oldAppliancePickup ? '폐가전 수거' : '수거 미요청'}
-                          </span>
-                        )}
-                        {offSum?.sameAsContractor === false && (
-                          <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#eaf2fc] text-[#1f4d82]">
-                            신청자≠설치자
-                          </span>
-                        )}
-                        {offSum?.isDevMock && (
-                          <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#fdf3d7] text-[#8a6022]">
-                            모의
-                          </span>
-                        )}
-                      </div>
-                      <div className="pt-1.5 border-t border-[#edf1ea] flex items-center justify-between gap-1.5 text-[12px]">
-                        <span className="text-[#7a877f] font-medium">효원 월액</span>
-                        {offSum?.hyowonMonthly ? (
-                          <span className="text-[#c0264e] font-extrabold tabular-nums">
-                            월 {Number(offSum.hyowonMonthly).toLocaleString('ko-KR')}원
-                          </span>
-                        ) : (
-                          <span className="text-[#8a968e] font-normal text-[11.5px]">상담 시 안내</span>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Recent SMS Preview */}
-                    {isMasterAdmin && latestSmsMap[String(customer._id)] && (
-                      <div className="adm-c-sms rounded-[8px] bg-[#f4f6f3] border border-[#e6ebe4] px-2.5 py-2 min-w-0">
-                        <RecentSmsCell
-                          latestSms={latestSmsMap[String(customer._id)]}
-                          unreadCount={unreadCount}
-                        />
-                      </div>
-                    )}
-                  </div>
+                  )}
                 </article>
               );
             })}
