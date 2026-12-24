@@ -69,9 +69,15 @@ interface LgDiscountSmsCellProps {
   };
   onOpen: (customer: any) => void;
   compact?: boolean;
+  hideMeta?: boolean;
 }
 
-export function LgDiscountSmsCell({ customer, onOpen, compact = false }: LgDiscountSmsCellProps) {
+export function LgDiscountSmsCell({
+  customer,
+  onOpen,
+  compact = false,
+  hideMeta = false,
+}: LgDiscountSmsCellProps) {
   const sentAt = customer.lgDiscountSmsSentAt;
   const sentCount = customer.lgDiscountSmsSentCount || (sentAt ? 1 : 0);
 
@@ -85,6 +91,7 @@ export function LgDiscountSmsCell({ customer, onOpen, compact = false }: LgDisco
       onClick={(e) => e.stopPropagation()}
     >
       {compact &&
+        !hideMeta &&
         (sentAt ? (
           <span
             className="inline-flex items-center gap-1 text-[10.5px] text-[#295e52] font-semibold tabular-nums whitespace-nowrap"
@@ -103,10 +110,10 @@ export function LgDiscountSmsCell({ customer, onOpen, compact = false }: LgDisco
           e.stopPropagation();
           onOpen(customer);
         }}
-        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-[6px] text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap border ${
+        className={`inline-flex items-center gap-1 h-[28px] px-2.5 rounded-[6px] text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap border ${
           sentAt
             ? 'bg-[#f4f7f5] border-[#d3dfd8] text-[#295e52] hover:bg-[#e7efe9]'
-            : 'bg-[#295e52] border-[#295e52] text-white hover:bg-[#1f493f]'
+            : 'bg-[#fff7e6] border-[#eed49b] text-[#9a6506] hover:bg-[#ffefc9]'
         }`}
         title={
           sentAt
@@ -115,9 +122,10 @@ export function LgDiscountSmsCell({ customer, onOpen, compact = false }: LgDisco
         }
       >
         <Send className="w-3 h-3 shrink-0" />
-        {sentAt ? '재발송' : '문자 발송'}
+        {sentAt ? '문자 재발송' : '문자 발송'}
       </button>
       {!compact &&
+        !hideMeta &&
         (sentAt ? (
           <span
             className="inline-flex items-center gap-1 text-[10px] text-[#295e52] font-semibold tabular-nums whitespace-nowrap"

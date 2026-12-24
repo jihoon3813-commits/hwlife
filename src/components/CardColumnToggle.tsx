@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 
 export type CardColumnCount = 1 | 2 | 3;
 
-const STORAGE_KEY = 'admin_customer_card_columns';
+const STORAGE_KEY = 'admin_customer_card_columns_v2';
 
 function readStoredColumns(): CardColumnCount {
   try {
@@ -13,7 +13,7 @@ function readStoredColumns(): CardColumnCount {
   } catch {
     // ignore storage errors
   }
-  return 3;
+  return 1;
 }
 
 export function useCardColumns(): [CardColumnCount, (cols: CardColumnCount) => void] {
