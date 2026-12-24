@@ -72,30 +72,35 @@ export default function LgPlusPage({
   const iframeRef = useRef<HTMLIFrameElement>(null);
 
   const packageCatalog = useMemo(() => {
-    if (!visibleProducts) return null;
+    if (!visibleProducts || !dbPlans) return null;
 
     const planMap = new Map<number, any>();
-    const plan60Ids = new Set<number>([5, 6, 7, 8]);
+    const package60PlanIds = new Set<number>();
+    const nonPackage60PlanIds = new Set<number>();
     (dbPlans || []).forEach((pl: any) => {
-      if (typeof pl.numericId === 'number') {
-        planMap.set(pl.numericId, pl);
-      }
-      if (
-        pl.name &&
-        (pl.name.includes('60패키지') ||
-          pl.name.includes('싱글') ||
-          pl.name.includes('더블') ||
-          pl.name.includes('트리플') ||
-          pl.name.includes('쿼드')) &&
-        !pl.name.includes('리빙144')
-      ) {
-        if (typeof pl.numericId === 'number' && pl.numericId >= 5) {
-          plan60Ids.add(pl.numericId);
-        } else if (pl.name.includes('60패키지')) {
-          plan60Ids.add(pl.numericId);
-        }
+      if (typeof pl.numericId !== 'number') return;
+      planMap.set(pl.numericId, pl);
+      const plName = String(pl.name || '');
+      const isPackage60Plan =
+        plName.includes('60패키지') ||
+        ((plName.includes('싱글') ||
+          plName.includes('더블') ||
+          plName.includes('트리플') ||
+          plName.includes('쿼드')) &&
+          !plName.includes('리빙144') &&
+          !plName.includes('직영') &&
+          pl.numericId >= 5);
+
+      if (isPackage60Plan) {
+        package60PlanIds.add(pl.numericId);
+      } else {
+        nonPackage60PlanIds.add(pl.numericId);
       }
     });
+
+    // Fallback when plans haven't loaded yet
+    const plan60Ids =
+      package60PlanIds.size > 0 ? package60PlanIds : new Set<number>([5, 6, 7, 8]);
 
     const resolveAccountNum = (p: any): 1 | 2 | 3 | 4 => {
       const rawAcc = String(p.accountCount || '').replace(/\s/g, '');
@@ -103,10 +108,6 @@ export default function LgPlusPage({
       if (rawAcc.includes('2구좌') || rawAcc.includes('더블')) return 2;
       if (rawAcc.includes('3구좌') || rawAcc.includes('트리플')) return 3;
       if (rawAcc.includes('4구좌') || rawAcc.includes('쿼드')) return 4;
-
-      if (PLAN_ID_TO_ACCOUNT_NUM[p.planId]) {
-        return PLAN_ID_TO_ACCOUNT_NUM[p.planId];
-      }
 
       const pl = planMap.get(p.planId);
       if (pl) {
@@ -123,6 +124,10 @@ export default function LgPlusPage({
         if (plName.includes('쿼드') || plName.includes('4구좌')) return 4;
       }
 
+      if (PLAN_ID_TO_ACCOUNT_NUM[p.planId]) {
+        return PLAN_ID_TO_ACCOUNT_NUM[p.planId];
+      }
+
       if (p.planId === 1) return 1;
       if (p.planId === 2) return 2;
       if (p.planId === 3) return 3;
@@ -132,6 +137,15 @@ export default function LgPlusPage({
 
     const filtered = visibleProducts.filter((p: any) => {
       if (plan60Ids.has(p.planId)) return true;
+
+      // Exclude separate direct-channel plans (e.g. 스페셜299_직영_1구좌) from package60 catalog
+      // so duplicated models without labels don't shadow the 60패키지 plan items.
+      const pl = planMap.get(p.planId);
+      const plName = String(pl?.name || '');
+      if (nonPackage60PlanIds.has(p.planId) && plName.includes('직영')) {
+        return false;
+      }
+
       if (
         Array.isArray(p.landingPages) &&
         (p.landingPages.includes('/package60') ||
