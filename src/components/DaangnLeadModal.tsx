@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { X, Copy, Check, ExternalLink } from 'lucide-react';
 
 interface DaangnLeadModalProps {
@@ -10,6 +10,19 @@ interface DaangnLeadModalProps {
 export default function DaangnLeadModal({ isOpen, onClose, defaultIsLgCare = false }: DaangnLeadModalProps) {
   const [copiedUrl, setCopiedUrl] = useState(false);
   const [copiedScript, setCopiedScript] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !e.isComposing) {
+        e.preventDefault();
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 

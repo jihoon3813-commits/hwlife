@@ -1763,6 +1763,82 @@
   box-shadow: inset 4px 0 0 #2563eb;
 }
 
+.sono-admin-theme .adm-card-grid {
+  display: grid;
+  grid-template-columns: repeat(1, minmax(0, 1fr));
+  gap: 12px;
+  padding: 16px;
+  background: #f5f7f3;
+}
+
+@media (min-width: 768px) {
+  .sono-admin-theme .adm-card-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1280px) {
+  .sono-admin-theme .adm-card-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.sono-admin-theme .adm-customer-card {
+  position: relative;
+  min-width: 0;
+  background: #fff;
+  border: 1px solid #e1e6dd;
+  border-radius: 12px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  cursor: pointer;
+  overflow: hidden;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+  box-shadow: 0 1px 2px rgba(25, 63, 57, 0.04);
+}
+
+.sono-admin-theme .adm-customer-card:hover {
+  border-color: rgba(41, 94, 82, 0.48);
+  box-shadow: 0 6px 18px rgba(25, 63, 57, 0.09);
+}
+
+.sono-admin-theme .adm-customer-card.is-selected {
+  background: #f2f6ef;
+  border-color: #295e52;
+  box-shadow: 0 0 0 1px rgba(41, 94, 82, 0.2);
+}
+
+.sono-admin-theme .adm-customer-card.is-unread {
+  background: #fdf5f3;
+  border-color: #e4b9b0;
+}
+
+.sono-admin-theme .adm-customer-card.adm-card-new {
+  box-shadow: inset 4px 0 0 #e11d48, 0 1px 2px rgba(25, 63, 57, 0.04);
+}
+
+.sono-admin-theme .adm-customer-card.adm-card-updated {
+  box-shadow: inset 4px 0 0 #2563eb, 0 1px 2px rgba(25, 63, 57, 0.04);
+}
+
+.sono-admin-theme .adm-customer-card.adm-card-new:hover {
+  box-shadow: inset 4px 0 0 #e11d48, 0 6px 18px rgba(25, 63, 57, 0.09);
+}
+
+.sono-admin-theme .adm-customer-card.adm-card-updated:hover {
+  box-shadow: inset 4px 0 0 #2563eb, 0 6px 18px rgba(25, 63, 57, 0.09);
+}
+
+.sono-admin-theme .adm-customer-card.adm-card-new.is-selected {
+  box-shadow: inset 4px 0 0 #e11d48, 0 0 0 1px rgba(41, 94, 82, 0.2);
+}
+
+.sono-admin-theme .adm-customer-card.adm-card-updated.is-selected {
+  box-shadow: inset 4px 0 0 #2563eb, 0 0 0 1px rgba(41, 94, 82, 0.2);
+}
+
 .sono-admin-theme .adm-flow-mini {
   display: flex;
   justify-content: space-between;

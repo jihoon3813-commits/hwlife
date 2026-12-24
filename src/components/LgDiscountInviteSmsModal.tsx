@@ -68,17 +68,35 @@ interface LgDiscountSmsCellProps {
     lgDiscountSmsSentCount?: number;
   };
   onOpen: (customer: any) => void;
+  compact?: boolean;
 }
 
-export function LgDiscountSmsCell({ customer, onOpen }: LgDiscountSmsCellProps) {
+export function LgDiscountSmsCell({ customer, onOpen, compact = false }: LgDiscountSmsCellProps) {
   const sentAt = customer.lgDiscountSmsSentAt;
   const sentCount = customer.lgDiscountSmsSentCount || (sentAt ? 1 : 0);
 
   return (
     <div
-      className="flex flex-col items-center gap-1 py-0.5"
+      className={
+        compact
+          ? 'inline-flex items-center gap-2 min-w-0'
+          : 'flex flex-col items-center gap-1 py-0.5'
+      }
       onClick={(e) => e.stopPropagation()}
     >
+      {compact &&
+        (sentAt ? (
+          <span
+            className="inline-flex items-center gap-1 text-[10.5px] text-[#295e52] font-semibold tabular-nums whitespace-nowrap"
+            title={`최근 발송일시: ${formatSmsSentFull(sentAt)} (총 ${sentCount}회)`}
+          >
+            <span className="w-1.5 h-1.5 rounded-full bg-[#2b8a5e] shrink-0" />
+            {formatSmsSentShort(sentAt)}
+            {sentCount > 1 ? ` (${sentCount})` : ''}
+          </span>
+        ) : (
+          <span className="text-[10.5px] text-[#9aa59e] whitespace-nowrap">미발송</span>
+        ))}
       <button
         type="button"
         onClick={(e) => {
@@ -99,18 +117,19 @@ export function LgDiscountSmsCell({ customer, onOpen }: LgDiscountSmsCellProps) 
         <Send className="w-3 h-3 shrink-0" />
         {sentAt ? '재발송' : '문자 발송'}
       </button>
-      {sentAt ? (
-        <span
-          className="inline-flex items-center gap-1 text-[10px] text-[#295e52] font-semibold tabular-nums whitespace-nowrap"
-          title={`최근 발송일시: ${formatSmsSentFull(sentAt)} (총 ${sentCount}회)`}
-        >
-          <span className="w-1.5 h-1.5 rounded-full bg-[#2b8a5e] shrink-0" />
-          {formatSmsSentShort(sentAt)}
-          {sentCount > 1 ? ` (${sentCount})` : ''}
-        </span>
-      ) : (
-        <span className="text-[10px] text-[#9aa59e] whitespace-nowrap">미발송</span>
-      )}
+      {!compact &&
+        (sentAt ? (
+          <span
+            className="inline-flex items-center gap-1 text-[10px] text-[#295e52] font-semibold tabular-nums whitespace-nowrap"
+            title={`최근 발송일시: ${formatSmsSentFull(sentAt)} (총 ${sentCount}회)`}
+          >
+            <span className="w-1.5 h-1.5 rounded-full bg-[#2b8a5e] shrink-0" />
+            {formatSmsSentShort(sentAt)}
+            {sentCount > 1 ? ` (${sentCount})` : ''}
+          </span>
+        ) : (
+          <span className="text-[10px] text-[#9aa59e] whitespace-nowrap">미발송</span>
+        ))}
     </div>
   );
 }
@@ -157,6 +176,19 @@ export default function LgDiscountInviteSmsModal({
     setSentResult(null);
     setSending(false);
   }, [customer?._id, customer?.name, companyPhone]);
+
+  useEffect(() => {
+    if (!customer) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !e.isComposing) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!sending) onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
+  }, [customer, sending, onClose]);
 
   if (!customer) return null;
 

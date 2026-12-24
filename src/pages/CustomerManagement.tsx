@@ -220,6 +220,24 @@ export default function CustomerManagement({
     }
   }, [smsLogs?.length, selectedCustomer?._id, drawerTab]);
 
+  useEffect(() => {
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.isComposing) return;
+      if (discountSmsTarget || isDaangnModalOpen) return;
+      if (isRegisterModalOpen) {
+        e.preventDefault();
+        setIsRegisterModalOpen(false);
+        return;
+      }
+      if (selectedCustomer) {
+        e.preventDefault();
+        setSelectedCustomer(null);
+      }
+    };
+    window.addEventListener('keydown', handleEscape);
+    return () => window.removeEventListener('keydown', handleEscape);
+  }, [discountSmsTarget, isDaangnModalOpen, isRegisterModalOpen, selectedCustomer]);
+
   const handleSendQuickReply = async () => {
     if (!selectedCustomer) return;
     const smsConfig = (settings as any)?.sms;
@@ -1394,181 +1412,165 @@ export default function CustomerManagement({
             </div>
           )}
 
-          <div className="adm-filter-end flex items-center gap-3 flex-wrap">
+          <div className="adm-filter-end flex items-center gap-2.5 flex-wrap">
             <span className="inline-flex items-center px-3 py-1.5 rounded-[7px] bg-[#edf3e8] border border-[#d6e3cc] text-[#295e52] text-[12px] font-semibold">
               효원상조 해피콜 번호 : 1588-8873
             </span>
             <span className="inline-flex items-center px-3 py-1.5 rounded-[7px] bg-[#edf3e8] border border-[#d6e3cc] text-[#295e52] text-[12px] font-semibold">
               ※ LG구독 10% 할인은 상조계약 완료 후 라이프앤조이에서 별도로 고객을 컨택해서 진행합니다.
             </span>
-            <button
-              type="button"
-              onClick={handleResetColumnWidths}
-              className="adm-btn small"
-              title="열 너비를 기본값으로 초기화합니다"
-            >
-              <RotateCcw />
-              <span>열 간격 초기화</span>
-            </button>
           </div>
         </div>
 
-        {/* Resizable Data Table */}
-        <div className="adm-table-scroll custom-scrollbar">
-          <table
-            className="adm-table table-fixed min-w-full"
-            style={{
-              width: `${DEFAULT_COLUMNS.reduce((sum, col) => sum + (columnWidths[col.id] || col.defaultWidth), 0)}px`,
-            }}
-          >
-            <thead className="select-none">
-              <tr>
-                {DEFAULT_COLUMNS.map((col) => {
-                  const width = columnWidths[col.id] || col.defaultWidth;
-                  return (
-                    <th
-                      key={col.id}
-                      style={{ width: `${width}px`, minWidth: `${col.minWidth}px` }}
-                      className={`relative group ${col.align === 'center' ? 'text-center' : 'text-left'}`}
-                    >
-                      {col.id === 'checkbox' ? (
-                        <input
-                          type="checkbox"
-                          checked={filteredInquiries.length > 0 && selectedIds.length === filteredInquiries.length}
-                          onChange={toggleSelectAll}
-                          className="w-4 h-4 rounded cursor-pointer"
-                        />
-                      ) : (
-                        <span className="truncate block">{col.label}</span>
-                      )}
+        {/* Card Select-All Bar */}
+        <div className="px-4 py-2.5 bg-[#f9faf7] border-b border-[#e6eae3] flex items-center justify-between gap-3 flex-wrap text-[12px]">
+          <label className="inline-flex items-center gap-2 font-semibold text-[#263d36] cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={filteredInquiries.length > 0 && selectedIds.length === filteredInquiries.length}
+              onChange={toggleSelectAll}
+              className="w-4 h-4 rounded cursor-pointer"
+            />
+            <span>전체 선택 ({selectedIds.length} / {filteredInquiries.length}명)</span>
+          </label>
+          <span className="text-[11.5px] text-[#7d8879]">
+            좌측 띠: <span className="text-[#e11d48] font-bold">신규</span> · <span className="text-[#2563eb] font-bold">최근 수정</span> (24시간 이내)
+          </span>
+        </div>
 
-                      <div
-                        onMouseDown={(e) => handleResizeStart(col.id, col.minWidth, e)}
-                        onClick={(e) => e.stopPropagation()}
-                        className="absolute right-0 top-0 bottom-0 w-2 cursor-col-resize select-none flex items-center justify-center hover:bg-[#295e52]/15 transition-colors z-10"
-                        title="드래그하여 열 너비 조절"
-                      >
-                        <div className="w-[1px] h-3.5 bg-[#dce2d8]" />
-                      </div>
-                    </th>
-                  );
-                })}
-              </tr>
-            </thead>
-            <tbody>
-              {filteredInquiries.length === 0 ? (
-                <tr>
-                  <td colSpan={DEFAULT_COLUMNS.length} className="text-center !py-20 text-[#86918a]">
-                    조건에 일치하는 고객 데이터가 없습니다.
-                  </td>
-                </tr>
-              ) : (
-                filteredInquiries.map((customer, index) => {
-                  let displayPlan = customer.productName;
-                  let displayAppliance = customer.appliance || '-';
+        {/* Customer Card Grid (No Horizontal Scroll) */}
+        {filteredInquiries.length === 0 ? (
+          <div className="py-20 text-center text-[13px] text-[#86918a] bg-[#f5f7f3]">
+            조건에 일치하는 고객 데이터가 없습니다.
+          </div>
+        ) : (
+          <div className="adm-card-grid">
+            {filteredInquiries.map((customer, index) => {
+              let displayPlan = customer.productName;
+              let displayAppliance = customer.appliance || '-';
 
-                  if (displayAppliance !== '-') {
-                    displayAppliance = displayAppliance.replace(/\s*\[효원상조\s*\d+구좌\s*결합[^\]]*\]/g, '').trim();
-                  }
+              if (displayAppliance !== '-') {
+                displayAppliance = displayAppliance.replace(/\s*\[효원상조\s*\d+구좌\s*결합[^\]]*\]/g, '').trim();
+              }
 
-                  if (displayAppliance !== '-' && allProducts) {
-                    const matchedProduct = allProducts.find((p) => p.model === displayAppliance);
+              if (displayAppliance !== '-' && allProducts) {
+                const matchedProduct = allProducts.find((p) => p.model === displayAppliance);
+                if (matchedProduct) {
+                  displayAppliance = `${matchedProduct.name} (${matchedProduct.model})`;
+                }
+              }
+
+              if ((!customer.appliance || customer.appliance === '-') && customer.productName?.startsWith('[')) {
+                const bracketMatch = customer.productName.match(/^\[(.*?)\]\s*(.*)$/);
+                if (bracketMatch) {
+                  const acc = bracketMatch[1];
+                  const rest = bracketMatch[2];
+                  displayPlan = `가전상조 60패키지 (${acc})`;
+                  displayAppliance = rest;
+                }
+              }
+
+              if (
+                customer.source === 'lg_care' ||
+                customer.productName?.includes('LG구독') ||
+                customer.productName?.includes('LG가전구독') ||
+                customer.productName?.startsWith('LG')
+              ) {
+                const lgLanding = landings?.find((l) => l.path === '/care_new' || l.path === '/care');
+                const baseLandingTitle = lgLanding?.name || 'LG가전 구독 할인 전용 (new)';
+                if (!customer.productName || customer.productName.startsWith('[')) {
+                  displayPlan = baseLandingTitle;
+                } else {
+                  displayPlan = customer.productName;
+                }
+              } else {
+                const isStandardized =
+                  customer.productName?.startsWith('리빙144') ||
+                  customer.productName?.startsWith('스페셜299');
+
+                if (isStandardized) {
+                  displayPlan = customer.productName;
+                } else {
+                  const planByName = allPlans?.find((p) => p.name === customer.productName);
+                  if (!planByName && allProducts && allPlans) {
+                    const matchedProduct = allProducts.find(
+                      (p) =>
+                        p.name === customer.productName ||
+                        `${p.brand} ${p.name}` === customer.productName ||
+                        (p.model && customer.appliance?.includes(p.model))
+                    );
                     if (matchedProduct) {
-                      displayAppliance = `${matchedProduct.name} (${matchedProduct.model})`;
+                      const plan = allPlans.find((pl) => pl.numericId === matchedProduct.planId);
+                      if (plan) displayPlan = plan.name;
                     }
+                  } else if (planByName) {
+                    displayPlan = planByName.name;
                   }
+                }
+              }
 
-                  if ((!customer.appliance || customer.appliance === '-') && customer.productName?.startsWith('[')) {
-                    const bracketMatch = customer.productName.match(/^\[(.*?)\]\s*(.*)$/);
-                    if (bracketMatch) {
-                      const acc = bracketMatch[1];
-                      const rest = bracketMatch[2];
-                      displayPlan = `가전상조 60패키지 (${acc})`;
-                      displayAppliance = rest;
-                    }
+              const isMainSubmission =
+                displayPlan?.endsWith('_메인') || customer.productName?.endsWith('_메인');
+              let finalOutput = displayPlan;
+
+              if (!isMainSubmission && customer.account) {
+                const accountStr = `(${customer.account})`;
+                if (displayPlan && !displayPlan.includes(accountStr)) {
+                  finalOutput = `${displayPlan}${accountStr}`;
+                }
+              }
+
+              const supplierName = getSupplier(customer);
+              const unreadSmsCount = isMasterAdmin ? (unreadSmsCounts[String(customer._id)] || 0) : 0;
+              const isRowSelected = selectedIds.includes(customer._id);
+              const activityBadge = getInquiryActivityBadge(customer as any, nowTick);
+              const inflow = getCustomerInflow(customer);
+              const inflowMeta = INFLOW_META[inflow];
+              const trafficDetail = getCustomerTrafficDetail(customer);
+              const pillColor = inflow === 'daangn' ? 'orange' : inflow === 'direct' ? 'gray' : 'green';
+              const isSynced =
+                Boolean((customer as any).googleContactsSyncedAt) ||
+                cachedGooglePhones.has(normalizeKoreanPhone(customer.phone || ''));
+              const createdDate = new Date(customer.createdAt)
+                .toLocaleDateString('ko-KR', { year: 'numeric', month: '2-digit', day: '2-digit' })
+                .replace(/\. /g, '.')
+                .replace(/\.$/, '');
+              const createdTime = new Date(customer.createdAt).toLocaleTimeString([], {
+                hour: '2-digit',
+                minute: '2-digit',
+              });
+              const statusStyle = getStatusStyle(customer.status);
+              const currentCid = normalizeChannelId(customer.channelId);
+              const hasChannelMatch =
+                currentCid === '본사' ||
+                Boolean(channels?.some((c) => c.subdomain === currentCid));
+
+              return (
+                <article
+                  key={customer._id}
+                  title={
+                    activityBadge === 'updated'
+                      ? '최근 수정됨 (24시간 이내)'
+                      : activityBadge === 'new'
+                        ? '신규 등록 (24시간 이내)'
+                        : undefined
                   }
-
-                  if (
-                    customer.source === 'lg_care' ||
-                    customer.productName?.includes('LG구독') ||
-                    customer.productName?.includes('LG가전구독') ||
-                    customer.productName?.startsWith('LG')
-                  ) {
-                    const lgLanding = landings?.find((l) => l.path === '/care_new' || l.path === '/care');
-                    const baseLandingTitle = lgLanding?.name || 'LG가전 구독 할인 전용 (new)';
-                    if (!customer.productName || customer.productName.startsWith('[')) {
-                      displayPlan = baseLandingTitle;
-                    } else {
-                      displayPlan = customer.productName;
-                    }
-                  } else {
-                    const isStandardized =
-                      customer.productName?.startsWith('리빙144') ||
-                      customer.productName?.startsWith('스페셜299');
-
-                    if (isStandardized) {
-                      displayPlan = customer.productName;
-                    } else {
-                      const planByName = allPlans?.find((p) => p.name === customer.productName);
-                      if (!planByName && allProducts && allPlans) {
-                        const matchedProduct = allProducts.find(
-                          (p) =>
-                            p.name === customer.productName ||
-                            `${p.brand} ${p.name}` === customer.productName ||
-                            (p.model && customer.appliance?.includes(p.model))
-                        );
-                        if (matchedProduct) {
-                          const plan = allPlans.find((pl) => pl.numericId === matchedProduct.planId);
-                          if (plan) displayPlan = plan.name;
-                        }
-                      } else if (planByName) {
-                        displayPlan = planByName.name;
-                      }
-                    }
-                  }
-
-                  const isMainSubmission =
-                    displayPlan?.endsWith('_메인') || customer.productName?.endsWith('_메인');
-                  let finalOutput = displayPlan;
-
-                  if (!isMainSubmission && customer.account) {
-                    const accountStr = `(${customer.account})`;
-                    if (displayPlan && !displayPlan.includes(accountStr)) {
-                      finalOutput = `${displayPlan}${accountStr}`;
-                    }
-                  }
-
-                  const supplierName = getSupplier(customer);
-                  const unreadSmsCount = isMasterAdmin ? (unreadSmsCounts[String(customer._id)] || 0) : 0;
-                  const isRowSelected = selectedIds.includes(customer._id);
-                  const activityBadge = getInquiryActivityBadge(customer as any, nowTick);
-
-                  return (
-                    <tr
-                      key={customer._id}
-                      title={
-                        activityBadge === 'updated'
-                          ? '최근 수정됨 (24시간 이내)'
-                          : activityBadge === 'new'
-                            ? '신규 등록 (24시간 이내)'
-                            : undefined
-                      }
-                      className={`adm-clickable-row ${
-                        activityBadge === 'updated'
-                          ? 'adm-row-updated'
-                          : activityBadge === 'new'
-                            ? 'adm-row-new'
-                            : ''
-                      } ${
-                        isRowSelected ? '!bg-[#f2f6ef]' : unreadSmsCount > 0 ? '!bg-[#fdf5f3]' : ''
-                      }`}
-                      onClick={() => setSelectedCustomer(customer)}
-                    >
-                      <td style={{ width: `${columnWidths.index}px` }} className="text-center font-mono text-[11.5px] text-[#7d8879] truncate">
-                        {filteredInquiries.length - index}
-                      </td>
-
-                      <td style={{ width: `${columnWidths.checkbox}px` }} className="text-center" onClick={(e) => e.stopPropagation()}>
+                  className={`adm-customer-card ${
+                    activityBadge === 'updated'
+                      ? 'adm-card-updated'
+                      : activityBadge === 'new'
+                        ? 'adm-card-new'
+                        : ''
+                  } ${isRowSelected ? 'is-selected' : unreadSmsCount > 0 ? 'is-unread' : ''}`}
+                  onClick={() => setSelectedCustomer(customer)}
+                >
+                  {/* Top Row: Checkbox + Index + Inflow + Status */}
+                  <div className="flex items-center justify-between gap-2 min-w-0">
+                    <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+                      <span
+                        className="inline-flex items-center shrink-0"
+                        onClick={(e) => e.stopPropagation()}
+                      >
                         <input
                           type="checkbox"
                           checked={isRowSelected}
@@ -1577,91 +1579,46 @@ export default function CustomerManagement({
                             toggleSelect(customer._id, e as any);
                           }}
                           className="w-4 h-4 rounded cursor-pointer"
+                          aria-label={`${customer.name} 선택`}
                         />
-                      </td>
+                      </span>
+                      <span className="font-mono text-[11px] font-semibold text-[#7d8879] shrink-0">
+                        #{filteredInquiries.length - index}
+                      </span>
+                      <span className={`adm-pill ${pillColor} !text-[10.5px] !py-0.5 !px-2`}>
+                        {inflowMeta.label}
+                      </span>
+                      {trafficDetail && (
+                        <span
+                          title={trafficDetail.tooltip}
+                          className="text-[10.5px] font-medium text-[#6f7b72] truncate max-w-[120px]"
+                        >
+                          {trafficDetail.label}
+                        </span>
+                      )}
+                    </div>
+                    <span
+                      className="inline-block text-[11px] font-bold px-2.5 py-0.5 rounded-[5px] shrink-0 whitespace-nowrap"
+                      style={{
+                        backgroundColor: statusStyle.bg,
+                        color: statusStyle.text,
+                      }}
+                    >
+                      {customer.status || '대기'}
+                    </span>
+                  </div>
 
-                      <td style={{ width: `${Math.max(columnWidths.source, 70)}px` }} className="text-center truncate">
-                        {(() => {
-                          const inflow = getCustomerInflow(customer);
-                          const meta = INFLOW_META[inflow];
-                          const detail = getCustomerTrafficDetail(customer);
-                          const pillColor = inflow === 'daangn' ? 'orange' : inflow === 'direct' ? 'gray' : 'green';
-                          return (
-                            <div className="flex flex-col items-center gap-0.5">
-                              <span className={`adm-pill ${pillColor}`}>{meta.label}</span>
-                              {detail && (
-                                <span
-                                  title={detail.tooltip}
-                                  className="text-[10px] font-medium text-[#7d8879] max-w-full truncate"
-                                >
-                                  {detail.label}
-                                </span>
-                              )}
-                            </div>
-                          );
-                        })()}
-                      </td>
-
-                      <td style={{ width: `${columnWidths.createdAt}px` }} className="truncate">
-                        <div className="text-[12px] text-[#263d36] font-semibold font-mono leading-tight">
-                          {new Date(customer.createdAt)
-                            .toLocaleDateString('ko-KR', { year: 'numeric', month: '2-digit', day: '2-digit' })
-                            .replace(/\. /g, '.')
-                            .replace(/\.$/, '')}
-                        </div>
-                        <div className="text-[10.5px] text-[#86918a] font-mono leading-tight mt-0.5">
-                          {new Date(customer.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                        </div>
-                      </td>
-
-                      <td
-                        style={{ width: `${columnWidths.channel}px` }}
-                        className="truncate"
-                        onClick={isMasterAdmin ? (e) => e.stopPropagation() : undefined}
-                      >
-                        {isMasterAdmin ? (
-                          (() => {
-                            const currentCid = normalizeChannelId(customer.channelId);
-                            const hasMatch =
-                              currentCid === '본사' ||
-                              Boolean(channels?.some((c) => c.subdomain === currentCid));
-                            return (
-                              <select
-                                value={currentCid}
-                                onChange={(e) => handleQuickAssignChannel(customer._id, e.target.value)}
-                                title={`파트너 지정 (현재: ${getChannelName(customer.channelId)})`}
-                                className={`max-w-full w-full h-6 px-1.5 rounded-[5px] text-[11px] font-bold border cursor-pointer focus:outline-none focus:ring-1 focus:ring-[#295e52] ${
-                                  currentCid === '본사'
-                                    ? 'bg-[#f0f2ed] text-[#5c6b5b] border-[#dfe5da]'
-                                    : 'bg-[#e6f3f0] text-[#1f6b5c] border-[#bfe0d8]'
-                                }`}
-                              >
-                                <option value="본사">본사</option>
-                                {!hasMatch && (
-                                  <option value={currentCid}>{getChannelName(currentCid)}</option>
-                                )}
-                                {channels?.map((c) => (
-                                  <option key={c._id} value={c.subdomain}>
-                                    {c.channelName}
-                                    {c.status !== '정상' ? ` (${c.status})` : ''}
-                                  </option>
-                                ))}
-                              </select>
-                            );
-                          })()
-                        ) : (
-                          <span
-                            className={`adm-pill ${!customer.channelId || customer.channelId === '본사' ? 'gray' : 'teal'} max-w-full truncate`}
-                            title={getChannelName(customer.channelId)}
-                          >
-                            {getChannelName(customer.channelId)}
-                          </span>
-                        )}
-                      </td>
-
-                      <td style={{ width: `${columnWidths.name}px` }} className="truncate" title={customer.name}>
+                  {/* Identity Row: Avatar + Name + Unread + Created Date */}
+                  <div className="flex items-start justify-between gap-2 min-w-0">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <div className="w-8 h-8 rounded-full bg-[#eaf0e4] text-[#295e52] font-bold text-[12.5px] grid place-items-center shrink-0">
+                        {(customer.name || '고').slice(0, 1)}
+                      </div>
+                      <div className="min-w-0">
                         <div className="flex items-center gap-1.5 min-w-0">
-                          <strong className="text-[13px] font-bold text-[#263d36] truncate">{customer.name}</strong>
+                          <strong className="text-[14px] font-bold text-[#263d36] truncate">
+                            {customer.name}
+                          </strong>
                           {unreadSmsCount > 0 && (
                             <span
                               title={`읽지 않은 고객 답장 ${unreadSmsCount}건`}
@@ -1671,141 +1628,165 @@ export default function CustomerManagement({
                             </span>
                           )}
                         </div>
-                      </td>
-
-                      <td style={{ width: `${columnWidths.phone}px` }} className="font-mono text-[12px] text-[#45554e]" title={formatPhoneNumber(customer.phone || '')}>
-                        <div className="truncate">{formatPhoneNumber(customer.phone || '')}</div>
-                        {(() => {
-                          const isSynced =
-                            Boolean((customer as any).googleContactsSyncedAt) ||
-                            cachedGooglePhones.has(normalizeKoreanPhone(customer.phone || ''));
-                          return isSynced ? (
+                        <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
+                          <span className="font-mono text-[12px] text-[#45554e]">
+                            {formatPhoneNumber(customer.phone || '')}
+                          </span>
+                          {isSynced ? (
                             <span
-                              className="inline-flex items-center gap-1 mt-0.5 px-1.5 py-0.5 rounded bg-[#e8f4ee] text-[#295e52] text-[10px] font-sans font-semibold leading-none"
+                              className="inline-flex items-center px-1.5 py-0.5 rounded bg-[#e8f4ee] text-[#295e52] text-[10px] font-semibold leading-none"
                               title="구글 주소록에 연동된 번호입니다"
                             >
                               ● 구글연동
                             </span>
                           ) : (
                             <span
-                              className="inline-flex items-center mt-0.5 px-1.5 py-0.5 rounded bg-[#f1f3ef] text-[#7d8879] text-[10px] font-sans font-medium leading-none"
+                              className="inline-flex items-center px-1.5 py-0.5 rounded bg-[#f1f3ef] text-[#7d8879] text-[10px] font-medium leading-none"
                               title="구글 주소록에 아직 등록되지 않았습니다"
                             >
                               미연동
                             </span>
-                          );
-                        })()}
-                      </td>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <div className="text-[11px] font-semibold font-mono text-[#3a4d45] leading-tight">
+                        {createdDate}
+                      </div>
+                      <div className="text-[10px] font-mono text-[#86918a] leading-tight mt-0.5">
+                        {createdTime}
+                      </div>
+                    </div>
+                  </div>
 
-                      <td style={{ width: `${columnWidths.address}px` }}>
-                        {customer.address ? (
-                          <div className="text-[12px] leading-tight">
-                            <div className="truncate text-[#263d36] font-medium" title={customer.address}>
-                              {customer.address}
-                            </div>
-                            <div className="truncate text-[10.5px] text-[#86918a] mt-0.5" title={customer.detailAddress || ''}>
-                              {customer.detailAddress || '-'}
-                            </div>
-                          </div>
-                        ) : (
-                          <span className="text-[#9ba594] text-[12px]">-</span>
-                        )}
-                      </td>
-
-                      <td style={{ width: `${columnWidths.productName}px` }} className="font-semibold text-[#263d36] truncate" title={finalOutput}>
-                        {finalOutput}
-                      </td>
-
-                      <td style={{ width: `${columnWidths.appliance}px` }} className="whitespace-normal">
-                        <div
-                          className="line-clamp-2 text-[12px] text-[#45554e] leading-snug break-keep"
-                          title={displayAppliance}
+                  {/* Partner Assignment Row */}
+                  <div className="flex items-center justify-between gap-2 min-w-0 text-[11.5px]">
+                    <span className="text-[#7d8879] font-medium shrink-0">파트너</span>
+                    <div
+                      className="min-w-0 flex-1 flex justify-end"
+                      onClick={isMasterAdmin ? (e) => e.stopPropagation() : undefined}
+                    >
+                      {isMasterAdmin ? (
+                        <select
+                          value={currentCid}
+                          onChange={(e) => handleQuickAssignChannel(customer._id, e.target.value)}
+                          title={`파트너 지정 (현재: ${getChannelName(customer.channelId)})`}
+                          className={`max-w-[200px] w-auto h-6 px-2 rounded-[5px] text-[11px] font-bold border cursor-pointer focus:outline-none focus:ring-1 focus:ring-[#295e52] ${
+                            currentCid === '본사'
+                              ? 'bg-[#f0f2ed] text-[#5c6b5b] border-[#dfe5da]'
+                              : 'bg-[#e6f3f0] text-[#1f6b5c] border-[#bfe0d8]'
+                          }`}
                         >
-                          {displayAppliance}
-                        </div>
-                      </td>
-
-                      <td style={{ width: `${columnWidths.lgSubscribeConsult}px` }} className="text-center">
-                        <div className="inline-flex flex-col items-center gap-1">
-                          {customer.lgSubscribeConsult === '네' ? (
-                            <span className="adm-pill green">네</span>
-                          ) : customer.lgSubscribeConsult === '아니오' ? (
-                            <span className="adm-pill gray">아니오</span>
-                          ) : (
-                            <span className="text-[#9ba594]">-</span>
+                          <option value="본사">본사</option>
+                          {!hasChannelMatch && (
+                            <option value={currentCid}>{getChannelName(currentCid)}</option>
                           )}
-                          {customer.lgSubscribeStatus && (
-                            <span
-                              className={`adm-pill !text-[10px] !px-1.5 !py-0.5 ${
-                                customer.lgSubscribeStatus === '배송완료'
-                                  ? 'green'
-                                  : customer.lgSubscribeStatus === '구독진행'
-                                    ? 'blue'
-                                    : customer.lgSubscribeStatus === '안내중'
-                                      ? 'orange'
-                                      : 'red'
-                              }`}
-                            >
-                              {customer.lgSubscribeStatus}
-                            </span>
-                          )}
-                        </div>
-                      </td>
-
-                      <td style={{ width: `${columnWidths.supplier}px` }} className="text-center truncate">
-                        {supplierName !== '-' ? (
-                          <span className={`adm-pill ${supplierName === 'TU' ? 'orange' : 'blue'}`}>
-                            {supplierName}
-                          </span>
-                        ) : (
-                          <span className="text-[#9ba594]">-</span>
-                        )}
-                      </td>
-
-                      {isMasterAdmin && (
-                        <td style={{ width: `${columnWidths.recentSms}px` }} className="truncate">
-                          <RecentSmsCell
-                            latestSms={latestSmsMap[String(customer._id)]}
-                            unreadCount={unreadSmsCount}
-                          />
-                        </td>
-                      )}
-
-                      <td style={{ width: `${columnWidths.status}px` }} className="text-center truncate">
+                          {channels?.map((c) => (
+                            <option key={c._id} value={c.subdomain}>
+                              {c.channelName}
+                              {c.status !== '정상' ? ` (${c.status})` : ''}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
                         <span
-                          className="inline-block text-[11px] font-bold px-2.5 py-1 rounded-[5px]"
-                          style={{
-                            backgroundColor: getStatusStyle(customer.status).bg,
-                            color: getStatusStyle(customer.status).text,
-                          }}
+                          className={`adm-pill ${!customer.channelId || customer.channelId === '본사' ? 'gray' : 'teal'} max-w-full truncate`}
+                          title={getChannelName(customer.channelId)}
                         >
-                          {customer.status || '대기'}
+                          {getChannelName(customer.channelId)}
                         </span>
-                      </td>
+                      )}
+                    </div>
+                  </div>
 
-                      <td
-                        style={{ width: `${columnWidths.lgDiscountSms || 136}px` }}
-                        className="text-center"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        <LgDiscountSmsCell
-                          customer={customer as any}
-                          onOpen={(c) => setDiscountSmsTarget(c)}
-                        />
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
+                  {/* Product / Appliance / Address / LG Subscribe Info Block */}
+                  <div className="rounded-[9px] bg-[#f8faf7] border border-[#ebf0e7] p-2.5 space-y-1.5 min-w-0 flex-1">
+                    <div className="flex items-start justify-between gap-2 min-w-0">
+                      <span className="text-[12.5px] font-bold text-[#263d36] leading-snug break-keep min-w-0">
+                        {finalOutput}
+                      </span>
+                      {supplierName !== '-' && (
+                        <span className={`adm-pill ${supplierName === 'TU' ? 'orange' : 'blue'} shrink-0 !text-[10px] !py-0.5 !px-1.5`}>
+                          {supplierName}
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-[12px] text-[#45554e] leading-snug line-clamp-2 break-keep" title={displayAppliance}>
+                      {displayAppliance}
+                    </div>
+                    {customer.address && (
+                      <div className="text-[11px] text-[#6d786c] leading-snug line-clamp-2 break-keep pt-1 border-t border-[#edf1ea]">
+                        <span className="font-semibold text-[#55645c]">주소: </span>
+                        {customer.address}
+                        {customer.detailAddress ? ` ${customer.detailAddress}` : ''}
+                      </div>
+                    )}
+                    {(customer.lgSubscribeConsult || customer.lgSubscribeStatus) && (
+                      <div className="flex items-center gap-1.5 flex-wrap pt-1 border-t border-[#edf1ea] text-[10.5px]">
+                        <span className="text-[#6d786c] font-semibold">LG구독10%:</span>
+                        {customer.lgSubscribeConsult === '네' ? (
+                          <span className="adm-pill green !text-[10px] !px-1.5 !py-0.5">희망: 네</span>
+                        ) : customer.lgSubscribeConsult === '아니오' ? (
+                          <span className="adm-pill gray !text-[10px] !px-1.5 !py-0.5">희망: 아니오</span>
+                        ) : null}
+                        {customer.lgSubscribeStatus && (
+                          <span
+                            className={`adm-pill !text-[10px] !px-1.5 !py-0.5 ${
+                              customer.lgSubscribeStatus === '배송완료'
+                                ? 'green'
+                                : customer.lgSubscribeStatus === '구독진행'
+                                  ? 'blue'
+                                  : customer.lgSubscribeStatus === '안내중'
+                                    ? 'orange'
+                                    : 'red'
+                            }`}
+                          >
+                            {customer.lgSubscribeStatus}
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Recent SMS Preview (Master Admin only) */}
+                  {isMasterAdmin && latestSmsMap[String(customer._id)] && (
+                    <div className="rounded-[8px] bg-[#f4f6f3] border border-[#e6ebe4] px-2.5 py-2 min-w-0">
+                      <RecentSmsCell
+                        latestSms={latestSmsMap[String(customer._id)]}
+                        unreadCount={unreadSmsCount}
+                      />
+                    </div>
+                  )}
+
+                  {/* Footer: Activity hint + LG Discount SMS action */}
+                  <div className="pt-2 border-t border-[#edf0e8] flex items-center justify-between gap-2 mt-auto min-w-0">
+                    <span className="text-[11px] font-medium text-[#7d8879] truncate">
+                      {activityBadge === 'updated'
+                        ? '최근 수정 · 상세보기'
+                        : activityBadge === 'new'
+                          ? '신규 접수 · 상세보기'
+                          : '카드 클릭 · 상세보기'}
+                    </span>
+                    <div className="shrink-0" onClick={(e) => e.stopPropagation()}>
+                      <LgDiscountSmsCell
+                        customer={customer as any}
+                        onOpen={(c) => setDiscountSmsTarget(c)}
+                        compact
+                      />
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
 
         <div className="adm-table-foot">
           <span>
             전체 {nonLgInquiries.length}명 중 검색 결과 <strong className="text-[#263d36]">{filteredInquiries.length}</strong>명
           </span>
-          <span>행을 클릭하면 우측 상세 슬라이드 패널에서 수정할 수 있습니다.</span>
+          <span>카드를 클릭하면 우측 상세 슬라이드 패널에서 수정할 수 있습니다. (ESC 닫기)</span>
         </div>
       </div>
 

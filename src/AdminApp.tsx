@@ -20,6 +20,18 @@ import LgOfficialProductManagement from './pages/LgOfficialProductManagement';
 import DiscountCodeManagement from './pages/DiscountCodeManagement';
 import GiftManagement from './pages/GiftManagement';
 import SEO from './components/SEO';
+import { useAutoUpdateReload } from './hooks/useAutoUpdateReload';
+
+const ACTIVE_MENU_KEY = 'admin_active_menu';
+
+function readSavedActiveMenu(fallback: string): string {
+  try {
+    const saved = sessionStorage.getItem(ACTIVE_MENU_KEY);
+    return saved && saved.trim() ? saved : fallback;
+  } catch {
+    return fallback;
+  }
+}
 
 function readStoredMasterAdminToken(): string | null {
   try {
@@ -46,8 +58,17 @@ function stripProxyParamsFromUrl() {
 }
 
 export default function AdminApp() {
+  useAutoUpdateReload();
   const convex = useConvex();
-  const [activeMenu, setActiveMenu] = useState('dashboard');
+  const [activeMenu, setActiveMenuState] = useState<string>(() => readSavedActiveMenu('dashboard'));
+  const setActiveMenu = useCallback((menu: string) => {
+    setActiveMenuState(menu);
+    try {
+      sessionStorage.setItem(ACTIVE_MENU_KEY, menu);
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
   const [user, setUser] = useState<any>(null);
   const [proxyMasterToken, setProxyMasterToken] = useState<string | null>(null);
   const [authError, setAuthError] = useState<string>('');
@@ -57,6 +78,7 @@ export default function AdminApp() {
     const tokenToRevoke = user?.type === 'admin' ? user?.adminToken : null;
     localStorage.removeItem('admin_user');
     sessionStorage.removeItem('admin_proxy_user');
+    sessionStorage.removeItem(ACTIVE_MENU_KEY);
     setProxyMasterToken(null);
     setAuthError('');
     setUser(null);
@@ -128,7 +150,7 @@ export default function AdminApp() {
           sessionStorage.setItem('admin_proxy_user', JSON.stringify(sessionUser));
           setProxyMasterToken(masterToken);
           setUser(sessionUser);
-          setActiveMenu('dashboard');
+          setActiveMenu(readSavedActiveMenu('dashboard'));
           setIsInitialized(true);
           return;
         }
@@ -180,7 +202,7 @@ export default function AdminApp() {
           sessionStorage.setItem('admin_proxy_user', JSON.stringify(verifiedProxyUser));
           setProxyMasterToken(masterToken);
           setUser(verifiedProxyUser);
-          setActiveMenu('dashboard');
+          setActiveMenu(readSavedActiveMenu('dashboard'));
           setIsInitialized(true);
           return;
         }
@@ -200,7 +222,7 @@ export default function AdminApp() {
 
               if (verification?.valid) {
                 setUser(parsedUser);
-                setActiveMenu('dashboard');
+                setActiveMenu(readSavedActiveMenu('dashboard'));
               } else {
                 localStorage.removeItem('admin_user');
                 setAuthError('총괄관리자 세션이 만료되었거나 해제되었습니다. 다시 로그인해 주세요.');
@@ -208,7 +230,8 @@ export default function AdminApp() {
             }
           } else {
             setUser(parsedUser);
-            setActiveMenu(parsedUser?.type === 'head_office' ? 'customers' : 'dashboard');
+            const fallbackMenu = parsedUser?.type === 'head_office' ? 'customers' : 'dashboard';
+            setActiveMenu(readSavedActiveMenu(fallbackMenu));
           }
         }
         if (!cancelled) {
