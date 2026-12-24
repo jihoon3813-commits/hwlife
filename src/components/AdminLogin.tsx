@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useConvex } from "convex/react";
 import { api } from "../../convex/_generated/api";
-import { ArrowRight, ArrowLeft, ExternalLink, Loader2 } from 'lucide-react';
+import { ArrowRight, Loader2 } from 'lucide-react';
 
 export default function AdminLogin({
   onLogin,
@@ -205,28 +205,6 @@ export default function AdminLogin({
                 )}
               </button>
             </form>
-
-            <div className="mt-6 pt-5 border-t border-[#edf0e7] flex items-center justify-between text-[12px]">
-              <span className="text-[#86918a]">결합상품 공식 안내가 필요하신가요?</span>
-              <a
-                href="/care_new"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="font-semibold text-[#295e52] hover:text-[#214d43] inline-flex items-center gap-1"
-              >
-                LG구독 랜딩 보기 <ExternalLink className="w-3.5 h-3.5" />
-              </a>
-            </div>
-          </div>
-
-          <div className="mt-6 text-center space-y-2">
-            <a
-              href="/"
-              className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[#7d877f] hover:text-[#263d36] transition-colors"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              공식 메인 페이지로 돌아가기
-            </a>
           </div>
         </div>
       </div>
