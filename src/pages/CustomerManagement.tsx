@@ -206,6 +206,7 @@ export default function CustomerManagement({
   const [discountSmsTarget, setDiscountSmsTarget] = useState<any>(null);
   const [bsonTarget, setBsonTarget] = useState<any>(null);
   const [isSyncingBson, setIsSyncingBson] = useState(false);
+  const [isTogglingBsonSync, setIsTogglingBsonSync] = useState(false);
   const chatScrollRef = useRef<HTMLDivElement | null>(null);
 
   const smsLogs = useQuery(
@@ -865,6 +866,36 @@ export default function CustomerManagement({
     }
   };
 
+  const handleToggleBsonSyncDisabled = async () => {
+    if (!selectedCustomer || isTogglingBsonSync) return;
+    const nextDisabled = !Boolean(editData.bsonSyncDisabled ?? selectedCustomer.bsonSyncDisabled);
+    const confirmMsg = nextDisabled
+      ? `${selectedCustomer.name} 고객을 비에스온(BS-ON) 자동 동기화에서 제외할까요?\n중단 중에는 전산 상태가 자동으로 덮어씌워지지 않습니다.`
+      : `${selectedCustomer.name} 고객의 비에스온(BS-ON) 자동 동기화를 다시 시작할까요?`;
+    if (!window.confirm(confirmMsg)) return;
+
+    setIsTogglingBsonSync(true);
+    try {
+      await updateInquiry({
+        id: selectedCustomer._id,
+        bsonSyncDisabled: nextDisabled,
+      });
+      setEditData((prev: any) => ({ ...prev, bsonSyncDisabled: nextDisabled }));
+      setSelectedCustomer((prev: any) =>
+        prev ? { ...prev, bsonSyncDisabled: nextDisabled } : prev
+      );
+      alert(
+        nextDisabled
+          ? '비에스온 전산 자동 동기화가 중단되었습니다.'
+          : '비에스온 전산 자동 동기화가 재개되었습니다.'
+      );
+    } catch (err: any) {
+      alert(err?.message || '동기화 설정 변경 중 오류가 발생했습니다.');
+    } finally {
+      setIsTogglingBsonSync(false);
+    }
+  };
+
   const handleUpdate = async () => {
     if (!selectedCustomer) return;
     try {
@@ -876,6 +907,7 @@ export default function CustomerManagement({
         'account', 'appliance', 'supplier', 'subscriptionPeriod', 'careCycle', 'careType',
         'memoHistory', 'productName', 'channelId', 'source', 'inflow',
         'lgSubscribeConsult', 'lgSubscribeStatus', 'lgSubscribeModel', 'lgSubscribeProduct',
+        'bsonSyncDisabled',
       ];
       const updates: Record<string, any> = { status };
       for (const key of allowedFields) {
@@ -1808,6 +1840,14 @@ export default function CustomerManagement({
                               BS접수완료
                             </span>
                           )}
+                          {customer.bsonSyncDisabled && (
+                            <span
+                              className="px-1.5 py-0.5 rounded bg-[#fff3e0] text-[#9b5100] border border-[#f2d0a0] text-[10px] font-bold whitespace-nowrap"
+                              title="비에스온 자동 동기화 중단됨"
+                            >
+                              BS동기화 중단
+                            </span>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -2020,6 +2060,34 @@ export default function CustomerManagement({
                   {isSyncingGoogleContacts ? <Loader2 className="animate-spin" /> : <Smartphone />}
                   <span>{isSyncingGoogleContacts ? '주소록 저장 중...' : '주소록 저장'}</span>
                 </button>
+                {isMasterAdmin && (
+                  <button
+                    type="button"
+                    onClick={handleToggleBsonSyncDisabled}
+                    disabled={isTogglingBsonSync}
+                    className={`adm-btn small ${
+                      (editData.bsonSyncDisabled ?? selectedCustomer.bsonSyncDisabled)
+                        ? 'sage'
+                        : 'danger'
+                    }`}
+                    title={
+                      (editData.bsonSyncDisabled ?? selectedCustomer.bsonSyncDisabled)
+                        ? '비에스온 전산 자동 동기화를 다시 시작합니다'
+                        : '이 고객을 비에스온 전산 자동 동기화에서 제외합니다'
+                    }
+                  >
+                    {isTogglingBsonSync ? (
+                      <Loader2 className="animate-spin" />
+                    ) : (
+                      <RefreshCw />
+                    )}
+                    <span>
+                      {(editData.bsonSyncDisabled ?? selectedCustomer.bsonSyncDisabled)
+                        ? 'BS동기화 재개'
+                        : 'BS동기화 중단'}
+                    </span>
+                  </button>
+                )}
                 {(selectedCustomer.productName?.toLowerCase().includes('living') ||
                   selectedCustomer.productName?.includes('리빙') ||
                   editData.productName?.includes('리빙')) && (

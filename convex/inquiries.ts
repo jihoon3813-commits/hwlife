@@ -537,6 +537,7 @@ export const update = mutation({
       )
     ),
     lgOfficialSummary: v.optional(v.any()),
+    bsonSyncDisabled: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
     const { id, ...updates } = args;

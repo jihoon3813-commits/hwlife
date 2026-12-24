@@ -331,6 +331,7 @@ export const getSyncCandidates = internalQuery({
     const rows = await ctx.db.query("inquiries").order("desc").take(1000);
     return rows
       .filter((row) => {
+        if (row.bsonSyncDisabled) return false;
         if (row.source === "lg_care" || row.source === "lg_official_member") return false;
         const pName = row.productName || "";
         if (
@@ -458,7 +459,7 @@ export const applySyncUpdates = internalMutation({
 
     for (const upd of args.updates) {
       const existing = await ctx.db.get("inquiries", upd.inquiryId);
-      if (!existing) continue;
+      if (!existing || existing.bsonSyncDisabled) continue;
 
       const patch: Record<string, any> = {
         bsonLastSyncedAt: now,

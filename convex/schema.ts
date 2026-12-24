@@ -216,6 +216,7 @@ export default defineSchema({
     bsonSubmitMessage: v.optional(v.string()),
     bsonLastSyncedAt: v.optional(v.number()),
     bsonLastMappedStatus: v.optional(v.string()),
+    bsonSyncDisabled: v.optional(v.boolean()),
     bsonRawStatuses: v.optional(
       v.object({
         snjfldsts: v.optional(v.string()),
