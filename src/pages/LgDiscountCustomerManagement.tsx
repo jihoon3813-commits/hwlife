@@ -30,6 +30,10 @@ import { api } from '../../convex/_generated/api';
 import { Id } from '../../convex/_generated/dataModel';
 import { RecentSmsCell, LatestSmsSummary } from '../components/RecentSmsCell';
 import CardColumnToggle, { useCardColumns } from '../components/CardColumnToggle';
+import CustomerSortControl, {
+  useCustomerSort,
+  sortCustomerInquiries,
+} from '../components/CustomerSortControl';
 import LgDiscountInviteSmsModal, {
   LgDiscountSmsCell,
   LG_DISCOUNT_SMS_DEFAULT_TITLE,
@@ -85,6 +89,7 @@ export default function LgDiscountCustomerManagement({
   const isMasterAdmin = userType === 'admin';
   const nowTick = useNowTick(60_000);
   const [cardColumns, setCardColumns] = useCardColumns();
+  const [sortState, setSortState] = useCustomerSort();
 
   const settings = useQuery(api.settings.get);
   const channels = useQuery(api.channels.get);
@@ -264,8 +269,8 @@ export default function LgDiscountCustomerManagement({
         if (!hay.includes(q)) return false;
       }
       return true;
-    });
-  }, [discountCustomers, memberTypeFilter, proofFilter, applyTypeFilter, statusFilter, searchQuery]);
+    }).sort((a: any, b: any) => sortCustomerInquiries(a, b, sortState));
+  }, [discountCustomers, memberTypeFilter, proofFilter, applyTypeFilter, statusFilter, searchQuery, sortState]);
 
   const statusOptions = useMemo(() => {
     const raw = (settings as any)?.statuses;
@@ -785,6 +790,7 @@ ${companyPhone ? `문의: 효원상조 ${companyPhone}` : ''}`.trim(),
             <span className="text-[11.5px] text-[#7d8879]">
               좌측 띠: <span className="text-[#e11d48] font-bold">신규</span> · <span className="text-[#2563eb] font-bold">최근 수정</span> (24시간 이내)
             </span>
+            <CustomerSortControl value={sortState} onChange={setSortState} />
             <CardColumnToggle value={cardColumns} onChange={setCardColumns} />
           </div>
         </div>

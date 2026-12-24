@@ -36,6 +36,10 @@ import {
 import { isLgCareCustomer, isLgDiscountCustomer } from './LgCustomerManagement';
 import { RecentSmsCell, LatestSmsSummary } from '../components/RecentSmsCell';
 import CardColumnToggle, { useCardColumns } from '../components/CardColumnToggle';
+import CustomerSortControl, {
+  useCustomerSort,
+  sortCustomerInquiries,
+} from '../components/CustomerSortControl';
 import { formatPhoneNumber } from '../utils/phone';
 import {
   getInquiryActivityBadge,
@@ -111,6 +115,7 @@ export default function CustomerManagement({
   const isMasterAdmin = userType === 'admin' && !channelId;
   const nowTick = useNowTick(60_000);
   const [cardColumns, setCardColumns] = useCardColumns();
+  const [sortState, setSortState] = useCustomerSort();
   const [selectedCustomer, setSelectedCustomer] = useState<any>(null);
   const [drawerTab, setDrawerTab] = useState<'info' | 'sms' | 'history'>('info');
   const [memo, setMemo] = useState('');
@@ -1100,7 +1105,7 @@ export default function CustomerManagement({
       (inq.appliance || '').toLowerCase().includes(search) ||
       sup.includes(search)
     );
-  }).sort((a, b) => getInquiryActivityTime(b) - getInquiryActivityTime(a));
+  }).sort((a, b) => sortCustomerInquiries(a, b, sortState));
 
   const toggleSelectAll = () => {
     if (selectedIds.length === filteredInquiries.length) {
@@ -1553,6 +1558,7 @@ export default function CustomerManagement({
             <span className="text-[11.5px] text-[#7d8879]">
               좌측 띠: <span className="text-[#e11d48] font-bold">신규</span> · <span className="text-[#2563eb] font-bold">최근 수정</span> (24시간 이내)
             </span>
+            <CustomerSortControl value={sortState} onChange={setSortState} />
             <CardColumnToggle value={cardColumns} onChange={setCardColumns} />
           </div>
         </div>
