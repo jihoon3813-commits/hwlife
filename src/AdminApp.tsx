@@ -1,5 +1,5 @@
-import { useState, useEffect, useCallback } from 'react';
-import { useConvex, useQuery } from 'convex/react';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { useConvex, useQuery, useAction } from 'convex/react';
 import { getFunctionName } from 'convex/server';
 import { api } from '../convex/_generated/api';
 import './styles/admin-theme.css';
@@ -27,6 +27,8 @@ const ACTIVE_MENU_KEY = 'admin_active_menu';
 const SESSION_VERIFY_HTTP_TIMEOUT_MS = 5000;
 const SESSION_VERIFY_WS_TIMEOUT_MS = 3500;
 const SESSION_SLOW_HINT_MS = 3000;
+const BSON_AUTO_SYNC_MENUS = new Set(['dashboard', 'customers', 'statistics']);
+const BSON_AUTO_SYNC_COOLDOWN_MS = 3000;
 
 async function queryViaHttp<T>(
   convexUrl: string,
@@ -182,6 +184,55 @@ export default function AdminApp() {
   const [authError, setAuthError] = useState<string>('');
   const [isInitialized, setIsInitialized] = useState(false);
   const [sessionCheckDelayed, setSessionCheckDelayed] = useState(false);
+  const [isBsonAutoSyncing, setIsBsonAutoSyncing] = useState(false);
+  const syncBsonStatuses = useAction(api.bson.syncStatuses);
+  const bsonSyncInFlightRef = useRef(false);
+  const lastBsonSyncAtRef = useRef(0);
+  const lastBsonSyncedTokenRef = useRef<string | null>(null);
+  const prevMenuRef = useRef<string | null>(null);
+
+  const triggerBsonAutoSync = useCallback(
+    async (adminToken: string) => {
+      if (!adminToken || bsonSyncInFlightRef.current) return;
+      const now = Date.now();
+      if (now - lastBsonSyncAtRef.current < BSON_AUTO_SYNC_COOLDOWN_MS) return;
+
+      bsonSyncInFlightRef.current = true;
+      lastBsonSyncAtRef.current = now;
+      setIsBsonAutoSyncing(true);
+      try {
+        const res = await syncBsonStatuses({ adminToken });
+        if (!res?.ok && res?.error) {
+          console.warn('[BS-ON Auto Sync]', res.error);
+        }
+      } catch (err) {
+        console.warn('[BS-ON Auto Sync Error]', err);
+      } finally {
+        bsonSyncInFlightRef.current = false;
+        setIsBsonAutoSyncing(false);
+      }
+    },
+    [syncBsonStatuses]
+  );
+
+  // 사이트 최초 로그인/세션 복원 및 관련 메뉴 진입 시 BS전산 자동 새로고침 (5분 주기 크론과 병행)
+  useEffect(() => {
+    if (!isInitialized || !user || user.type !== 'admin' || !user.adminToken) {
+      lastBsonSyncedTokenRef.current = null;
+      prevMenuRef.current = null;
+      lastBsonSyncAtRef.current = 0;
+      return;
+    }
+
+    const tokenChanged = lastBsonSyncedTokenRef.current !== user.adminToken;
+    const menuChanged = prevMenuRef.current !== null && prevMenuRef.current !== activeMenu;
+    lastBsonSyncedTokenRef.current = user.adminToken;
+    prevMenuRef.current = activeMenu;
+
+    if (tokenChanged || (menuChanged && BSON_AUTO_SYNC_MENUS.has(activeMenu))) {
+      void triggerBsonAutoSync(user.adminToken);
+    }
+  }, [isInitialized, user, activeMenu, triggerBsonAutoSync]);
 
   const handleResetSession = useCallback(() => {
     localStorage.removeItem('admin_user');
@@ -543,6 +594,7 @@ export default function AdminApp() {
             channelId={channelScopeId}
             userType={user.type}
             adminToken={user.type === 'admin' ? user.adminToken : undefined}
+            isBsonAutoSyncing={isBsonAutoSyncing}
           />
         );
       case 'lg_customers':

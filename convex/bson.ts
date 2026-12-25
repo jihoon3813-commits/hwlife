@@ -936,8 +936,9 @@ async function runSyncCore(ctx: any): Promise<{
       const mappedStatus = mapBsonStatusToAdminStatus(rawStatuses);
       const rawChanged = !rawStatusesEqual(cand.bsonRawStatuses, rawStatuses);
       const statusChanged = Boolean(mappedStatus && mappedStatus !== (cand.status || "").trim());
+      const prevMappedStatus = cand.bsonLastMappedStatus ?? null;
 
-      if (!rawChanged && !statusChanged && cand.bsonLastMappedStatus === mappedStatus) {
+      if (!rawChanged && !statusChanged && prevMappedStatus === mappedStatus) {
         continue;
       }
 

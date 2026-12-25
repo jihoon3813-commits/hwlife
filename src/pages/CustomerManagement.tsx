@@ -107,10 +107,12 @@ export default function CustomerManagement({
   channelId,
   userType = 'admin',
   adminToken,
+  isBsonAutoSyncing = false,
 }: {
   channelId?: string;
   userType?: 'admin' | 'channel' | 'head_office';
   adminToken?: string;
+  isBsonAutoSyncing?: boolean;
 }) {
   const isMasterAdmin = userType === 'admin' && !channelId;
   const nowTick = useNowTick(60_000);
@@ -1243,7 +1245,7 @@ export default function CustomerManagement({
           {isMasterAdmin && adminToken && (
             <button
               type="button"
-              disabled={isSyncingBson}
+              disabled={isSyncingBson || isBsonAutoSyncing}
               onClick={async () => {
                 setIsSyncingBson(true);
                 try {
@@ -1265,10 +1267,10 @@ export default function CustomerManagement({
                 }
               }}
               className="adm-btn sage"
-              title="비에스온 실적조회 상태를 즉시 가져와 반영합니다 (5분마다 자동 동기화)"
+              title="비에스온 실적조회 상태를 즉시 가져와 반영합니다 (로그인·메뉴 진입 시 및 5분마다 자동 동기화)"
             >
-              <RefreshCw className={isSyncingBson ? 'animate-spin' : ''} />
-              <span>{isSyncingBson ? 'BS 동기화 중...' : 'BS 상태 동기화'}</span>
+              <RefreshCw className={isSyncingBson || isBsonAutoSyncing ? 'animate-spin' : ''} />
+              <span>{isSyncingBson || isBsonAutoSyncing ? 'BS 동기화 중...' : 'BS 상태 동기화'}</span>
             </button>
           )}
           <button
