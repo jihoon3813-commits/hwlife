@@ -228,6 +228,7 @@ export default defineSchema({
         sencusfdt: v.optional(v.string()),
         confldnbr: v.optional(v.string()),
         reqdt: v.optional(v.string()),
+        talkLogStatus: v.optional(v.string()),
       })
     ),
   })

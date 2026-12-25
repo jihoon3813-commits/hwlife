@@ -47,6 +47,7 @@ export interface BsonRawStatus {
   sencusfdt?: string; // 배송/설치일자
   confldnbr?: string; // 계약번호
   reqdt?: string; // 접수일시
+  talkLogStatus?: string; // TALK_LOG 기반 상태 (예: 신용탈락)
 }
 
 interface BsonCredentials {
@@ -65,6 +66,7 @@ interface BsonCredentials {
  * 3) 해피콜: 상조 call 완료 -> 상조해피콜完 / 승인 -> 렌탈(2차완료) / 보류 -> 렌탈(2차보류)
  * 4) 상조계약: 가입 -> 상조(출금완료) / 임시계약 -> 상조(출금전)
  * 5) 렌탈계약: 계약체결(컨택완료) -> 렌탈(1차완료) / 심사의뢰(간편중단) -> 간편중단
+ * 6) TALK_LOG: 신용탈락 -> 렌탈불가 (orderStatusInfo가 비어있는 신용탈락 건 대응)
  */
 export function mapBsonStatusToAdminStatus(raw?: BsonRawStatus | null): string | null {
   if (!raw) return null;
@@ -121,6 +123,11 @@ export function mapBsonStatusToAdminStatus(raw?: BsonRawStatus | null): string |
   }
   if (conf.includes("심사의뢰") && cot.includes("간편중단")) {
     return "간편중단";
+  }
+
+  // 6) TALK_LOG 기반 신용탈락 (orderStatusInfo 없이 알림톡 로그에만 기록되는 경우)
+  if (raw.talkLogStatus === "신용탈락") {
+    return "렌탈불가";
   }
 
   return null;
@@ -274,6 +281,7 @@ function summarizeRawStatus(raw?: BsonRawStatus | null): string {
   if (raw.isprstcde) parts.push(`해피콜:${raw.isprstcde}`);
   if (raw.senusssts) parts.push(`배송:${raw.senusssts}`);
   if (raw.retprosts) parts.push(`반환:${raw.retprosts}`);
+  if (raw.talkLogStatus) parts.push(`알림톡:${raw.talkLogStatus}`);
   return parts.length > 0 ? parts.join(" / ") : "진행중(상세없음)";
 }
 
@@ -288,7 +296,8 @@ function rawStatusesEqual(a?: BsonRawStatus | null, b?: BsonRawStatus | null): b
     (a.retprosts || "") === (b.retprosts || "") &&
     (a.isprstcde || "") === (b.isprstcde || "") &&
     (a.sencusfdt || "") === (b.sencusfdt || "") &&
-    (a.confldnbr || "") === (b.confldnbr || "")
+    (a.confldnbr || "") === (b.confldnbr || "") &&
+    (a.talkLogStatus || "") === (b.talkLogStatus || "")
   );
 }
 
@@ -446,6 +455,7 @@ export const applySyncUpdates = internalMutation({
           sencusfdt: v.optional(v.string()),
           confldnbr: v.optional(v.string()),
           reqdt: v.optional(v.string()),
+          talkLogStatus: v.optional(v.string()),
         }),
         productCode: v.optional(v.string()),
         productName: v.optional(v.string()),
@@ -473,7 +483,12 @@ export const applySyncUpdates = internalMutation({
       }
 
       const prevStatus = (existing.status || "").trim();
-      const shouldChangeStatus = Boolean(upd.nextStatus && upd.nextStatus !== prevStatus);
+      const isTalkLogOnlyReject =
+        upd.nextStatus === "렌탈불가" && upd.rawStatuses.talkLogStatus === "신용탈락";
+      const shouldKeepExistingCancel = isTalkLogOnlyReject && prevStatus === "취소";
+      const shouldChangeStatus = Boolean(
+        upd.nextStatus && upd.nextStatus !== prevStatus && !shouldKeepExistingCancel
+      );
 
       if (upd.nextStatus) {
         patch.bsonLastMappedStatus = upd.nextStatus;
@@ -917,6 +932,8 @@ async function runSyncCore(ctx: any): Promise<{
       if (!record) continue;
 
       const orderInfo = record.orderStatusInfo;
+      const talkLog = record?.TALK_LOG ? String(record.TALK_LOG).trim() : "";
+      const talkLogStatus = talkLog.includes("신용탈락") ? "신용탈락" : undefined;
       const rawStatuses: BsonRawStatus = {
         snjfldsts: orderInfo?.snjfldsts ? String(orderInfo.snjfldsts).trim() : undefined,
         confldsts: orderInfo?.confldsts ? String(orderInfo.confldsts).trim() : undefined,
@@ -931,11 +948,17 @@ async function runSyncCore(ctx: any): Promise<{
             ? String(record.CONFLDNBR).trim()
             : undefined,
         reqdt: record?.REQDT ? String(record.REQDT).trim() : undefined,
+        talkLogStatus,
       };
 
       const mappedStatus = mapBsonStatusToAdminStatus(rawStatuses);
       const rawChanged = !rawStatusesEqual(cand.bsonRawStatuses, rawStatuses);
-      const statusChanged = Boolean(mappedStatus && mappedStatus !== (cand.status || "").trim());
+      const isTalkLogOnlyReject =
+        mappedStatus === "렌탈불가" && rawStatuses.talkLogStatus === "신용탈락";
+      const keepExistingCancel = isTalkLogOnlyReject && (cand.status || "").trim() === "취소";
+      const statusChanged = Boolean(
+        mappedStatus && mappedStatus !== (cand.status || "").trim() && !keepExistingCancel
+      );
       const prevMappedStatus = cand.bsonLastMappedStatus ?? null;
 
       if (!rawChanged && !statusChanged && prevMappedStatus === mappedStatus) {
