@@ -407,4 +407,31 @@ http.route({
   }),
 });
 
+// LG Special gateway v2 — no browser CORS or public caller-supplied callback URL.
+http.route({
+  path: "/api/lg-special",
+  method: "POST",
+  handler: httpAction(async (ctx, req) => {
+    const json = (status:number, data:object = {ok:false}) => new Response(JSON.stringify(data),{
+      status,headers:{"Content-Type":"application/json","Cache-Control":"private, no-store"}
+    });
+    const secret=process.env.LG_SPECIAL_SECRET || "";
+    if(secret.length < 32 || req.headers.get("Authorization") !== "Bearer "+secret) return json(403);
+    try{
+      const {kind,data}=await req.json();
+      if(kind==="ready"){const ok=await ctx.runQuery(internal.lgSpecial.ready,{});return json(ok?200:503,{ok});}
+      if(kind==="apply"){
+        if(process.env.LG_SPECIAL_SMS_MODE!=="live")return json(503);
+        const out=await ctx.runMutation(internal.lgSpecial.receive,data);
+        return json(out.status,out);
+      }
+      if(kind==="price"){
+        const out=await ctx.runMutation(internal.lgSpecial.redeem,data);
+        return json(out.status,out);
+      }
+      return json(400);
+    }catch{return json(503)}
+  }),
+});
+
 export default http;

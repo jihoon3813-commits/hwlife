@@ -1,0 +1,20 @@
+.quote{background:#f2f6ff;min-height:100dvh}
+.quote main{width:min(620px,91%);margin:auto;padding:34px 0 60px}
+.quote .identity{font-size:1.2rem}
+.priceHeader{position:relative;z-index:0;margin:24px 0 0;border-radius:24px 24px 0 0;background:linear-gradient(130deg,#061bb0,#2065fa);padding:30px 26px;color:white}
+.priceHeader p{font-weight:630;color:#ddeaff}
+.quote h1{font-size:2.3rem;margin:8px 0 0;color:#ffef58;letter-spacing:-.04em}
+.quote section{padding:28px 25px;border-radius:0 0 22px 22px;background:#fff}
+.quote label{font-weight:690}
+.quote input,.quote button{display:block;width:100%;min-height:55px}
+.quote input{padding:14px;border-radius:12px;border:1px solid #c1cde4;font-size:1.6rem;text-align:center;letter-spacing:.45em;margin:11px 0 14px}
+.quote h2{font-size:1.48rem}
+.quote h3{font-size:1.18rem;padding:5px 0}
+.quote section p,.quote .disclosure{color:#45516a;font-size:1rem;line-height:1.6;margin-top:12px}
+.quote .disclosure{background:#f2f6fc;padding:16px;border-radius:13px}
+.quote #result{color:#9f2020}
+.quote #result:empty{display:none}
+.quote article{padding:20px 0;border-bottom:1px solid #d2dae8}
+.quote small{font-size:.92rem;color:#45516a}
+.quote strong{display:block;color:#1746db;font-weight:780;font-size:1.35rem}
+.quote a{display:block;text-decoration:underline;text-underline-offset:4px;margin-top:24px;text-align:center}

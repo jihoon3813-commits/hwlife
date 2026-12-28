@@ -115,7 +115,7 @@ export const logSms = internalMutation({
   },
 });
 
-function hasAligoCredentials(smsConfig: any): boolean {
+export function hasAligoCredentials(smsConfig: any): boolean {
   return Boolean(
     smsConfig &&
       typeof smsConfig.apiKey === "string" &&
@@ -131,7 +131,7 @@ function isAligoAutoFallbackEnabled(smsConfig: any): boolean {
   return hasAligoCredentials(smsConfig) && smsConfig?.autoFallbackAligo !== false;
 }
 
-async function sendViaAligoApi(params: {
+export async function sendViaAligoApi(params: {
   apiKey: string;
   userId: string;
   sender: string;
@@ -200,7 +200,7 @@ export const enqueuePhoneOutbox = internalMutation({
       customerPhone: normalizedPhone,
       smsType: args.smsType,
       title: args.title,
-      message: args.message,
+      message: args.smsType === "특별전 가격 안내" ? args.message.replace(/#[-_A-Za-z0-9]{32}/g, "#(비공개)") : args.message,
       status: "발송대기",
       senderName: args.senderName ? `${args.senderName} (회사폰)` : "회사폰",
       direction: "outbound",
@@ -514,7 +514,7 @@ export const processOutboxFallback = internalAction({
     force: v.optional(v.boolean()),
     markFailedOnError: v.optional(v.boolean()),
   },
-  handler: async (ctx, args) => {
+  handler: async (ctx, args): Promise<{ok:boolean; skipped?:string; errorMessage?:string}> => {
     const claimed = await ctx.runMutation(internal.sms.claimOutboxForFallback, {
       outboxId: args.outboxId,
       force: args.force,
