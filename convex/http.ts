@@ -420,6 +420,10 @@ http.route({
     try{
       const {kind,data}=await req.json();
       if(kind==="ready"){const ok=await ctx.runQuery(internal.lgSpecial.ready,{});return json(ok?200:503,{ok});}
+      if(kind==="funnel"){
+        const ok=await ctx.runMutation(internal.lgSpecial.markFunnel,data);
+        return json(ok?200:400,{ok});
+      }
       if(kind==="apply"){
         if(process.env.LG_SPECIAL_SMS_MODE!=="live")return json(503);
         const out=await ctx.runMutation(internal.lgSpecial.receive,data);

@@ -154,3 +154,72 @@ export const ready=internalQuery({
   return false;
  }
 });
+
+// This short campaign uses first-party browser estimates, independent from the lead records.
+const fromIG=Date.parse("2026-12-29T06:00:00+09:00");
+const untilIG=Date.parse("2027-01-03T00:00:00+09:00");
+const creatives=["home","kitchen","wash","water","air"];
+const stages=["view","open","start","submit","success","catalog","terms","invalid","consentMissing","rateLimit","otherError","closed","product","faq"];
+const kstDay=(time:number)=>new Date(time+9*3600000).toISOString().slice(0,10);
+
+export const markFunnel=internalMutation({
+ args:{creative:v.string(),visitor:v.string(),steps:v.array(v.string())},
+ handler:async(ctx,{creative,visitor,steps}):Promise<boolean>=>{
+   const time=Date.now(),day=kstDay(time);
+   if(time<fromIG||time>=untilIG||!creatives.includes(creative)||!/^[a-f0-9]{64}$/.test(visitor)||
+     !steps.includes("view")||steps.length>stages.length||steps.some(s=>!stages.includes(s)))return false;
+   const old=await ctx.db.query("lg_special_funnel").withIndex("day_ad_browser",
+     q=>q.eq("day",day).eq("creative",creative).eq("visitor",visitor)).first();
+   const merged=stages.filter(s=>steps.includes(s)||old?.steps.includes(s));
+   if(old){
+     if(merged.length>old.steps.length)await ctx.db.patch(old._id,{steps:merged});
+   }else{
+     const id=await ctx.db.insert("lg_special_funnel",{day,creative,visitor,steps:merged});
+     await ctx.scheduler.runAt(untilIG+7*DAY,internal.lgSpecial.eraseFunnel,{id});
+   }
+   return true;
+ }
+});
+
+export const eraseFunnel=internalMutation({
+ args:{id:v.id("lg_special_funnel")},
+ handler:async(ctx,{id})=>{
+   if(Date.now()>=untilIG+7*DAY&&await ctx.db.get(id))await ctx.db.delete(id);
+ }
+});
+
+// Only visible to operators in the authenticated Convex dashboard. No raw rows returned.
+export const campaignReport=internalQuery({
+ args:{},
+ handler:async ctx=>{
+   const visits=await ctx.db.query("lg_special_funnel").take(4001);
+   const records=await ctx.db.query("inquiries").withIndex("by_creation_time",
+     q=>q.gte("_creationTime",fromIG).lt("_creationTime",untilIG))
+     .filter(q=>q.eq(q.field("trafficChannel"),"lg_special")).take(2001);
+   const leads=records.filter(r=>r.createdAt>=fromIG&&r.createdAt<untilIG&&r.utmCampaign==="lg_special_5d"&&
+     r.utmMedium==="paid_social"&&r.utmSource==="instagram"&&creatives.includes(r.utmContent||""));
+   const row=(ad?:string,day?:string)=>{
+     const users=new Map<string,Set<string>>();
+     for(const v of visits){
+       if((ad&&v.creative!==ad)||(day&&day!==v.day))continue;
+       const set=users.get(v.visitor)??new Set<string>();for(const s of v.steps)set.add(s);users.set(v.visitor,set);
+     }
+     const values=[...users.values()];
+     const count=(s:string)=>values.filter(x=>x.has(s)).length;
+     const lost=(s:string)=>values.filter(x=>x.has(s)&&!x.has("success")).length;
+     const matches=leads.filter(q=>(!ad||ad===q.utmContent)&&(!day||kstDay(q.createdAt)===day));
+     const people=new Set(matches.map(q=>q.phone.replace(/\D/g,"")).filter(Boolean));
+     return {ad:ad||"all",date:day||"all",browsers:users.size,opened:count("open"),started:count("start"),
+       submitted:count("submit"),completed:count("success"),leads:matches.length,uniqueApplicants:people.size,
+       viewedProducts:count("catalog"),productClicks:count("product"),faq:count("faq"),
+       noSuccess:{closed:lost("closed"),termsVisible:lost("terms"),invalid:lost("invalid"),
+       missingConsent:lost("consentMissing"),rateLimited:lost("rateLimit"),otherErrors:lost("otherError")}};
+   };
+   const dates=creatives.map((_,k)=>kstDay(fromIG+k*DAY)).filter(d=>d<=kstDay(Date.now()));
+   return {asOfKST:new Date(Date.now()+9*3600000).toISOString().slice(0,19),
+     partial:visits.length>4000||records.length>2000,expired:Date.now()>=untilIG+7*DAY,
+     total:row(),byDay:dates.map(d=>row(undefined,d)),byAd:creatives.map(a=>row(a)),
+     byDayAndAd:dates.flatMap(d=>creatives.map(a=>row(a,d)).filter(v=>v.browsers||v.leads)),
+     unattributedSpecial:records.length-leads.length};
+ }
+});

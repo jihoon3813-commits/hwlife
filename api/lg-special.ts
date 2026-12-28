@@ -28,6 +28,24 @@ export default async function handler(req:Req,res:ServerResponse){
  }
  if(req.headers.origin!==origin||req.headers.host!==new URL(origin).host)return reply(403);
  if(!/^application\/json(?:\s*;|$)/i.test(req.headers['content-type']||''))return reply(415);
+ if(req.body && typeof req.body==="object" && "kind" in req.body && req.body.kind==="funnel"){
+   // No network address, referrer, form data or arbitrary query strings in analytics.
+   const b=req.body as {creative?:unknown,steps?:unknown,browser?:unknown};
+   const now=Date.now();
+   if(now<Date.parse("2026-12-29T06:00:00+09:00")||now>=Date.parse("2027-01-03T00:00:00+09:00"))return reply(403);
+   if(!isText(b.creative,8)||!["home","kitchen","wash","water","air"].includes(b.creative)||
+     !isText(b.browser,36)||!/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(b.browser)||
+     !Array.isArray(b.steps)||b.steps.length>14||!b.steps.includes('view')||
+     b.steps.some((s:unknown)=>typeof s!=="string"||!['view','open','start','submit','success','catalog','terms','invalid','consentMissing','rateLimit','otherError','closed','product','faq'].includes(s))||
+     Object.keys(b).some(k=>!["kind","creative","browser","steps"].includes(k)))return reply(400);
+   const visitor=createHmac("sha256",secret).update("ig5d/"+b.browser).digest("hex");
+   try{
+     const resp=await fetch(convex+'/api/lg-special',{method:'POST',redirect:'error',cache:'no-store',
+       headers:{Authorization:'Bearer '+secret,'Content-Type':'application/json'},
+       body:JSON.stringify({kind:'funnel',data:{creative:b.creative,visitor,steps:b.steps}}),signal:AbortSignal.timeout(4500)});
+     return resp.ok ? reply(200,{ok:true}) : reply(503);
+   }catch{return reply(503)}
+ }
  const network=String(req.headers['x-vercel-forwarded-for']||req.headers['x-real-ip']||'').split(',')[0].trim();
  if(!network||network.length>64)return reply(503);
  const hash=(label:string,v:string)=>createHmac('sha256',secret).update(label+'|'+v).digest('hex');

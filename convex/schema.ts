@@ -2,6 +2,9 @@ import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 
 export default defineSchema({
+  lg_special_funnel: defineTable({
+    day: v.string(), creative: v.string(), visitor: v.string(), steps: v.array(v.string()),
+  }).index("day_ad_browser",["day","creative","visitor"]),
   lg_special_passes: defineTable({
     inquiryId: v.id("inquiries"),
     tokenHash: v.string(),

@@ -167,7 +167,7 @@ function openForm(id){
  form.reset();tel.setCustomValidity("");$("#customer").setCustomValidity("");form.hidden=false;done.hidden=true;
  dialog.setAttribute('aria-labelledby','dialogTitle');
  disclose(false);
- dialog.showModal();dialog.scrollTop=0;
+ dialog.showModal();dialog.scrollTop=0;milestone('open');
  document.body.classList.add('hasDialog');
  clock();stepClock();
 }
@@ -188,6 +188,62 @@ $('#customer').oninput=e=>e.target.setCustomValidity('');
 $('#customer').oninvalid=e=>e.target.setCustomValidity('이름을 입력해 주세요.');
 // Design preview — no remote side effects.
 const previewOnly=document.documentElement.dataset.mode!=="connected";
+// Anonymous milestones for the five Instagram ads. Never read input contents.
+// This code only runs during the campaign and cannot block form submission.
+const milestone=(()=>{
+ const noop=()=>{};
+ try{
+  const qs=new URLSearchParams(location.search),creative=qs.get('utm_content');
+  const stop=Date.parse('2027-01-03T00:00:00+09:00');
+  if(previewOnly||qs.get('utm_source')!=='instagram'||qs.get('utm_medium')!=='paid_social'||
+    qs.get('utm_campaign')!=='lg_special_5d'||!['home','kitchen','wash','water','air'].includes(creative)||
+    Date.now()<Date.parse('2026-12-29T06:00:00+09:00')||Date.now()>=stop||
+    navigator.globalPrivacyControl===true||navigator.doNotTrack==='1')return noop;
+  let browser='',date='',seen=new Set();
+  const mark=step=>{
+   try{
+    if(Date.now()>=stop||(!browser&&document.visibilityState!=='visible'))return;
+    const day=new Date(Date.now()+32400000).toISOString().slice(0,10);
+    if(date!==day){date=day;seen.clear()}
+    if(seen.has(step))return;
+    if(!browser){
+     browser=crypto.randomUUID();
+     try{
+      const prior=document.cookie.split('; ').find(pair=>pair.startsWith('ig5dBrowser='))?.slice('ig5dBrowser='.length);
+      if(prior&&/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(prior))browser=prior;
+      else document.cookie='ig5dBrowser='+browser+'; Path=/lg-special/; Secure; SameSite=Strict; Expires='+new Date(stop).toUTCString();
+     }catch{}
+    }
+    seen.add('view');
+    if(['start','terms','submit','success','invalid','consentMissing','closed','rateLimit','otherError'].includes(step))seen.add('open');
+    if(['submit','success','rateLimit','otherError'].includes(step))seen.add('start');
+    if(['success','rateLimit','otherError'].includes(step))seen.add('submit');
+    seen.add(step);
+    const data=JSON.stringify({kind:'funnel',browser,creative,steps:[...seen]});
+    fetch('/api/lg-special',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'omit',
+      cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',keepalive:true,body:data}).catch(noop);
+   }catch{}
+  };
+  mark('view');
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')mark('view')});
+  dialog.addEventListener('close',()=>{if(!form.hidden)mark('closed')});
+  form.addEventListener('input',e=>{if(e.target===tel||e.target===$('#customer'))mark('start')});
+  form.addEventListener('invalid',e=>{
+   if(e.target.matches('.agree input'))mark('consentMissing');
+   else mark('invalid');
+  },true);
+  grid.addEventListener('click',e=>{if(e.target.closest('.showPrice,.like'))mark('product')});
+  $('#questions').addEventListener('click',e=>{if(e.target.closest('summary'))mark('faq')});
+  if('IntersectionObserver' in window){
+   const watcher=new IntersectionObserver(entries=>{for(const entry of entries)if(entry.isIntersecting&&entry.intersectionRatio>=0.2){
+     mark(entry.target===grid?'catalog':'terms');
+   }},{threshold:[0.2]});
+   watcher.observe(grid);watcher.observe($('.conditions',dialog));
+  }
+  return mark;
+ }catch{return noop}
+})();
+
 if(previewOnly)form.onsubmit=e=>{
  e.preventDefault();
  $('.chosen').textContent=selected.has(9)?'LG 가전구독':[...selected].map(i=>names[i]).join(' · ');
@@ -219,7 +275,7 @@ if(!previewOnly){
    version:'lg-special-v2',trap:$('#website').value,...{tags}};
   const body=JSON.stringify(payload);
   if(lastBody!==body){lastBody=body;requestId=crypto.randomUUID()}
-  busy=true;noticeText('');
+  milestone('submit');busy=true;noticeText('');
   const controls=$$('button,input',dialog);
   controls.forEach(el=>el.disabled=true);submit.textContent='접수 중…';
   try{
@@ -227,12 +283,13 @@ if(!previewOnly){
     cache:'no-store',redirect:'error',body:JSON.stringify({...payload,requestId}),signal:AbortSignal.timeout(15000)});
    const result=await response.json();
    if(!response.ok || result.accepted!==true){
+    milestone(response.status===429?'rateLimit':response.status===400?'invalid':'otherError');
     if(response.status===429)noticeText('신청이 많습니다. 잠시 후 다시 시도하거나 먼저 받은 문자를 확인해 주세요.');
     else if(response.status===400)noticeText('이름, 휴대폰 번호와 관심 가전을 다시 확인해 주세요.');
     else noticeText('지금은 접수 결과를 확인할 수 없습니다. 잠시 뒤 같은 정보로 재시도해 주세요.');
     return;
    }
-   form.reset();form.hidden=true;done.hidden=false;
+   milestone('success');form.reset();form.hidden=true;done.hidden=false;
    $('.done h2').id='receiptTitle';dialog.setAttribute('aria-labelledby','receiptTitle');
    $('.done h2').textContent='상담 신청을 접수했어요';
    $('.done p').textContent='요청한 번호로 회원할인가 확인 링크를 보내드립니다.';
@@ -240,7 +297,7 @@ if(!previewOnly){
    box.textContent='접수번호 '+result.receipt;
    const info=document.createElement('div');info.textContent='문자 링크는 발급 후 24시간 동안 한 번 열 수 있어요. 신청한 번호 끝 4자리를 입력해 주세요.';
    box.append(info);dialog.scrollTop=0;$('.done h2').focus();
-  }catch{noticeText('접수 결과를 확인하지 못했습니다. 문자를 확인한 뒤 같은 정보로 다시 시도해 주세요.')}
+  }catch{milestone('otherError');noticeText('접수 결과를 확인하지 못했습니다. 문자를 확인한 뒤 같은 정보로 다시 시도해 주세요.')}
   finally{busy=false;submit.innerHTML=submitLabel;controls.forEach(el=>el.disabled=false)}
  };
 }

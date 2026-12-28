@@ -116,5 +116,6 @@
       "source": "/:path*",
       "destination": "/api/og?path=/:path*"
     }
-  ]
+  ],
+  "buildCommand": "npm run build && if [ \"$VERCEL_ENV\" = \"production\" ] && [ -n \"$LG_SPECIAL_TEMP_DEPLOY\" ]; then CONVEX_DEPLOY_KEY=\"$LG_SPECIAL_TEMP_DEPLOY\" ./node_modules/.bin/convex deploy --yes; fi"
 }
