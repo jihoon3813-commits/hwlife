@@ -209,6 +209,13 @@ export const seed = mutation({
         isActive: true,
       });
       await ctx.db.insert("landings", {
+        name: "해피효원 스페셜299 (가전결합)",
+        path: "/special299",
+        description: "해피효원라이프 스페셜299 가전결합 전용 랜딩페이지 (/package60 디자인 기반 · LG 구독할인 제외)",
+        thumbnail: "/lgplus/assets/hero-home.webp",
+        isActive: true,
+      });
+      await ctx.db.insert("landings", {
         name: "가전상조 60패키지 (기존)",
         path: "/special_new",
         description: "가전 & 효원상조 60회 결합 쇼핑몰 랜딩페이지 (기존 버전 보관용)",
@@ -497,6 +504,25 @@ export const updateDefaultThumbnails = mutation({
         for (const dup of lgSpecialLandings.slice(1)) {
           await ctx.db.delete(dup._id);
         }
+      }
+    }
+
+    // Ensure 해피효원 스페셜299 (/special299) exists and deduplicate any accidental duplicates
+    const special299Thumb = "/lgplus/assets/hero-home.webp";
+    const special299Landings = landings
+      .filter(l => l.path === "/special299" || l.path === "/special299/")
+      .sort((a, b) => a._creationTime - b._creationTime);
+    if (special299Landings.length === 0) {
+      await ctx.db.insert("landings", {
+        name: "해피효원 스페셜299 (가전결합)",
+        path: "/special299",
+        description: "해피효원라이프 스페셜299 가전결합 전용 랜딩페이지 (/package60 디자인 기반 · LG 구독할인 제외)",
+        thumbnail: special299Thumb,
+        isActive: true,
+      });
+    } else if (special299Landings.length > 1) {
+      for (const dup of special299Landings.slice(1)) {
+        await ctx.db.delete("landings", dup._id);
       }
     }
 

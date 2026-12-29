@@ -43,6 +43,13 @@ const PACKAGE60_META: PageMeta = {
   image: 'https://res.cloudinary.com/lyjyvy54/image/upload/v1794886099/Group_1_15_llwhjk.png',
 };
 
+const SPECIAL299_META: PageMeta = {
+  title: '해피효원 스페셜299 | 가전은 지금, 혜택은 더 크게',
+  description:
+    '해피효원라이프 스페셜299의 결합 가전과 라이프서비스, 납입·환급 조건을 한눈에 확인하세요.',
+  image: `${SITE_ORIGIN}/lgplus/assets/hero-home.webp`,
+};
+
 const CARE_META: PageMeta = {
   title: '효원상조 X LG가전구독 | 회원 특별할인 & 만기 100% 전액환급',
   description:
@@ -103,7 +110,7 @@ const LANDING_META_MAP: Record<string, PageMeta> = {
   },
   package60: PACKAGE60_META,
   'special-new': PACKAGE60_META,
-  special299: PACKAGE60_META,
+  special299: SPECIAL299_META,
   special299_new: PACKAGE60_META,
   special_299: PACKAGE60_META,
   package_up: {

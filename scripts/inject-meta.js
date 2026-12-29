@@ -55,6 +55,12 @@ const pages = [
     image: 'https://hyowon-life.com/lgplus/assets/hero-home.webp'
   },
   {
+    name: 'special299',
+    title: '해피효원 스페셜299 | 가전은 지금, 혜택은 더 크게',
+    description: '해피효원라이프 스페셜299의 결합 가전과 라이프서비스, 납입·환급 조건을 한눈에 확인하세요.',
+    image: 'https://hyowon-life.com/lgplus/assets/hero-home.webp'
+  },
+  {
     name: 'package_up',
     title: '가전상조 60패키지 (UP가전) - 프리미엄 가전 100% 소유 + 효원상조 혜택',
     description: '월 29,900원부터! 60회 만기 시 가전 완납 소유 및 상조 만기 시 가전 렌탈료 100% 전액 환급 지원!',

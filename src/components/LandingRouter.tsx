@@ -93,10 +93,18 @@ export default function LandingRouter() {
     return <LgSpecialPage channelSubdomain={sub} landingPath="/lg-special" />;
   }
 
-  // /package60, /special-new, /special299, /special299_new, /special_299 경로 → 해피효원 스페셜299(new) 최신 랜딩페이지
+  // /special299 경로 → 해피효원 스페셜299 가전결합 전용 랜딩페이지 (/package60 디자인, LG 구독할인 제외)
+  if (path === '/special299' || path.startsWith('/special299/')) {
+    const parts = path.split('/').filter(Boolean);
+    const sp = new URLSearchParams(window.location.search);
+    const queryCh = sp.get('channel') || Array.from(sp.keys())[0];
+    const sub = parts.length >= 2 ? parts[1] : (queryCh || undefined);
+    return withGiftOverlay(<LgPlusPage variant="special299" channelSubdomain={sub} landingPath="/special299" />, '/special299', sub);
+  }
+
+  // /package60, /special-new, /special299_new, /special_299 경로 → 해피효원 스페셜299(new) 최신 랜딩페이지
   if (path === '/package60' || path.startsWith('/package60/') ||
       path === '/special-new' || path.startsWith('/special-new/') ||
-      path === '/special299' || path.startsWith('/special299/') ||
       path === '/special299_new' || path.startsWith('/special299_new/') ||
       path === '/special_299' || path.startsWith('/special_299/')) {
     const parts = path.split('/').filter(Boolean);
@@ -290,7 +298,10 @@ export default function LandingRouter() {
     const assignedPaths = channel.landingPages || (channel.landingPage ? [channel.landingPage] : []);
     const primaryPath = assignedPaths[0] || '/';
     
-    if (primaryPath === '/package60' || primaryPath === '/special299' || primaryPath === '/special-new') {
+    if (primaryPath === '/special299') {
+      return withGiftOverlay(<LgPlusPage variant="special299" channelSubdomain={channel.subdomain} landingPath="/special299" />, '/special299', channel.subdomain);
+    }
+    if (primaryPath === '/package60' || primaryPath === '/special-new') {
       return withGiftOverlay(<LgPlusPage variant="package60" channelSubdomain={channel.subdomain} landingPath="/package60" />, '/package60', channel.subdomain);
     }
     if (primaryPath === '/special_new') {

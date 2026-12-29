@@ -938,6 +938,7 @@ export function resolveLandingTrackingCoverage(rawPath: string): LandingCoverage
     "/kcc",
     "/triplecare",
     "/package60",
+    "/special299",
     "/special_new",
     "/special60",
     "/package_up",

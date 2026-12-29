@@ -48,7 +48,7 @@ function normalizePackageCategory(product: { category?: string; name?: string })
 interface LgPlusPageProps {
   channelSubdomain?: string;
   landingPath?: string;
-  variant?: 'lgplus' | 'package60';
+  variant?: 'lgplus' | 'package60' | 'special299';
 }
 
 export default function LgPlusPage({
@@ -57,6 +57,8 @@ export default function LgPlusPage({
   variant = 'lgplus',
 }: LgPlusPageProps) {
   const isPackage60 = variant === 'package60';
+  const isSpecial299 = variant === 'special299';
+  const isPackageStyle = isPackage60 || isSpecial299;
   useTrackVisit(channelSubdomain, landingPath);
 
   const channel = useQuery(
@@ -65,8 +67,14 @@ export default function LgPlusPage({
   );
   const convex = useConvex();
   const createInquiry = useMutation(api.inquiries.create);
-  const recommendations = useQuery(api.settings.getLgplusRecommendations);
-  const officialCatalog = useQuery(api.lgOfficialCatalog.getMemberCatalog, {});
+  const recommendations = useQuery(
+    api.settings.getLgplusRecommendations,
+    isSpecial299 ? 'skip' : {}
+  );
+  const officialCatalog = useQuery(
+    api.lgOfficialCatalog.getMemberCatalog,
+    isSpecial299 ? 'skip' : {}
+  );
   const visibleProducts = useQuery(api.products.getVisibleProducts);
   const dbPlans = useQuery(api.plans.get);
   const iframeRef = useRef<HTMLIFrameElement>(null);
@@ -149,6 +157,7 @@ export default function LgPlusPage({
       if (
         Array.isArray(p.landingPages) &&
         (p.landingPages.includes('/package60') ||
+          p.landingPages.includes('/special299') ||
           p.landingPages.includes('/package_up') ||
           p.landingPages.includes('/special60') ||
           p.landingPages.includes('/special_new') ||
@@ -205,7 +214,7 @@ export default function LgPlusPage({
         total: pricing.total,
         rental: pricing.rental,
         dues: pricing.dues,
-        url: 'https://hyowon-life.com/package60#appliances',
+        url: `https://hyowon-life.com${landingPath}#appliances`,
       };
     });
   }, [visibleProducts, dbPlans, landingPath]);
@@ -325,10 +334,16 @@ export default function LgPlusPage({
     setIsSubmitting(true);
     try {
       const interestSummary = selectedInterest || '상담 후 결정';
-      const productLabel = isPackage60 ? '해피효원 스페셜299(new)' : '해피효원 스페셜299(1+1)';
+      const productLabel = isSpecial299
+        ? '해피효원 스페셜299'
+        : isPackage60
+          ? '해피효원 스페셜299(new)'
+          : '해피효원 스페셜299(1+1)';
       const consultDetails = [
         `[${productLabel}] 관심상품: ${interestSummary}`,
-        `LG가전구독 매월 특별할인(구독기간 내내) 상담 희망여부: ${lgSubscribeConsult}`,
+        ...(!isSpecial299
+          ? [`LG가전구독 매월 특별할인(구독기간 내내) 상담 희망여부: ${lgSubscribeConsult}`]
+          : []),
         `상담 희망시간: ${callTime}`,
         `유입경로: ${landingPath}`,
       ].join(' | ');
@@ -338,10 +353,10 @@ export default function LgPlusPage({
         phone: phone.trim(),
         productName: productLabel,
         appliance: interestSummary,
-        lgSubscribeConsult,
+        ...(isSpecial299 ? {} : { lgSubscribeConsult }),
         channelId: channel?.subdomain || channelSubdomain || undefined,
         message: consultDetails,
-        source: isPackage60 ? 'package60' : 'lgplus',
+        source: isSpecial299 ? 'special299' : isPackage60 ? 'package60' : 'lgplus',
         status: '대기',
         ...getInquiryAttribution(),
       });
@@ -358,14 +373,16 @@ export default function LgPlusPage({
     <div className="w-full h-[100dvh] bg-[#183d32] overflow-hidden">
       <SEO
         title={
-          isPackage60
+          isPackageStyle
             ? '해피효원 스페셜299 | 가전은 지금, 혜택은 더 크게'
             : '해피효원 스페셜299(1+1) | 가전은 지금, 돌봄은 든든하게'
         }
         description={
-          isPackage60
-            ? '해피효원라이프 스페셜299의 결합 가전과 라이프서비스, LG가전 구독료 매월 특별할인(구독기간 내내) 혜택을 확인하세요.'
-            : '해피효원라이프 스페셜299의 결합 가전과 라이프서비스, LG가전 구독료 매월 특별할인(구독기간 내내), 리본케어 간병플러스 3 혜택을 확인하세요.'
+          isSpecial299
+            ? '해피효원라이프 스페셜299의 결합 가전과 라이프서비스, 납입·환급 조건을 한눈에 확인하세요.'
+            : isPackage60
+              ? '해피효원라이프 스페셜299의 결합 가전과 라이프서비스, LG가전 구독료 매월 특별할인(구독기간 내내) 혜택을 확인하세요.'
+              : '해피효원라이프 스페셜299의 결합 가전과 라이프서비스, LG가전 구독료 매월 특별할인(구독기간 내내), 리본케어 간병플러스 3 혜택을 확인하세요.'
         }
         image="/lgplus/assets/hero-home.webp"
       />
@@ -373,8 +390,14 @@ export default function LgPlusPage({
       <iframe
         ref={iframeRef}
         onLoad={handleIframeLoad}
-        src={isPackage60 ? '/lgplus/package60.html' : '/lgplus/landing.html'}
-        title={isPackage60 ? '해피효원 스페셜299 가전결합' : '해피효원 스페셜299(1+1)'}
+        src={
+          isSpecial299
+            ? '/lgplus/special299.html'
+            : isPackage60
+              ? '/lgplus/package60.html'
+              : '/lgplus/landing.html'
+        }
+        title={isPackageStyle ? '해피효원 스페셜299 가전결합' : '해피효원 스페셜299(1+1)'}
         className="w-full h-full border-0 block"
       />
 
@@ -406,7 +429,9 @@ export default function LgPlusPage({
                 <div className="bg-[#f4f7f5] p-4 rounded-xl text-left text-[13px] text-[#15241e] mb-6 space-y-1.5">
                   <div>• 신청자: {name}</div>
                   <div>• 연락처: {phone}</div>
-                  <div>• LG가전구독 특별할인 상담: {lgSubscribeConsult}</div>
+                  {!isSpecial299 && (
+                    <div>• LG가전구독 특별할인 상담: {lgSubscribeConsult}</div>
+                  )}
                   {selectedInterest && <div>• 관심 가전: {selectedInterest}</div>}
                   <div>• 희망시간: {callTime}</div>
                 </div>
@@ -427,12 +452,14 @@ export default function LgPlusPage({
                   HYOWON HOMECARE CONSULTATION
                 </span>
                 <h3 className="text-[19px] font-bold text-[#15241e] mt-1 mb-1.5">
-                  {isPackage60 ? '해피효원 스페셜299 가전결합 상담' : '해피효원 스페셜299(1+1) 상담'}
+                  {isPackageStyle ? '해피효원 스페셜299 가전결합 상담' : '해피효원 스페셜299(1+1) 상담'}
                 </h3>
                 <p className="text-[12px] text-[#5c6d66] mb-5">
-                  {isPackage60
-                    ? '원하는 모델과 구좌별 월 납입액, LG가전 구독료 매월 특별할인(구독기간 내내) 혜택을 안내해 드립니다.'
-                    : '원하는 모델과 구좌별 월 납입액, LG가전 구독료 매월 특별할인(구독기간 내내) 및 간병 혜택을 안내해 드립니다.'}
+                  {isSpecial299
+                    ? '원하는 모델과 구좌별 월 납입액, 만기 환급 조건을 친절하게 안내해 드립니다.'
+                    : isPackage60
+                      ? '원하는 모델과 구좌별 월 납입액, LG가전 구독료 매월 특별할인(구독기간 내내) 혜택을 안내해 드립니다.'
+                      : '원하는 모델과 구좌별 월 납입액, LG가전 구독료 매월 특별할인(구독기간 내내) 및 간병 혜택을 안내해 드립니다.'}
                 </p>
 
                 {selectedInterest && (
@@ -483,27 +510,29 @@ export default function LgPlusPage({
                     />
                   </div>
 
-                  <div>
-                    <label className="block text-[13px] font-bold text-[#15241e] mb-1.5">
-                      LG가전구독 매월 특별할인(구독기간 내내) 상담 희망여부
-                    </label>
-                    <div className="grid grid-cols-2 gap-2">
-                      {(['네', '아니오'] as const).map((option) => (
-                        <button
-                          key={option}
-                          type="button"
-                          onClick={() => setLgSubscribeConsult(option)}
-                          className={`py-2.5 px-3 rounded-lg text-[14px] font-bold border transition-colors cursor-pointer ${
-                            lgSubscribeConsult === option
-                              ? 'bg-[#183d32] text-white border-[#183d32]'
-                              : 'bg-white text-[#15241e] border-[#dce4e0] hover:bg-[#f4f7f5]'
-                          }`}
-                        >
-                          {option}
-                        </button>
-                      ))}
+                  {!isSpecial299 && (
+                    <div>
+                      <label className="block text-[13px] font-bold text-[#15241e] mb-1.5">
+                        LG가전구독 매월 특별할인(구독기간 내내) 상담 희망여부
+                      </label>
+                      <div className="grid grid-cols-2 gap-2">
+                        {(['네', '아니오'] as const).map((option) => (
+                          <button
+                            key={option}
+                            type="button"
+                            onClick={() => setLgSubscribeConsult(option)}
+                            className={`py-2.5 px-3 rounded-lg text-[14px] font-bold border transition-colors cursor-pointer ${
+                              lgSubscribeConsult === option
+                                ? 'bg-[#183d32] text-white border-[#183d32]'
+                                : 'bg-white text-[#15241e] border-[#dce4e0] hover:bg-[#f4f7f5]'
+                            }`}
+                          >
+                            {option}
+                          </button>
+                        ))}
+                      </div>
                     </div>
-                  </div>
+                  )}
 
                   <div>
                     <label className="block text-[13px] font-bold text-[#15241e] mb-1">

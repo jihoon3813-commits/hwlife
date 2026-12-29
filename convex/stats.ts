@@ -461,6 +461,7 @@ export const getDashboardStats = query({
         else if (path === '/lgsub' || path.startsWith('/lgsub/')) name = `LG가전구독 (${path})`;
         else if (path === '/lg' || path.startsWith('/lg/')) name = `LG가전 (${path})`;
         else if (path === '/package60' || path.startsWith('/package60/')) name = `가전상조 60패키지 (${path})`;
+        else if (path === '/special299' || path.startsWith('/special299/')) name = `해피효원 스페셜299 (${path})`;
         else if (path === '/package_up' || path.startsWith('/package_up/')) name = `60패키지 UP가전 (${path})`;
         else if (path === '/special60' || path.startsWith('/special60/')) name = `가전상조 60패키지(new) (${path})`;
         else if (path === '/living') name = '리빙144 (/living)';
