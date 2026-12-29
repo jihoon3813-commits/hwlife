@@ -238,11 +238,11 @@ async function mountPackageCatalog(){
       '<div class="pkg-selector-head"><div><small>SELECT YOUR PACKAGE</small><h3>원하시는 구좌 패키지를 선택하세요</h3></div>'+
       '<button type="button" class="pkg-all-btn" aria-pressed="false">전체 구좌 한번에 보기 ('+list.length+')</button></div>'+
       '<div class="pkg-tabs" role="group" aria-label="구좌 패키지 선택">'+
-      [1,2,3,4].map(acc=>{const m=pkgMeta[acc];return '<button type="button" class="pkg-tab" data-acc="'+acc+'" aria-pressed="'+(acc===selectedAccount)+'">'+
+      [1,2,3,4].map(acc=>{const m=pkgMeta[acc];const sp=m.label.indexOf(' ');const mainLbl=sp>0?m.label.slice(0,sp):m.label;const subLbl=sp>0?m.label.slice(sp+1):'';return '<button type="button" class="pkg-tab" data-acc="'+acc+'" aria-pressed="'+(acc===selectedAccount)+'">'+
         '<span class="pkg-tab-selected">선택됨</span>'+
-        '<div class="pkg-tab-top"><span>'+esc(m.label)+'</span><span class="pkg-tab-count">'+(counts[acc]||0)+'종</span></div>'+
+        '<div class="pkg-tab-top"><span class="pkg-tab-label"><b>'+esc(mainLbl)+'</b>'+(subLbl?' <span class="pkg-tab-sub">'+esc(subLbl)+'</span>':'')+'</span><span class="pkg-tab-count">'+(counts[acc]||0)+'종</span></div>'+
         '<div class="pkg-tab-price">월 '+money(m.monthly)+'</div>'+
-        '<div class="pkg-tab-foot"><span>가전소유+상조부금 60회 포함</span><span>60회 납입</span></div></button>';}).join('')+
+        '<div class="pkg-tab-foot"><span>가전소유+상조부금 포함</span><span>60회 납입</span></div></button>';}).join('')+
       '</div>'+
       '<div class="pkg-detail-bar"><div class="pkg-detail-info"></div><a href="#rental-diff" class="pkg-cond-btn">구좌별 납입 조건 더보기 ↓</a></div>'+
     '</div>'+
