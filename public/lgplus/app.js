@@ -126,9 +126,9 @@ function cardHtml(p,type){
     const meta=pkgMeta[p.accounts]||pkgMeta[1];
     const labelBadge=p.tag?'<span class="pkg-label-badge">'+esc(p.tag)+'</span>':'';
     return '<button type="button" class="pkg-card" data-id="'+esc(p.id)+'" aria-label="'+esc(p.name+' '+p.model+' 상세 보기')+'">'+
-      '<div class="pkg-card-img"><span class="pkg-cat-badge">'+esc(p.category)+'</span><span class="pkg-acc-badge">'+esc(meta.badge)+'</span>'+labelBadge+'<img loading="lazy" decoding="async" src="'+safeSource(p.image)+'" alt=""></div>'+
+      '<div class="pkg-card-img"><div class="pkg-card-badges"><span class="pkg-cat-badge">'+esc(p.category)+'</span><span class="pkg-acc-badge">'+esc(meta.badge)+'</span></div>'+labelBadge+'<img loading="lazy" decoding="async" src="'+safeSource(p.image)+'" alt=""></div>'+
       '<div class="pkg-card-body"><span class="pkg-brand-model">'+esc(p.brand)+' '+esc(p.model)+'</span><h3>'+esc(p.name)+'</h3>'+
-      '<div class="pkg-card-price"><div class="pkg-price-top"><span>월 납입금</span><strong>월 '+money(p.monthly)+' <small>(60회)</small></strong></div>'+
+      '<div class="pkg-card-price"><div class="pkg-price-top"><span class="pkg-price-label">월 납입금 <small class="pkg-price-term">(60회)</small></span><strong>월 '+money(p.monthly)+'</strong></div>'+
       '<div class="pkg-price-split"><div><small>가전 렌탈료</small><b>'+money(p.rental)+'</b></div><div><small>상조 부금</small><b>'+money(p.dues)+'</b></div></div></div></div></button>';
   }
   const low=lowestOption(p);
