@@ -32,6 +32,7 @@ import type * as lgOfficialSync from "../lgOfficialSync.js";
 import type * as lgOnlyCatalog from "../lgOnlyCatalog.js";
 import type * as lgOnlySync from "../lgOnlySync.js";
 import type * as lgProducts from "../lgProducts.js";
+import type * as lgSpecial from "../lgSpecial.js";
 import type * as plans from "../plans.js";
 import type * as products from "../products.js";
 import type * as settings from "../settings.js";
@@ -73,6 +74,7 @@ declare const fullApi: ApiFromModules<{
   lgOnlyCatalog: typeof lgOnlyCatalog;
   lgOnlySync: typeof lgOnlySync;
   lgProducts: typeof lgProducts;
+  lgSpecial: typeof lgSpecial;
   plans: typeof plans;
   products: typeof products;
   settings: typeof settings;

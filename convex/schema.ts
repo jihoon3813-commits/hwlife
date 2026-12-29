@@ -2,6 +2,26 @@ import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 
 export default defineSchema({
+  lg_special_funnel: defineTable({
+    day: v.string(), creative: v.string(), visitor: v.string(), steps: v.array(v.string()),
+  }).index("day_ad_browser",["day","creative","visitor"]),
+  lg_special_passes: defineTable({
+    inquiryId: v.id("inquiries"),
+    tokenHash: v.string(),
+    phoneHash: v.string(),
+    ipHash: v.string(),
+    choices: v.array(v.string()),
+    createdAt: v.number(),
+    expiresAt: v.number(),
+    failures: v.number(),
+    usedAt: v.optional(v.number()),
+  })
+    .index("by_tokenHash", ["tokenHash"])
+    .index("by_ipHash_and_createdAt", ["ipHash", "createdAt"])
+    .index("by_phoneHash_and_createdAt", ["phoneHash", "createdAt"])
+    .index("by_createdAt", ["createdAt"]),
+
+
   channels: defineTable({
     accountId: v.string(),
     password: v.string(),

@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'">
+<title>내 가전구독 회원할인가 | 가전구독 특별전</title>
+<link rel="stylesheet" href="/lg-special/site.css">
+<link rel="stylesheet" href="/lg-special/price.css">
+<script src="/lg-special/price.js" defer></script>
+</head>
+<body class="quote">
+<main>
+<div class="identity"><img src="/lg-special/assets/mark.svg" alt="" width="36">가전구독 특별전</div>
+<header class="priceHeader"><p>LG 가전구독 특별 할인전</p><h1>내 회원할인가</h1></header>
+<section class="checkPhone">
+<form id="verify">
+ <label for="digits">신청한 휴대폰 번호 끝 4자리</label>
+ <input type="tel" id="digits" maxlength="4" pattern="[0-9]{4}" placeholder="0000" inputmode="numeric" required autocomplete="off">
+ <button class="btn">회원할인가 확인</button>
+ <p>문자 링크는 발급 후 24시간 내 한 번만 사용할 수 있어요. 확인 후 새로고침하면 가격이 닫힙니다.</p>
+</form>
+<p role="alert" id="result"></p>
+</section>
+<section id="offers" hidden>
+ <h2>관심 가전의 대표 구독 조건</h2>
+ <p>효원상조 결합 기준 월 가전 구독료입니다. 대상 제품과 관리 방식에 따라 금액이 달라집니다. 아래 금액은 제휴카드 혜택과 상조회비를 제외한 금액입니다.</p>
+ <div class="disclosure">결합 할인에는 효원상조 동시 신청 및 유지가 필요합니다. 상조 1구좌는 1~48회 월 5,000원, 49~200회 회당 28,000원으로 총 4,496,000원입니다. 단독 구독 조건은 상담 시 안내합니다.</div>
+ <div id="list"></div>
+ <p>목록에 없는 제품이나 모델은 상담 시 확인해 주세요. 계약 전 총 납입액과 중도 해지 조건을 함께 확인하세요.</p>
+</section>
+<a href="/lg-special">가전구독 특별 할인전으로 돌아가기</a>
+</main>
+</body>
+</html>
