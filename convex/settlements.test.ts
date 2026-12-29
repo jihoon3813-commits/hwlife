@@ -373,4 +373,80 @@ describe("settlements Convex functions", () => {
       })
     ).rejects.toThrow("본인 채널의 고객 정보만 조회할 수 있습니다.");
   });
+
+  test("등록 상품명 목록 조회 및 선택 상품명 기반 정산 대상 추출", async () => {
+    const t = convexTest(schema, modules);
+    const { adminToken } = await seedAdminAndPartners(t);
+    await t.mutation(api.settlements.ensureDefaults, { adminToken });
+
+    await t.run(async (ctx) => {
+      await ctx.db.insert("plans", {
+        numericId: 1,
+        name: "커스텀미분류플랜",
+        basePrice: "10000",
+        benefitPrice: "5000",
+        mainCount: 1,
+        isMainActive: true,
+      });
+      await ctx.db.insert("inquiries", {
+        name: "이커스텀",
+        phone: "010-2000-0001",
+        productName: "커스텀미분류플랜",
+        deliveryDate: "2026-12-15",
+        status: "계약완료",
+        createdAt: Date.now(),
+      });
+      await ctx.db.insert("inquiries", {
+        name: "최취소",
+        phone: "010-2000-0002",
+        productName: "커스텀미분류플랜",
+        deliveryDate: "2026-12-15",
+        status: "취소",
+        createdAt: Date.now(),
+      });
+      await ctx.db.insert("inquiries", {
+        name: "정스페셜",
+        phone: "010-2000-0003",
+        productName: "스페셜299-UP가전",
+        deliveryDate: "2026-12-16",
+        status: "계약완료",
+        createdAt: Date.now(),
+      });
+    });
+
+    const products = await t.query(api.settlements.listSettlementTargetProducts, {
+      adminToken,
+    });
+    const customProd = products.find((p) => p.productName === "커스텀미분류플랜");
+    const specialProd = products.find((p) => p.productName === "스페셜299-UP가전");
+    expect(customProd?.count).toBe(1); // 취소 건 제외
+    expect(customProd?.classifiedType).toBeNull();
+    expect(specialProd?.classifiedType).toBe("special299");
+
+    // 기본 자동 분류에서는 미분류 상품이 빠짐
+    const autoPreview = await t.query(api.settlements.previewEligibleInquiries, {
+      adminToken,
+      scope: "upstream",
+      productType: "special299",
+      periodYear: 2026,
+      periodMonth: 12,
+      round: 1,
+    });
+    expect(autoPreview.candidates.map((c) => c.customerName)).toEqual(["정스페셜"]);
+
+    // selectedProductNames로 미분류 상품 포함 시 정상 추출
+    const selectedPreview = await t.query(api.settlements.previewEligibleInquiries, {
+      adminToken,
+      scope: "upstream",
+      productType: "special299",
+      periodYear: 2026,
+      periodMonth: 12,
+      round: 1,
+      selectedProductNames: ["커스텀미분류플랜", "스페셜299-UP가전"],
+    });
+    expect(selectedPreview.candidates.map((c) => c.customerName)).toEqual([
+      "이커스텀",
+      "정스페셜",
+    ]);
+  });
 });

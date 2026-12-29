@@ -18,6 +18,10 @@ import {
   ExternalLink,
   HelpCircle,
   Link2,
+  Tags,
+  ChevronDown,
+  ChevronUp,
+  Search,
 } from 'lucide-react';
 import {
   SettlementProductType,
@@ -145,7 +149,42 @@ export default function SettlementCreateModal({
   const [detailInquiryId, setDetailInquiryId] = useState<Id<'inquiries'> | null>(null);
   const [editingNameRowId, setEditingNameRowId] = useState<string | null>(null);
 
+  // 정산 대상 상품 목록(CRM 등록 상품명) 다중 선택 상태
+  const [selectedProductNames, setSelectedProductNames] = useState<string[] | null>(null);
+  const [productPickerOpen, setProductPickerOpen] = useState<boolean>(true);
+  const [productSearch, setProductSearch] = useState<string>('');
+
   const createSettlement = useMutation(api.settlements.createSettlement);
+
+  const targetProducts = useQuery(api.settlements.listSettlementTargetProducts, {
+    adminToken,
+  });
+
+  // 정산 구분(productType)이 바뀌거나 최초 로드 시 자동 분류된 등록 상품명을 기본 선택
+  useEffect(() => {
+    if (!targetProducts) return;
+    const autoMatched = targetProducts
+      .filter((p) => p.classifiedType === productType)
+      .map((p) => p.productName);
+    setSelectedProductNames(autoMatched);
+  }, [targetProducts, productType]);
+
+  const filteredTargetProducts = useMemo(() => {
+    if (!targetProducts) return [];
+    const q = productSearch.trim().toLowerCase();
+    if (!q) return targetProducts;
+    return targetProducts.filter((p) => p.productName.toLowerCase().includes(q));
+  }, [targetProducts, productSearch]);
+
+  const toggleProductName = (name: string) => {
+    setSelectedProductNames((prev) => {
+      const current = prev ?? [];
+      if (current.includes(name)) {
+        return current.filter((n) => n !== name);
+      }
+      return [...current, name];
+    });
+  };
 
   // 상품/연도/월/회차 변경 시 기준 조회 기간을 기본 정산 기간으로 맞춤
   useEffect(() => {
@@ -227,6 +266,8 @@ export default function SettlementCreateModal({
   }, [scope, partnerSubdomain, availablePartners, productType]);
 
   const isPartnerUpstreamMode = scope === 'partner' && sourceMode === 'upstream';
+  const hasExplicitEmptyProducts =
+    !isPartnerUpstreamMode && selectedProductNames !== null && selectedProductNames.length === 0;
 
   const preview = useQuery(
     api.settlements.previewEligibleInquiries,
@@ -234,30 +275,40 @@ export default function SettlementCreateModal({
       ? 'skip'
       : isPartnerUpstreamMode && !sourceSettlementId
         ? 'skip'
-        : {
-            adminToken,
-            scope,
-            productType,
-            periodYear,
-            periodMonth,
-            round: effectiveRound,
-            partnerSubdomain: scope === 'partner' ? partnerSubdomain : undefined,
-            includeWithoutDate,
-            criteriaDateField,
-            // 원청 정산요청서 기준 모드에서는 사용자가 직접 기간을 변경한 경우에만 날짜 재필터
-            customPeriodStart:
-              isPartnerUpstreamMode && !isCustomDateRange ? undefined : customPeriodStart,
-            customPeriodEnd:
-              isPartnerUpstreamMode && !isCustomDateRange ? undefined : customPeriodEnd,
-            sourceMode: scope === 'partner' ? sourceMode : 'crm',
-            sourceSettlementId:
-              isPartnerUpstreamMode && sourceSettlementId
-                ? (sourceSettlementId as Id<'settlements'>)
-                : undefined,
-          }
+        : hasExplicitEmptyProducts
+          ? 'skip'
+          : {
+              adminToken,
+              scope,
+              productType,
+              periodYear,
+              periodMonth,
+              round: effectiveRound,
+              partnerSubdomain: scope === 'partner' ? partnerSubdomain : undefined,
+              includeWithoutDate,
+              criteriaDateField,
+              // 원청 정산요청서 기준 모드에서는 사용자가 직접 기간을 변경한 경우에만 날짜 재필터
+              customPeriodStart:
+                isPartnerUpstreamMode && !isCustomDateRange ? undefined : customPeriodStart,
+              customPeriodEnd:
+                isPartnerUpstreamMode && !isCustomDateRange ? undefined : customPeriodEnd,
+              sourceMode: scope === 'partner' ? sourceMode : 'crm',
+              sourceSettlementId:
+                isPartnerUpstreamMode && sourceSettlementId
+                  ? (sourceSettlementId as Id<'settlements'>)
+                  : undefined,
+              selectedProductNames:
+                !isPartnerUpstreamMode && selectedProductNames && selectedProductNames.length > 0
+                  ? selectedProductNames
+                  : undefined,
+            }
   );
 
   useEffect(() => {
+    if (hasExplicitEmptyProducts) {
+      setDraftItems([]);
+      return;
+    }
     if (!preview) {
       if (isPartnerUpstreamMode && !sourceSettlementId) {
         setDraftItems([]);
@@ -290,7 +341,7 @@ export default function SettlementCreateModal({
         memo: '',
       }))
     );
-  }, [preview, isPartnerUpstreamMode, sourceSettlementId]);
+  }, [preview, isPartnerUpstreamMode, sourceSettlementId, hasExplicitEmptyProducts]);
 
   const activeRule = useMemo(
     () => productRules.find((r) => r.productType === productType),
@@ -550,6 +601,147 @@ export default function SettlementCreateModal({
                   </div>
                 </div>
               </div>
+
+              {/* 등록된 정산 대상 상품명 다중 선택 (CRM 직접 조회 모드) */}
+              {!isPartnerUpstreamMode && (
+                <div className="rounded-[12px] bg-[#f8faf8] border border-[#dce6de] overflow-hidden">
+                  <div className="px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 bg-[#f1f6f2] border-b border-[#e0e9e2]">
+                    <button
+                      type="button"
+                      onClick={() => setProductPickerOpen((v) => !v)}
+                      className="flex items-center gap-2 text-[12px] font-extrabold text-[#193f39] cursor-pointer"
+                    >
+                      <Tags className="w-3.5 h-3.5 text-[#295e52]" />
+                      <span>정산 대상 상품 목록 선택 (CRM 등록 상품명)</span>
+                      <span className="px-2 py-0.5 rounded-full bg-[#193f39] text-white text-[10.5px] font-bold tabular-nums">
+                        {selectedProductNames ? selectedProductNames.length : 0} /{' '}
+                        {targetProducts?.length ?? 0}개 선택
+                      </span>
+                      {productPickerOpen ? (
+                        <ChevronUp className="w-3.5 h-3.5 text-[#647870]" />
+                      ) : (
+                        <ChevronDown className="w-3.5 h-3.5 text-[#647870]" />
+                      )}
+                    </button>
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!targetProducts) return;
+                          setSelectedProductNames(
+                            targetProducts
+                              .filter((p) => p.classifiedType === productType)
+                              .map((p) => p.productName)
+                          );
+                        }}
+                        className="h-7 px-2.5 rounded-md bg-white border border-[#cddbd2] text-[#295e52] text-[11px] font-bold hover:bg-[#edf5f0] cursor-pointer"
+                      >
+                        자동 분류만
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!targetProducts) return;
+                          setSelectedProductNames(targetProducts.map((p) => p.productName));
+                        }}
+                        className="h-7 px-2.5 rounded-md bg-white border border-[#cddbd2] text-[#295e52] text-[11px] font-bold hover:bg-[#edf5f0] cursor-pointer"
+                      >
+                        전체 선택
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedProductNames([])}
+                        className="h-7 px-2.5 rounded-md bg-white border border-[#d7dfd9] text-[#5e7068] text-[11px] font-bold hover:bg-[#f2f4f2] cursor-pointer"
+                      >
+                        선택 해제
+                      </button>
+                    </div>
+                  </div>
+
+                  {productPickerOpen && (
+                    <div className="p-3 space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#5c7067]">
+                        <span>
+                          위 <b>{getProductDisplayName(productType)}</b>은(는) <b>정산 단가·규칙·양식</b> 기준이며, 아래에서 실제로 불러올 <b>CRM 등록 상품명</b>을 자유롭게 추가/해제할 수 있습니다.
+                        </span>
+                        {(targetProducts?.length ?? 0) > 8 && (
+                          <div className="relative">
+                            <Search className="w-3.5 h-3.5 text-[#8a9891] absolute left-2 top-1/2 -translate-y-1/2" />
+                            <input
+                              type="text"
+                              value={productSearch}
+                              onChange={(e) => setProductSearch(e.target.value)}
+                              placeholder="상품명 검색..."
+                              className="h-7 w-40 pl-7 pr-2 rounded-md border border-[#d4ddd6] bg-white text-[11.5px] focus:outline-none focus:border-[#295e52]"
+                            />
+                          </div>
+                        )}
+                      </div>
+
+                      {targetProducts === undefined ? (
+                        <div className="flex items-center gap-1.5 text-[11.5px] text-[#7c8c84] py-1">
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          등록된 상품 목록을 불러오는 중...
+                        </div>
+                      ) : filteredTargetProducts.length === 0 ? (
+                        <div className="text-[11.5px] text-[#86938c] py-1">
+                          일치하는 등록 상품명이 없습니다.
+                        </div>
+                      ) : (
+                        <div className="flex flex-wrap gap-1.5 max-h-[132px] overflow-y-auto pr-1">
+                          {filteredTargetProducts.map((p) => {
+                            const checked = selectedProductNames?.includes(p.productName) ?? false;
+                            const isAutoMatch = p.classifiedType === productType;
+                            const isUnclassified = p.classifiedType === null;
+                            return (
+                              <button
+                                key={p.productName}
+                                type="button"
+                                onClick={() => toggleProductName(p.productName)}
+                                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11.5px] font-semibold transition-all cursor-pointer ${
+                                  checked
+                                    ? 'bg-[#193f39] text-white border-[#193f39] shadow-xs'
+                                    : isAutoMatch
+                                      ? 'bg-[#edf5f0] text-[#1f4d3f] border-[#b7d3c4] hover:border-[#295e52]'
+                                      : 'bg-white text-[#4c6158] border-[#d6dfd8] hover:border-[#295e52]'
+                                }`}
+                                title={
+                                  isUnclassified
+                                    ? '자동 분류되지 않은 상품명 (클릭해 포함 가능)'
+                                    : `자동 분류: ${getProductDisplayName(p.classifiedType!)}`
+                                }
+                              >
+                                <span>{p.productName}</span>
+                                <span
+                                  className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold tabular-nums ${
+                                    checked
+                                      ? 'bg-white/20 text-white'
+                                      : 'bg-[#eef2ef] text-[#52655d]'
+                                  }`}
+                                >
+                                  {p.count}
+                                </span>
+                                {!checked && isUnclassified && p.count > 0 && (
+                                  <span className="text-[9.5px] text-[#9a6511] font-bold">
+                                    미분류
+                                  </span>
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      {hasExplicitEmptyProducts && (
+                        <div className="text-[11.5px] font-semibold text-[#9a6511] bg-[#fff7e6] border border-[#f2d08b] rounded-[8px] px-3 py-1.5">
+                          선택된 상품이 없습니다. 위 목록에서 정산에 포함할 상품명을 1개 이상 선택해 주세요.
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* Partner Source Selector: 원청 정산요청서 기준 vs CRM 직접 조회 */}
               {scope === 'partner' && (
@@ -958,16 +1150,20 @@ export default function SettlementCreateModal({
                     {draftItems.length === 0 ? (
                       <tr>
                         <td colSpan={10} className="py-14 text-center text-[#86938c]">
-                          {isPartnerUpstreamMode && !sourceSettlementId
-                            ? '먼저 기준이 될 원청 정산요청서를 선택해 주세요.'
-                            : isPartnerUpstreamMode
-                              ? '선택한 원청 정산요청서에서 해당 파트너 소속 고객이 없습니다.'
-                              : '해당 조건에 자동 추출된 CRM 고객 건이 없습니다.'}
+                          {hasExplicitEmptyProducts
+                            ? '선택된 정산 대상 상품이 없습니다.'
+                            : isPartnerUpstreamMode && !sourceSettlementId
+                              ? '먼저 기준이 될 원청 정산요청서를 선택해 주세요.'
+                              : isPartnerUpstreamMode
+                                ? '선택한 원청 정산요청서에서 해당 파트너 소속 고객이 없습니다.'
+                                : '해당 조건에 자동 추출된 CRM 고객 건이 없습니다.'}
                           <br />
                           <span className="text-[11.5px] mt-1 inline-block">
-                            {isPartnerUpstreamMode
-                              ? '다른 파트너/원청 요청서를 선택하거나 [CRM 직접 조회] 또는 [항목 수동 추가]를 이용해 보세요.'
-                              : '[항목 수동 추가]로 직접 추가하거나, 조회 기간 변경 또는 “기준일 미입력 건 포함” 옵션을 체크해 보세요.'}
+                            {hasExplicitEmptyProducts
+                              ? '위 [정산 대상 상품 목록 선택]에서 포함할 상품명을 1개 이상 선택해 주세요.'
+                              : isPartnerUpstreamMode
+                                ? '다른 파트너/원청 요청서를 선택하거나 [CRM 직접 조회] 또는 [항목 수동 추가]를 이용해 보세요.'
+                                : '다른 상품명을 선택하거나 조회 기간 변경, “기준일 미입력 건 포함” 체크 또는 [항목 수동 추가]를 이용해 보세요.'}
                           </span>
                         </td>
                       </tr>

@@ -929,6 +929,87 @@ export const bulkDeletePartnerConfigs = mutation({
 // 4. CRM(inquiries) / 원청 정산요청서 기반 정산 대상 건 자동 추출 (미리보기)
 // =========================================================================
 
+export const listSettlementTargetProducts = query({
+  args: {
+    adminToken: v.string(),
+  },
+  handler: async (ctx, args) => {
+    await requireSettlementAdmin(ctx, args.adminToken);
+
+    const [plans, inquiries] = await Promise.all([
+      ctx.db.query("plans").take(200),
+      ctx.db.query("inquiries").withIndex("by_createdAt").order("desc").take(3000),
+    ]);
+
+    const map = new Map<
+      string,
+      {
+        productName: string;
+        count: number;
+        typeCounts: Record<string, number>;
+        source: "inquiry" | "plan";
+      }
+    >();
+
+    for (const plan of plans) {
+      const name = (plan.name || "").trim();
+      if (!name) continue;
+      if (!map.has(name)) {
+        const autoType = classifyInquirySettlementProduct({ productName: name });
+        map.set(name, {
+          productName: name,
+          count: 0,
+          typeCounts: autoType ? { [autoType]: 0 } : {},
+          source: "plan",
+        });
+      }
+    }
+
+    for (const inq of inquiries) {
+      if (isCancelledStatus(inq.status)) continue;
+      const name = (inq.productName || "").trim();
+      if (!name) continue;
+      const autoType = classifyInquirySettlementProduct(inq);
+      const existing = map.get(name) || {
+        productName: name,
+        count: 0,
+        typeCounts: {},
+        source: "inquiry" as const,
+      };
+      existing.count += 1;
+      existing.source = "inquiry";
+      if (autoType) {
+        existing.typeCounts[autoType] = (existing.typeCounts[autoType] || 0) + 1;
+      }
+      map.set(name, existing);
+    }
+
+    const result = Array.from(map.values()).map((entry) => {
+      let dominantType: SettlementProductType | null = null;
+      let maxCount = -1;
+      for (const [k, v] of Object.entries(entry.typeCounts)) {
+        if (v > maxCount) {
+          maxCount = v;
+          dominantType = k as SettlementProductType;
+        }
+      }
+      return {
+        productName: entry.productName,
+        count: entry.count,
+        classifiedType: dominantType,
+        hasInquiries: entry.source === "inquiry" && entry.count > 0,
+      };
+    });
+
+    result.sort(
+      (a, b) =>
+        b.count - a.count || a.productName.localeCompare(b.productName, "ko")
+    );
+
+    return result;
+  },
+});
+
 export const previewEligibleInquiries = query({
   args: {
     adminToken: v.string(),
@@ -944,6 +1025,7 @@ export const previewEligibleInquiries = query({
     criteriaDateField: v.optional(criteriaDateFieldValidator),
     sourceMode: v.optional(v.union(v.literal("crm"), v.literal("upstream"))),
     sourceSettlementId: v.optional(v.id("settlements")),
+    selectedProductNames: v.optional(v.array(v.string())),
   },
   handler: async (ctx, args) => {
     await requireSettlementAdmin(ctx, args.adminToken);
@@ -1049,6 +1131,11 @@ export const previewEligibleInquiries = query({
       dateMissing?: boolean;
     }> = [];
 
+    const selectedProductSet =
+      args.selectedProductNames && args.selectedProductNames.length > 0
+        ? new Set(args.selectedProductNames.map((n) => n.trim()).filter(Boolean))
+        : null;
+
     // ---------------------------------------------------------------
     // A. 하위 파트너 정산내역서: 원청 정산요청서 기준 추출 모드
     // ---------------------------------------------------------------
@@ -1125,6 +1212,17 @@ export const previewEligibleInquiries = query({
 
         if (args.partnerSubdomain) {
           if (!ch || !allowedPartnerSubdomains.has(ch)) continue;
+        }
+
+        if (selectedProductSet) {
+          const itemProdName = (item.productName || "").trim();
+          const inqProdName = (inq?.productName || "").trim();
+          if (
+            !selectedProductSet.has(itemProdName) &&
+            !(inqProdName && selectedProductSet.has(inqProdName))
+          ) {
+            continue;
+          }
         }
 
         const itemDate =
@@ -1237,8 +1335,14 @@ export const previewEligibleInquiries = query({
         continue;
       }
 
-      const classified = classifyInquirySettlementProduct(inq);
-      if (classified !== args.productType) continue;
+      if (selectedProductSet) {
+        if (!selectedProductSet.has((inq.productName || "").trim())) {
+          continue;
+        }
+      } else {
+        const classified = classifyInquirySettlementProduct(inq);
+        if (classified !== args.productType) continue;
+      }
 
       if (args.scope === "partner" && args.partnerSubdomain) {
         const ch = (inq.channelId || "").trim();
