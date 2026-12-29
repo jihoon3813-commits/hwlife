@@ -25,6 +25,7 @@ import {
   Gift,
   Scale,
   Percent,
+  Wallet,
 } from 'lucide-react';
 import { useQuery } from 'convex/react';
 import { api } from '../../convex/_generated/api';
@@ -174,6 +175,7 @@ export default function AdminLayout({
     { id: 'lg_only_customers', label: '고객관리(only구독)', group: '영업 관리', icon: Percent },
     { id: 'lg_compare', label: 'LG구독 비교', group: '영업 관리', icon: Scale },
     { id: 'consent', label: '구매동의 관리', group: '영업 관리', icon: ShieldCheck },
+    { id: 'settlements', label: '정산 관리', group: '영업 관리', icon: Wallet },
     { id: 'channels', label: '파트너 관리', group: '영업 관리', icon: LayoutGrid },
     { id: 'products', label: '제품 관리', group: '운영 관리', icon: Box },
     { id: 'lg_products', label: 'LG구독 제품관리', group: '운영 관리', icon: Sparkles },
@@ -211,7 +213,7 @@ export default function AdminLayout({
     ) {
       return userType === 'admin';
     }
-    if (item.id === 'lg_only_customers') {
+    if (item.id === 'lg_only_customers' || item.id === 'settlements') {
       return userType === 'admin' || isTuAccount;
     }
     if (userType === 'head_office') {

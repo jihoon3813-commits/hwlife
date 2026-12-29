@@ -329,6 +329,18 @@ export default defineSchema({
       defaultSalesTel: v.optional(v.string()),
       autoSyncEnabled: v.optional(v.boolean()),
     })),
+    email: v.optional(v.object({
+      provider: v.optional(v.union(v.literal("smtp"), v.literal("resend"))),
+      smtpHost: v.optional(v.string()),
+      smtpPort: v.optional(v.number()),
+      smtpSecure: v.optional(v.boolean()),
+      smtpUser: v.optional(v.string()),
+      smtpPass: v.optional(v.string()),
+      resendApiKey: v.optional(v.string()),
+      fromName: v.optional(v.string()),
+      fromEmail: v.optional(v.string()),
+      replyTo: v.optional(v.string()),
+    })),
     lgplusRecommendations: v.optional(v.record(v.string(), v.array(v.string()))),
   }),
   visits: defineTable({
@@ -1314,4 +1326,230 @@ export default defineSchema({
     .index("by_dateKst", ["dateKst"])
     .index("by_landingId_and_dateKst", ["landingId", "dateKst"])
     .index("by_platform_and_accountId_and_adId", ["platform", "accountId", "adId"]),
+
+  // =========================================================================
+  // 정산관리 전용 테이블 (스페셜299 / 리빙144(신한카드) / LG가전구독 & 하위 파트너 정산)
+  // =========================================================================
+  settlement_product_rules: defineTable({
+    productType: v.union(
+      v.literal("special299"),
+      v.literal("living144"),
+      v.literal("lg_subscribe")
+    ),
+    displayName: v.string(),
+    payerCompany: v.string(),
+    payeeCompany: v.string(),
+    criteriaType: v.union(
+      v.literal("delivery_date"),
+      v.literal("new_reg_date"),
+      v.literal("install_date")
+    ),
+    criteriaLabel: v.string(),
+    cycleType: v.union(
+      v.literal("monthly_15"),
+      v.literal("bimonthly_end_15"),
+      v.literal("monthly_20")
+    ),
+    cycleDescription: v.string(),
+    vatIncluded: v.boolean(),
+    baseUnitAmount: v.optional(v.number()),
+    baseRatePercent: v.optional(v.number()),
+    bankAccountInfo: v.optional(v.string()),
+    note: v.optional(v.string()),
+    updatedAt: v.number(),
+    updatedBy: v.optional(v.string()),
+  }).index("by_productType", ["productType"]),
+
+  settlement_special_rates: defineTable({
+    scope: v.union(v.literal("upstream"), v.literal("partner")),
+    partnerSubdomain: v.optional(v.string()),
+    productType: v.union(
+      v.literal("special299"),
+      v.literal("living144"),
+      v.literal("lg_subscribe")
+    ),
+    ruleName: v.string(),
+    matchKeyword: v.string(),
+    fixedAccountCount: v.optional(v.number()),
+    calcMode: v.union(
+      v.literal("fixed_total"),
+      v.literal("per_account"),
+      v.literal("percent")
+    ),
+    amount: v.optional(v.number()),
+    ratePercent: v.optional(v.number()),
+    vatIncluded: v.boolean(),
+    isActive: v.boolean(),
+    note: v.optional(v.string()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_scope_and_productType", ["scope", "productType"])
+    .index("by_partnerSubdomain_and_productType", ["partnerSubdomain", "productType"]),
+
+  settlement_partner_configs: defineTable({
+    partnerSubdomain: v.string(),
+    partnerChannelId: v.optional(v.id("channels")),
+    partnerName: v.string(),
+    enabledProducts: v.array(
+      v.union(
+        v.literal("special299"),
+        v.literal("living144"),
+        v.literal("lg_subscribe")
+      )
+    ),
+    special299PerAccount: v.optional(v.number()),
+    living144BaseAmount: v.optional(v.number()),
+    lgSubscribeRatePercent: v.optional(v.number()),
+    vatIncluded: v.boolean(),
+    withholdingTaxRate: v.optional(v.number()),
+    bankName: v.optional(v.string()),
+    bankAccount: v.optional(v.string()),
+    bankHolder: v.optional(v.string()),
+    settlementEmail: v.optional(v.string()),
+    note: v.optional(v.string()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  }).index("by_partnerSubdomain", ["partnerSubdomain"]),
+
+  settlements: defineTable({
+    statementNo: v.string(),
+    scope: v.union(v.literal("upstream"), v.literal("partner")),
+    documentType: v.union(v.literal("request"), v.literal("statement")),
+    productType: v.union(
+      v.literal("special299"),
+      v.literal("living144"),
+      v.literal("lg_subscribe")
+    ),
+    title: v.string(),
+    periodYear: v.number(),
+    periodMonth: v.number(),
+    round: v.union(v.literal(1), v.literal(2)),
+    periodStart: v.string(),
+    periodEnd: v.string(),
+    scheduledPayDate: v.string(),
+    originalPayDate: v.optional(v.string()),
+    holidayAdjustedNote: v.optional(v.string()),
+    payerCompany: v.string(),
+    payeeCompany: v.string(),
+    partnerSubdomain: v.optional(v.string()),
+    partnerName: v.optional(v.string()),
+    criteriaSummary: v.string(),
+    vatIncluded: v.boolean(),
+    itemCount: v.number(),
+    totalSupplyAmount: v.number(),
+    totalVatAmount: v.number(),
+    totalAmount: v.number(),
+    withholdingTaxRate: v.optional(v.number()),
+    withholdingTaxAmount: v.optional(v.number()),
+    netPayableAmount: v.optional(v.number()),
+    status: v.union(
+      v.literal("draft"),
+      v.literal("requested"),
+      v.literal("sent"),
+      v.literal("partial"),
+      v.literal("completed"),
+      v.literal("hold")
+    ),
+    paidAt: v.optional(v.string()),
+    paidAmount: v.optional(v.number()),
+    requestedAt: v.optional(v.string()),
+    lastEmailSentAt: v.optional(v.number()),
+    lastEmailRecipients: v.optional(v.array(v.string())),
+    emailSentCount: v.optional(v.number()),
+    bankAccountInfo: v.optional(v.string()),
+    memo: v.optional(v.string()),
+    createdBy: v.optional(v.string()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_scope_and_createdAt", ["scope", "createdAt"])
+    .index("by_productType_and_periodYear_and_periodMonth", [
+      "productType",
+      "periodYear",
+      "periodMonth",
+    ])
+    .index("by_partnerSubdomain_and_createdAt", ["partnerSubdomain", "createdAt"])
+    .index("by_statementNo", ["statementNo"]),
+
+  settlement_items: defineTable({
+    settlementId: v.id("settlements"),
+    inquiryId: v.optional(v.id("inquiries")),
+    customerName: v.string(),
+    customerPhone: v.optional(v.string()),
+    channelId: v.optional(v.string()),
+    channelName: v.optional(v.string()),
+    productName: v.string(),
+    applianceName: v.optional(v.string()),
+    criteriaDate: v.string(),
+    accountCount: v.optional(v.number()),
+    subscriptionMonths: v.optional(v.number()),
+    monthlySubscriptionFee: v.optional(v.number()),
+    totalSubscriptionFee: v.optional(v.number()),
+    commissionRate: v.optional(v.number()),
+    unitAmount: v.optional(v.number()),
+    appliedRuleName: v.optional(v.string()),
+    settlementAmount: v.number(),
+    itemStatus: v.union(
+      v.literal("pending"),
+      v.literal("completed"),
+      v.literal("hold"),
+      v.literal("excluded")
+    ),
+    itemPaidAt: v.optional(v.string()),
+    memo: v.optional(v.string()),
+    order: v.number(),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_settlementId", ["settlementId"])
+    .index("by_inquiryId", ["inquiryId"]),
+
+  settlement_contacts: defineTable({
+    name: v.string(),
+    company: v.string(),
+    email: v.string(),
+    phone: v.optional(v.string()),
+    role: v.optional(v.string()),
+    category: v.union(
+      v.literal("upstream"),
+      v.literal("partner"),
+      v.literal("internal"),
+      v.literal("other")
+    ),
+    partnerSubdomain: v.optional(v.string()),
+    defaultCc: v.optional(v.boolean()),
+    memo: v.optional(v.string()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_category", ["category"])
+    .index("by_email", ["email"])
+    .index("by_createdAt", ["createdAt"]),
+
+  settlement_histories: defineTable({
+    settlementId: v.optional(v.id("settlements")),
+    statementNo: v.optional(v.string()),
+    scope: v.optional(
+      v.union(v.literal("upstream"), v.literal("partner"), v.literal("system"))
+    ),
+    partnerSubdomain: v.optional(v.string()),
+    productType: v.optional(
+      v.union(
+        v.literal("special299"),
+        v.literal("living144"),
+        v.literal("lg_subscribe")
+      )
+    ),
+    actionType: v.string(),
+    title: v.string(),
+    detail: v.string(),
+    actor: v.string(),
+    amountSnapshot: v.optional(v.number()),
+    meta: v.optional(v.any()),
+    createdAt: v.number(),
+  })
+    .index("by_createdAt", ["createdAt"])
+    .index("by_settlementId_and_createdAt", ["settlementId", "createdAt"])
+    .index("by_partnerSubdomain_and_createdAt", ["partnerSubdomain", "createdAt"]),
 });

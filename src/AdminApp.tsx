@@ -20,6 +20,7 @@ import LgProductManagement from './pages/LgProductManagement';
 import LgOfficialProductManagement from './pages/LgOfficialProductManagement';
 import DiscountCodeManagement from './pages/DiscountCodeManagement';
 import GiftManagement from './pages/GiftManagement';
+import SettlementManagement from './pages/SettlementManagement';
 import SEO from './components/SEO';
 import { useAutoUpdateReload } from './hooks/useAutoUpdateReload';
 
@@ -637,6 +638,28 @@ export default function AdminApp() {
         );
       case 'consent':
         return <ConsentManagement channelId={channelScopeId} />;
+      case 'settlements': {
+        const isTuAccount = (user.accountId || '').trim().toLowerCase() === 'tu';
+        if (user.type !== 'admin' && !isTuAccount) {
+          return <CustomerManagement channelId={channelScopeId} userType={user.type} />;
+        }
+        const settlementAdminToken =
+          user.type === 'admin'
+            ? user.adminToken
+            : isTuAccount
+              ? user.sessionToken
+              : undefined;
+        return (
+          <SettlementManagement
+            userType={user.type}
+            accountId={user.accountId}
+            adminToken={settlementAdminToken}
+            sessionToken={settlementAdminToken}
+            proxySubdomain={user.isProxy ? user.subdomain : undefined}
+            channelName={user.channelName}
+          />
+        );
+      }
       case 'products':
         return <ProductManagement key="products" />;
       case 'lg_products':

@@ -87,6 +87,20 @@ export const get = query({
             autoSyncEnabled: settings.bson.autoSyncEnabled,
           }
         : undefined,
+      email: settings.email
+        ? {
+            provider: settings.email.provider || "smtp",
+            smtpHost: settings.email.smtpHost,
+            smtpPort: settings.email.smtpPort,
+            smtpSecure: settings.email.smtpSecure,
+            smtpUser: settings.email.smtpUser,
+            hasSmtpPass: Boolean(settings.email.smtpPass),
+            hasResendApiKey: Boolean(settings.email.resendApiKey),
+            fromName: settings.email.fromName,
+            fromEmail: settings.email.fromEmail,
+            replyTo: settings.email.replyTo,
+          }
+        : undefined,
       guideTemplates:
         settings.guideTemplates && settings.guideTemplates.length > 0
           ? settings.guideTemplates
@@ -149,6 +163,18 @@ export const update = mutation({
       defaultSalesTel: v.optional(v.string()),
       autoSyncEnabled: v.optional(v.boolean()),
     })),
+    email: v.optional(v.object({
+      provider: v.optional(v.union(v.literal("smtp"), v.literal("resend"))),
+      smtpHost: v.optional(v.string()),
+      smtpPort: v.optional(v.number()),
+      smtpSecure: v.optional(v.boolean()),
+      smtpUser: v.optional(v.string()),
+      smtpPass: v.optional(v.string()),
+      resendApiKey: v.optional(v.string()),
+      fromName: v.optional(v.string()),
+      fromEmail: v.optional(v.string()),
+      replyTo: v.optional(v.string()),
+    })),
   },
   handler: async (ctx, args) => {
     const existing = await ctx.db.query("settings").first();
@@ -164,6 +190,21 @@ export const update = mutation({
     if (args.guideTemplates !== undefined) data.guideTemplates = args.guideTemplates;
     if (args.googleContacts !== undefined) data.googleContacts = args.googleContacts;
     if (args.bson !== undefined) data.bson = args.bson;
+    if (args.email !== undefined) {
+      const prevEmail = existing?.email;
+      data.email = {
+        ...prevEmail,
+        ...args.email,
+        smtpPass:
+          args.email.smtpPass && args.email.smtpPass.trim()
+            ? args.email.smtpPass
+            : prevEmail?.smtpPass,
+        resendApiKey:
+          args.email.resendApiKey && args.email.resendApiKey.trim()
+            ? args.email.resendApiKey
+            : prevEmail?.resendApiKey,
+      };
+    }
 
     if (existing) {
       await ctx.db.patch(existing._id, data);
