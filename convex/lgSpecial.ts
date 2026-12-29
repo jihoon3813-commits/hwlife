@@ -17,7 +17,7 @@ const tags=v.object({source:v.optional(v.string()),medium:v.optional(v.string())
 export const receive=internalMutation({
  args:{name:v.string(),phone:v.string(),model:v.string(),choices:v.array(v.string()),tags,
        requestKey:v.string(),payloadHash:v.string(),receipt:v.string(),link:v.string(),
-       tokenHash:v.string(),phoneHash:v.string(),ipHash:v.string()},
+       tokenHash:v.string(),phoneHash:v.string(),ipHash:v.string(),igLead:v.optional(v.boolean())},
  handler:async(ctx,a):Promise<{status:number;accepted?:boolean;receipt?:string}>=>{
   const now=Date.now();
   if(process.env.LG_SPECIAL_SMS_MODE!=="live")return {status:503};
@@ -39,11 +39,12 @@ export const receive=internalMutation({
   if(bridge?!sms.bridgeSecret&&!process.env.SMS_WEBHOOK_SECRET:!hasAligoCredentials(sms))return {status:503};
   const appliance=a.choices.join(" · ")+(a.model?" ("+a.model+")":"");
   const inquiryId=await ctx.db.insert("inquiries",{
-    name:a.name,phone:formatKoreanPhone(a.phone),productName:"LG 가전구독 특별 할인전",
-    status:"대기",source:"lg_care",inflow:"landing",supplier:senderName,appliance,
-    message:"[특별 할인전] "+appliance+" | 상담·가격 안내 요청 | "+a.receipt,
-    createdAt:now,trafficChannel:"lg_special",trafficLabel:"LG 가전구독 특별 할인전",
-    consentVersion:"lg-special-v2",requestKey:a.requestKey,payloadHash:a.payloadHash,receipt:a.receipt,
+    name:a.name,phone:formatKoreanPhone(a.phone),productName:a.igLead?"LG 가전구독 특별 할인전 (IG 즉석양식)":"LG 가전구독 특별 할인전",
+    status:"대기",source:a.igLead?"lg_only_subscription":"lg_care",inflow:a.igLead?"meta_lead":"landing",supplier:senderName,appliance,
+    ...(a.igLead?{lgDiscountMemberType:"guest" as const,lgSubscribeConsult:"네"}:{}),
+    message:(a.igLead?"[인스타 즉석양식] ":"[특별 할인전] ")+appliance+" | 상담·가격 안내 요청 | "+a.receipt,
+    createdAt:now,trafficChannel:a.igLead?"lg_ig_form":"lg_special",trafficLabel:a.igLead?"인스타그램 즉석양식 · LG 특별 할인전":"LG 가전구독 특별 할인전",
+    consentVersion:a.igLead?"ig-lg-2443538819778728-v1":"lg-special-v2",requestKey:a.requestKey,payloadHash:a.payloadHash,receipt:a.receipt,
     utmSource:a.tags.source,utmMedium:a.tags.medium,utmCampaign:a.tags.campaign,
     utmContent:a.tags.content,utmTerm:a.tags.term
   });
@@ -78,7 +79,7 @@ export const deliveryContext=internalQuery({
  args:{inquiryId:v.id("inquiries")},
  handler:async(ctx,{inquiryId})=>{
   const row=await ctx.db.get(inquiryId);
-  if(!row||row.trafficChannel!=="lg_special"||row.createdAt+DAY<=Date.now())return null;
+  if(!row||(row.trafficChannel!=="lg_special"&&row.trafficChannel!=="lg_ig_form")||row.createdAt+DAY<=Date.now())return null;
   const sms=(await ctx.db.query("settings").first())?.sms;
   return {name:row.name,phone:row.phone,sms};
  }

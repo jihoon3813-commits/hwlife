@@ -425,6 +425,7 @@ http.route({
         return json(ok?200:400,{ok});
       }
       if(kind==="apply"){
+        if(data?.igLead!==undefined)return json(400);
         if(process.env.LG_SPECIAL_SMS_MODE!=="live")return json(503);
         const out=await ctx.runMutation(internal.lgSpecial.receive,data);
         return json(out.status,out);
@@ -436,6 +437,58 @@ http.route({
       return json(400);
     }catch{return json(503)}
   }),
+});
+
+
+// Dedicated, short-lived inbound channel for one restricted Instagram form.
+// Only a SHA-256 verifier is configured in Convex. Never return identifiers or log contacts.
+http.route({
+  path:"/api/ig-lg-1230",method:"POST",
+  handler:httpAction(async (ctx,req)=>{
+    const reply=(status:number)=>new Response(JSON.stringify({ok:status===200}),{
+      status,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}
+    });
+    const enc=new TextEncoder();
+    const hex=(b:ArrayBuffer)=>Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,"0")).join("");
+    const verifier=process.env.IG_LG_1230_VERIFIER||"";
+    const secret=process.env.LG_SPECIAL_SECRET||"";
+    const bearer=req.headers.get("Authorization")||"";
+    const now=Date.now();
+    if(now>=Date.parse("2027-01-04T00:00:00+09:00"))return reply(410);
+    if(!/^[a-f0-9]{64}$/.test(verifier)||secret.length<32||!/^Bearer [a-f0-9]{64}$/.test(bearer))return reply(403);
+    const tokenDigest=hex(await crypto.subtle.digest("SHA-256",enc.encode(bearer.slice(7))));
+    let diff=0;for(let i=0;i<64;i++)diff|=verifier.charCodeAt(i)^tokenDigest.charCodeAt(i);
+    if(diff)return reply(403);
+    try{
+      if(Number(req.headers.get("Content-Length")||0)>4096)return reply(413);
+      const body=await req.text(); if(body.length>4096)return reply(413);
+      const d=JSON.parse(body);
+      if(d?.form!=="2443538819778728")return reply(400);
+      if(d.kind==="ready")return reply((await ctx.runQuery(internal.lgSpecial.ready,{}))?200:503);
+      if(d.kind!=="lead"||d.platform!=="ig"||d.paid!==true||d.consent!==true||
+        typeof d.id!=="string"||!/^\d{7,24}$/.test(d.id)||
+        typeof d.ad!=="string"||!/^\d{7,24}$/.test(d.ad)||
+        typeof d.name!=="string"||!/^\p{L}[\p{L}\p{M} .·'-]{0,39}$/u.test(d.name)||
+        /^(test|테스트|가상고객|샘플)/i.test(d.name)||
+        typeof d.phone!=="string"||!/^010[2-9]\d{7}$/.test(d.phone)||
+        !["냉장고","워시타워","정수기","공기청정기","에어컨","기타 가전"].includes(d.product)||
+        !Number.isSafeInteger(d.time)||d.time>now+60000||d.time<Date.parse("2026-12-30T06:00:00+09:00")||
+        d.time>=Date.parse("2027-01-03T00:00:00+09:00"))return reply(400);
+      const key=await crypto.subtle.importKey("raw",enc.encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+      const mac=async (type:string,value:string)=>hex(await crypto.subtle.sign("HMAC",key,enc.encode(type+"|"+value)));
+      const token=Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,"0")).join("");
+      const out=await ctx.runMutation(internal.lgSpecial.receive,{
+        name:d.name,phone:d.phone,model:"",choices:[d.product],igLead:true,
+        tags:{source:"instagram",medium:"paid_social",campaign:"lg_special_ig_form_4d",content:d.ad,term:d.form},
+        requestKey:"IGLG-"+await mac("ig-id",d.form+"|"+d.id),
+        receipt:"IG-"+crypto.randomUUID().slice(0,8).toUpperCase(),
+        payloadHash:await mac("ig-body",JSON.stringify([d.id,d.ad,d.phone,d.name,d.product])),
+        tokenHash:await mac("link",token),phoneHash:await mac("phone",d.phone),
+        ipHash:await mac("ig-form",d.form),link:"https://hyowon-life.com/lg-special/price#"+token
+      });
+      return reply(out.accepted?200:out.status);
+    }catch{return reply(503)}
+  })
 });
 
 export default http;
