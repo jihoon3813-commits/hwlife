@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { Fragment, useState, useEffect, useCallback, useRef } from 'react';
 import { useConvex, useQuery, useAction } from 'convex/react';
 import { getFunctionName } from 'convex/server';
 import { api } from '../convex/_generated/api';
@@ -600,7 +600,32 @@ export default function AdminApp() {
       case 'lg_customers':
         return <LgCustomerManagement channelId={channelScopeId} userType={user.type} />;
       case 'lg_discount_customers':
-        return <LgDiscountCustomerManagement channelId={channelScopeId} userType={user.type} />;
+        return (
+          <Fragment key="lg_discount_customers">
+            <LgDiscountCustomerManagement
+              channelId={channelScopeId}
+              userType={user.type}
+            />
+          </Fragment>
+        );
+      case 'lg_only_customers': {
+        const isTuAccount = (user.accountId || '').trim().toLowerCase() === 'tu';
+        if (user.type !== 'admin' && !isTuAccount) {
+          return <CustomerManagement channelId={channelScopeId} userType={user.type} />;
+        }
+        return (
+          <Fragment key="lg_only_customers">
+            <LgDiscountCustomerManagement
+              channelId={channelScopeId}
+              userType={user.type}
+              title="고객관리(only구독)"
+              sourceFilter="lg_only_subscription"
+              badgeLabel="only구독 독립DB"
+              subtitle="only구독 전용 신청 고객 및 증빙 파일을 독립 관리합니다. (구독할인 메뉴와 데이터 미연동)"
+            />
+          </Fragment>
+        );
+      }
       case 'lg_compare':
         if (user.type !== 'admin') return <CustomerManagement channelId={channelScopeId} userType={user.type} />;
         return (
@@ -625,10 +650,29 @@ export default function AdminApp() {
       case 'lg_products_official':
         if (user.type !== 'admin') return <CustomerManagement channelId={channelScopeId} userType={user.type} />;
         return (
-          <LgOfficialProductManagement
-            adminToken={user.adminToken}
-            userType={user.type}
-          />
+          <Fragment key="lg_products_official">
+            <LgOfficialProductManagement
+              adminToken={user.adminToken}
+              userType={user.type}
+            />
+          </Fragment>
+        );
+      case 'lg_products_only':
+        if (user.type !== 'admin') return <CustomerManagement channelId={channelScopeId} userType={user.type} />;
+        return (
+          <Fragment key="lg_products_only">
+            <LgOfficialProductManagement
+              adminToken={user.adminToken}
+              userType={user.type}
+              title="LG구독 제품관리(only구독)"
+              badgeLabel="only구독 독립DB"
+              subtitle="기존 ‘LG구독 제품관리(공홈)’ 및 ‘/lgplus’와 완전히 분리된 only구독 전용 독립 카탈로그 · 제휴카드 관리 (데이터 미연동)"
+              catalogApi={api.lgOnlyCatalog}
+              syncApi={api.lgOnlySync}
+              landingPreviewUrl="/lg-only"
+              landingPreviewLabel="only구독 랜딩 미리보기"
+            />
+          </Fragment>
         );
       case 'discount_codes':
         return <DiscountCodeManagement />;
@@ -679,6 +723,7 @@ export default function AdminApp() {
         activeMenu={activeMenu}
         setActiveMenu={setActiveMenu}
         userType={user?.type || 'admin'}
+        accountId={user?.accountId}
         userName={user?.channelName || '관리자'}
         isProxyMode={!!user?.isProxy}
         onExitProxy={() => {

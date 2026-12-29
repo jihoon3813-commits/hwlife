@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { useQuery } from 'convex/react';
 import { api } from '../../convex/_generated/api';
-import { isLgCareCustomer, isLgDiscountCustomer } from './LgCustomerManagement';
+import { isLgCareCustomer, isLgDiscountCustomer, isLgOnlyCustomer } from './LgCustomerManagement';
 import { getCustomerInflow, INFLOW_META } from '../utils/inflow';
 
 interface AdminDashboardProps {
@@ -48,7 +48,9 @@ export default function AdminDashboard({ channelId, userType = 'admin', onNaviga
     const d = kstNow.getUTCDate();
     const todayStart = Date.UTC(y, m, d, 0, 0, 0, 0) - 9 * 60 * 60 * 1000;
 
-    const nonLg = list.filter((i) => !isLgCareCustomer(i) && !isLgDiscountCustomer(i));
+    const nonLg = list.filter(
+      (i) => !isLgCareCustomer(i) && !isLgDiscountCustomer(i) && !isLgOnlyCustomer(i)
+    );
     const lg = list.filter((i) => isLgCareCustomer(i));
 
     const todayTotal = list.filter((i) => i.createdAt >= todayStart).length;
@@ -107,7 +109,7 @@ export default function AdminDashboard({ channelId, userType = 'admin', onNaviga
       let lg = 0;
       for (const item of list) {
         if (item.createdAt >= start && item.createdAt <= end) {
-          if (isLgCareCustomer(item) || isLgDiscountCustomer(item)) lg++;
+          if (isLgCareCustomer(item) || isLgDiscountCustomer(item) || isLgOnlyCustomer(item)) lg++;
           else general++;
         }
       }
@@ -452,6 +454,7 @@ export default function AdminDashboard({ channelId, userType = 'admin', onNaviga
                 recentInquiries.map((item) => {
                   const isLg = isLgCareCustomer(item);
                   const isLgDiscount = isLgDiscountCustomer(item);
+                  const isLgOnly = isLgOnlyCustomer(item);
                   const inflow = getCustomerInflow(item);
                   const inflowMeta = INFLOW_META[inflow];
                   return (
@@ -459,7 +462,15 @@ export default function AdminDashboard({ channelId, userType = 'admin', onNaviga
                       key={item._id}
                       className="adm-clickable-row"
                       onClick={() =>
-                        onNavigate(isLgDiscount ? 'lg_discount_customers' : isLg ? 'lg_customers' : 'customers')
+                        onNavigate(
+                          isLgOnly
+                            ? 'lg_only_customers'
+                            : isLgDiscount
+                              ? 'lg_discount_customers'
+                              : isLg
+                                ? 'lg_customers'
+                                : 'customers'
+                        )
                       }
                     >
                       <td className="text-[#6d786c] font-mono text-[11.5px]">

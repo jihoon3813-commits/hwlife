@@ -20,6 +20,7 @@ import LivonCarePage from '../pages/LivonCarePage';
 import Special299NewPage from '../pages/Special299NewPage';
 import LgComparePage from '../pages/LgComparePage';
 import LgOfficialMemberPage from '../pages/LgOfficialMemberPage';
+import LgSpecialPage from '../pages/LgSpecialPage';
 import LandingGiftOverlay from './LandingGiftOverlay';
 
 function PremiumStaticRedirect() {
@@ -68,6 +69,28 @@ export default function LandingRouter() {
   // /lg-members → 효원상조 회원전용 LG 가전구독(공홈) 화면 (기존 /lg, /lgplus와 분리)
   if (path === '/lg-members' || path.startsWith('/lg-members/')) {
     return <LgOfficialMemberPage />;
+  }
+
+  // /lg-only → only구독 전용 LG 가전구독 화면 (공홈 /lg-members와 카탈로그·접수·고객DB 완전 분리)
+  if (path === '/lg-only' || path.startsWith('/lg-only/')) {
+    return (
+      <LgOfficialMemberPage
+        catalogApi={api.lgOnlyCatalog}
+        landingPath="/lg-only"
+        inquirySource="lg_only_subscription"
+        brandTag="[only구독]"
+        sessionStorageKey="hwlg_only_session_v1"
+      />
+    );
+  }
+
+  // /lg-special → LG 가전구독 특별 할인전 (LG전자구독 | 공식총판, 신청 건은 고객관리(only구독)으로 귀속)
+  if (path === '/lg-special' || path.startsWith('/lg-special/')) {
+    const parts = path.split('/').filter(Boolean);
+    const sp = new URLSearchParams(window.location.search);
+    const queryCh = sp.get('channel') || Array.from(sp.keys())[0];
+    const sub = parts.length >= 2 ? parts[1] : (queryCh || undefined);
+    return <LgSpecialPage channelSubdomain={sub} landingPath="/lg-special" />;
   }
 
   // /package60, /special-new, /special299, /special299_new, /special_299 경로 → 해피효원 스페셜299(new) 최신 랜딩페이지
@@ -275,6 +298,9 @@ export default function LandingRouter() {
     }
     if (primaryPath === '/triplecare' || primaryPath === '/triple_care' || primaryPath === '/triple-care' || primaryPath === '/careplus' || primaryPath === '/care_plus' || primaryPath === '/livon') {
       return withGiftOverlay(<LivonCarePage channelSubdomain={channel.subdomain} landingPath={primaryPath} />, '/triplecare', channel.subdomain);
+    }
+    if (primaryPath === '/lg-special') {
+      return <LgSpecialPage channelSubdomain={channel.subdomain} landingPath="/lg-special" />;
     }
     if (primaryPath === '/lgplus') {
       return withGiftOverlay(<LgPlusPage channelSubdomain={channel.subdomain} landingPath="/lgplus" />, '/lgplus', channel.subdomain);

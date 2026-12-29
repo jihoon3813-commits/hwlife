@@ -49,6 +49,13 @@ import LgOfficialSyncTab from "../components/LgOfficialSyncTab";
 interface LgOfficialProductManagementProps {
   adminToken?: string;
   userType?: string;
+  title?: string;
+  badgeLabel?: string;
+  subtitle?: string;
+  catalogApi?: any;
+  syncApi?: any;
+  landingPreviewUrl?: string;
+  landingPreviewLabel?: string;
 }
 
 type SubTab = "products" | "cards" | "sync";
@@ -63,7 +70,7 @@ interface OptionDraft {
 }
 
 interface ProductDraft {
-  id?: Id<"lg_official_products">;
+  id?: any;
   productGroupId: string;
   sku: string;
   name: string;
@@ -91,6 +98,13 @@ interface ProductDraft {
 export default function LgOfficialProductManagement({
   adminToken,
   userType,
+  title = "LG구독 제품관리(공홈)",
+  badgeLabel = "총괄어드민 전용",
+  subtitle = "기존 ‘LG구독 제품관리(/lgplus)’와 완전히 분리된 공홈 기준 전용 카탈로그 · 정상가 10% 할인(100원 미만 절사) · 제휴카드 분리 관리",
+  catalogApi = api.lgOfficialCatalog,
+  syncApi = api.lgOfficialSync,
+  landingPreviewUrl = "/lg-members",
+  landingPreviewLabel = "회원 랜딩 미리보기",
 }: LgOfficialProductManagementProps) {
   const [subTab, setSubTab] = useState<SubTab>("products");
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
@@ -106,6 +120,7 @@ export default function LgOfficialProductManagement({
   const [toast, setToast] = useState<{ type: "ok" | "warn"; text: string } | null>(null);
   const [isSyncing, setIsSyncing] = useState(false);
   const [isImportingSample, setIsImportingSample] = useState(false);
+  const [isDeletingSample, setIsDeletingSample] = useState(false);
   const [draggingProductId, setDraggingProductId] = useState<string | null>(null);
   const [draggingCatKey, setDraggingCatKey] = useState<string | null>(null);
 
@@ -126,15 +141,15 @@ export default function LgOfficialProductManagement({
 
   const token = adminToken || "";
   const overview = useQuery(
-    api.lgOfficialCatalog.adminGetOverview,
+    catalogApi.adminGetOverview,
     token ? { adminToken: token } : "skip"
-  );
-  const categories = useQuery(
-    api.lgOfficialCatalog.adminGetCategories,
+  ) as any;
+  const categories = (useQuery(
+    catalogApi.adminGetCategories,
     token ? { adminToken: token } : "skip"
-  ) ?? [];
-  const allProducts = useQuery(
-    api.lgOfficialCatalog.adminListProducts,
+  ) ?? []) as any[];
+  const allProducts = (useQuery(
+    catalogApi.adminListProducts,
     token
       ? {
           adminToken: token,
@@ -144,41 +159,42 @@ export default function LgOfficialProductManagement({
           search,
         }
       : "skip"
-  ) ?? [];
-  const cards = useQuery(
-    api.lgOfficialCatalog.adminListCards,
+  ) ?? []) as any[];
+  const cards = (useQuery(
+    catalogApi.adminListCards,
     token ? { adminToken: token } : "skip"
-  ) ?? [];
-  const syncRuns = useQuery(
-    api.lgOfficialCatalog.adminListSyncRuns,
+  ) ?? []) as any[];
+  const syncRuns = (useQuery(
+    catalogApi.adminListSyncRuns,
     token ? { adminToken: token } : "skip"
-  ) ?? [];
-  const exclusions = useQuery(
-    api.lgOfficialCatalog.adminGetExclusions,
+  ) ?? []) as any[];
+  const exclusions = (useQuery(
+    catalogApi.adminGetExclusions,
     token ? { adminToken: token } : "skip"
-  ) ?? [];
-  const applications = useQuery(
-    api.lgOfficialCatalog.adminListApplications,
+  ) ?? []) as any[];
+  const applications = (useQuery(
+    catalogApi.adminListApplications,
     token ? { adminToken: token } : "skip"
-  ) ?? [];
+  ) ?? []) as any[];
 
-  const upsertProduct = useMutation(api.lgOfficialCatalog.upsertProduct);
-  const cloneProduct = useMutation(api.lgOfficialCatalog.cloneProduct);
-  const deleteProductWithExclusion = useMutation(api.lgOfficialCatalog.deleteProductWithExclusion);
-  const toggleVisibility = useMutation(api.lgOfficialCatalog.toggleVisibility);
-  const batchToggleVisibility = useMutation(api.lgOfficialCatalog.batchToggleVisibility);
-  const batchMoveCategory = useMutation(api.lgOfficialCatalog.batchMoveCategory);
-  const hideUnverified = useMutation(api.lgOfficialCatalog.hideUnverified);
-  const reorderProducts = useMutation(api.lgOfficialCatalog.reorderProducts);
-  const toggleFieldLock = useMutation(api.lgOfficialCatalog.toggleFieldLock);
-  const batchImportExcel = useMutation(api.lgOfficialCatalog.batchImportExcel);
-  const saveCategory = useMutation(api.lgOfficialCatalog.saveCategory);
-  const reorderCategories = useMutation(api.lgOfficialCatalog.reorderCategories);
-  const deleteCategory = useMutation(api.lgOfficialCatalog.deleteCategory);
-  const triggerManualSync = useMutation(api.lgOfficialCatalog.triggerManualSync);
-  const syncFromOfficialSite = useAction(api.lgOfficialSync.syncFromOfficialSite);
-  const clearAllSampleProducts = useMutation(api.lgOfficialCatalog.clearAllSampleProducts);
-  const importSampleCatalog = useMutation(api.lgOfficialCatalog.importSampleCatalog);
+  const upsertProduct = useMutation(catalogApi.upsertProduct);
+  const cloneProduct = useMutation(catalogApi.cloneProduct);
+  const deleteProductWithExclusion = useMutation(catalogApi.deleteProductWithExclusion);
+  const toggleVisibility = useMutation(catalogApi.toggleVisibility);
+  const batchToggleVisibility = useMutation(catalogApi.batchToggleVisibility);
+  const batchMoveCategory = useMutation(catalogApi.batchMoveCategory);
+  const hideUnverified = useMutation(catalogApi.hideUnverified);
+  const reorderProducts = useMutation(catalogApi.reorderProducts);
+  const toggleFieldLock = useMutation(catalogApi.toggleFieldLock);
+  const batchImportExcel = useMutation(catalogApi.batchImportExcel);
+  const saveCategory = useMutation(catalogApi.saveCategory);
+  const reorderCategories = useMutation(catalogApi.reorderCategories);
+  const deleteCategory = useMutation(catalogApi.deleteCategory);
+  const triggerManualSync = useMutation(catalogApi.triggerManualSync);
+  const syncFromOfficialSite = useAction(syncApi.syncFromOfficialSite);
+  const clearAllSampleProducts = useMutation(catalogApi.clearAllSampleProducts);
+  const importSampleCatalog = useMutation(catalogApi.importSampleCatalog);
+  const deleteSampleCatalog = useMutation(catalogApi.deleteSampleCatalog);
 
   const notify = (text: string, type: "ok" | "warn" = "ok") => {
     setToast({ text, type });
@@ -186,10 +202,10 @@ export default function LgOfficialProductManagement({
   };
 
   // All products count per category (unfiltered query only for sidebar badges when needed)
-  const fullList = useQuery(
-    api.lgOfficialCatalog.adminListProducts,
+  const fullList = (useQuery(
+    catalogApi.adminListProducts,
     token ? { adminToken: token } : "skip"
-  ) ?? [];
+  ) ?? []) as any[];
 
   const catCounts = useMemo(() => {
     const map: Record<string, number> = {};
@@ -213,7 +229,7 @@ export default function LgOfficialProductManagement({
         <ShieldAlert className="w-8 h-8 text-[#c0392b] mx-auto mb-3" />
         <h2 className="text-[16px] font-bold text-[#263d36]">총괄관리자 전용 메뉴입니다</h2>
         <p className="text-[12.5px] text-[#6a7870] mt-1">
-          LG구독 제품관리(공홈)는 서버 인증된 총괄관리자 세션에서만 접근할 수 있습니다.
+          {title}는 서버 인증된 총괄관리자 세션에서만 접근할 수 있습니다.
         </p>
       </div>
     );
@@ -269,6 +285,37 @@ export default function LgOfficialProductManagement({
       notify(err?.message || "샘플 불러오기 실패", "warn");
     } finally {
       setIsImportingSample(false);
+    }
+  };
+
+  const handleDeleteSample = async () => {
+    if (
+      !confirm(
+        "불러온 시안 샘플 모델만 삭제할까요?\n실제 공홈 동기화 모델과 제휴카드 정책, 기존 LG구독 제품관리(/lgplus) 데이터는 유지됩니다."
+      )
+    ) {
+      return;
+    }
+    setIsDeletingSample(true);
+    try {
+      const sampleMod = await import("../data/lgOfficialSample.json");
+      const payload = (sampleMod.default || sampleMod) as any;
+      const skus = Array.isArray(payload?.products)
+        ? payload.products.map((p: any) => String(p.sku || "")).filter(Boolean)
+        : [];
+      const res = await deleteSampleCatalog({
+        adminToken,
+        skus,
+      });
+      notify(
+        `시안 샘플 삭제 완료: ${res.deletedCount}건 삭제${
+          res.skippedSynced > 0 ? ` · 실제 동기화 동일 SKU ${res.skippedSynced}건 보존` : ""
+        }`
+      );
+    } catch (err: any) {
+      notify(err?.message || "시안 샘플 삭제 실패", "warn");
+    } finally {
+      setIsDeletingSample(false);
     }
   };
 
@@ -589,12 +636,12 @@ export default function LgOfficialProductManagement({
         <div>
           <div className="flex items-center gap-2">
             <h1 className="text-[22px] font-bold text-[#263d36] tracking-tight">
-              LG구독 제품관리(공홈)
+              {title}
             </h1>
-            <span className="adm-pill green">총괄어드민 전용</span>
+            <span className="adm-pill green">{badgeLabel}</span>
           </div>
           <p className="text-[12.5px] text-[#6a7870] mt-1">
-            기존 &lsquo;LG구독 제품관리(/lgplus)&rsquo;와 완전히 분리된 공홈 기준 전용 카탈로그 · 정상가 10% 할인(100원 미만 절사) · 제휴카드 분리 관리
+            {subtitle}
           </p>
         </div>
 
@@ -615,21 +662,31 @@ export default function LgOfficialProductManagement({
           <button
             type="button"
             onClick={handleLoadSample}
-            disabled={isImportingSample}
+            disabled={isImportingSample || isDeletingSample}
             className="adm-btn small"
             title="개발/검수용 첨부 시안 36제품·44모델·188옵션·9카드 불러오기"
           >
             <Database className={`w-3.5 h-3.5 ${isImportingSample ? "animate-pulse" : ""}`} />
             {isImportingSample ? "불러오는 중..." : "시안 샘플 불러오기 (검수용)"}
           </button>
+          <button
+            type="button"
+            onClick={handleDeleteSample}
+            disabled={isDeletingSample || isImportingSample}
+            className="adm-btn small text-[#b42318] border-[#f2cbc7] hover:bg-[#fef3f2]"
+            title="불러온 시안 샘플 모델만 삭제 (실제 동기화 모델 및 제휴카드 보존)"
+          >
+            <Trash2 className={`w-3.5 h-3.5 ${isDeletingSample ? "animate-pulse" : ""}`} />
+            {isDeletingSample ? "삭제 중..." : "시안 샘플 삭제"}
+          </button>
           <a
-            href="/lg-members"
+            href={landingPreviewUrl}
             target="_blank"
             rel="noopener noreferrer"
             className="adm-btn primary small"
           >
             <Globe className="w-3.5 h-3.5" />
-            회원 랜딩 미리보기
+            {landingPreviewLabel}
             <ExternalLink className="w-3 h-3" />
           </a>
         </div>
@@ -782,6 +839,7 @@ export default function LgOfficialProductManagement({
           adminToken={adminToken}
           cards={cards}
           isSyncing={isSyncing}
+          catalogApi={catalogApi}
           onRefreshSync={() => handleTriggerSync("cards", "제휴카드 수동 동기화")}
         />
       )}
@@ -793,6 +851,7 @@ export default function LgOfficialProductManagement({
           exclusions={exclusions}
           applications={applications}
           isSyncing={isSyncing}
+          catalogApi={catalogApi}
           onTriggerSync={handleTriggerSync}
         />
       )}

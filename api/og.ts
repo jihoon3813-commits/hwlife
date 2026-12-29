@@ -174,6 +174,12 @@ const LANDING_META_MAP: Record<string, PageMeta> = {
     image: CARE10_META.image,
   },
   'lg-members': LG_MEMBERS_META,
+  'lg-special': {
+    title: 'LG 가전구독 특별 할인전 | LG전자구독 공식총판',
+    description:
+      'LG전자 공식 가전구독 특별 할인전. 원하는 LG 가전을 비교하고 상담 신청 후 문자로 특별할인가 링크를 받아보세요.',
+    image: `${SITE_ORIGIN}/lg-special/assets/festival.webp`,
+  },
 };
 
 let cachedTemplate: string | null = null;

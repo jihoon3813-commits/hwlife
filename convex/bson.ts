@@ -341,7 +341,12 @@ export const getSyncCandidates = internalQuery({
     return rows
       .filter((row) => {
         if (row.bsonSyncDisabled) return false;
-        if (row.source === "lg_care" || row.source === "lg_official_member") return false;
+        if (
+          row.source === "lg_care" ||
+          row.source === "lg_official_member" ||
+          row.source === "lg_only_subscription"
+        )
+          return false;
         const pName = row.productName || "";
         if (
           pName.includes("LG구독") ||

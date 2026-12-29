@@ -50,6 +50,10 @@ import {
 interface LgDiscountCustomerManagementProps {
   channelId?: string;
   userType?: 'admin' | 'channel' | 'head_office';
+  title?: string;
+  sourceFilter?: string;
+  badgeLabel?: string;
+  subtitle?: string;
 }
 
 const formatFileSize = (bytes?: number): string => {
@@ -85,6 +89,10 @@ const isImageFile = (contentType?: string, fileName?: string): boolean => {
 export default function LgDiscountCustomerManagement({
   channelId,
   userType = 'admin',
+  title = '고객 관리 (구독할인)',
+  sourceFilter = 'lg_official_member',
+  badgeLabel = '효원 회원전용',
+  subtitle = '효원 회원전용 할인 랜딩 신청 고객(기존 효원고객 / 어드민 고객 / 비회원 고객)과 효원계약 증빙 파일을 관리합니다.',
 }: LgDiscountCustomerManagementProps) {
   const isMasterAdmin = userType === 'admin';
   const nowTick = useNowTick(60_000);
@@ -176,13 +184,13 @@ export default function LgDiscountCustomerManagement({
     selectedCustomer?._id ? { inquiryId: selectedCustomer._id } : 'skip'
   );
 
-  // All discount customers (source === 'lg_official_member')
+  // Filter customers strictly by sourceFilter (default: 'lg_official_member')
   const discountCustomers = useMemo(() => {
     if (!inquiries) return [];
     return inquiries
-      .filter((i: any) => i.source === 'lg_official_member')
+      .filter((i: any) => i.source === sourceFilter)
       .sort((a: any, b: any) => getInquiryActivityTime(b) - getInquiryActivityTime(a));
-  }, [inquiries]);
+  }, [inquiries, sourceFilter]);
 
   const companyPhone = (settings as any)?.footer?.phone || (settings as any)?.sms?.sender || '';
   const senderDisplayName = channelId
@@ -601,13 +609,13 @@ ${companyPhone ? `문의: 효원상조 ${companyPhone}` : ''}`.trim(),
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-[22px] font-extrabold text-[#1f332c] tracking-tight flex items-center gap-2">
-            고객 관리 (구독할인)
+            {title}
             <span className="text-[12px] font-bold px-2 py-0.5 rounded-full bg-[#e8f1ed] text-[#295e52]">
-              효원 회원전용
+              {badgeLabel}
             </span>
           </h1>
           <p className="text-[12.5px] text-[#6d7c74] mt-1">
-            효원 회원전용 할인 랜딩 신청 고객(기존 효원고객 / 어드민 고객 / 비회원 고객)과 효원계약 증빙 파일을 관리합니다.
+            {subtitle}
           </p>
         </div>
         {savedToast && (

@@ -173,6 +173,13 @@ export const seed = mutation({
         thumbnail: "/premium/assets/og-preview.png",
         isActive: true,
       });
+      await ctx.db.insert("landings", {
+        name: "LG 가전구독 특별 할인전",
+        path: "/lg-special",
+        description: "LG전자구독 공식총판 특별 할인전 랜딩페이지 (only구독 DB 연동 · 신청 건 고객관리(only구독) 귀속)",
+        thumbnail: "/lg-special/assets/festival.webp",
+        isActive: true,
+      });
     }
   },
 });
@@ -408,6 +415,30 @@ export const updateDefaultThumbnails = mutation({
       }
       if (premiumLandings.length > 1) {
         for (const dup of premiumLandings.slice(1)) {
+          await ctx.db.delete(dup._id);
+        }
+      }
+    }
+
+    // Ensure LG 가전구독 특별 할인전 (/lg-special) exists and deduplicate any accidental duplicates
+    const lgSpecialThumb = "/lg-special/assets/festival.webp";
+    const lgSpecialLandings = landings
+      .filter(l => l.path === "/lg-special" || l.path === "/lg-special/")
+      .sort((a, b) => a._creationTime - b._creationTime);
+    if (lgSpecialLandings.length === 0) {
+      await ctx.db.insert("landings", {
+        name: "LG 가전구독 특별 할인전",
+        path: "/lg-special",
+        description: "LG전자구독 공식총판 특별 할인전 랜딩페이지 (only구독 DB 연동 · 신청 건 고객관리(only구독) 귀속)",
+        thumbnail: lgSpecialThumb,
+        isActive: true,
+      });
+    } else {
+      if (lgSpecialLandings[0].thumbnail !== lgSpecialThumb) {
+        await ctx.db.patch(lgSpecialLandings[0]._id, { thumbnail: lgSpecialThumb });
+      }
+      if (lgSpecialLandings.length > 1) {
+        for (const dup of lgSpecialLandings.slice(1)) {
           await ctx.db.delete(dup._id);
         }
       }

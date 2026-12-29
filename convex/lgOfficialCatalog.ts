@@ -1494,6 +1494,63 @@ export const importSampleCatalog = mutation({
   },
 });
 
+export const deleteSampleCatalog = mutation({
+  args: {
+    adminToken: v.string(),
+    skus: v.array(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const session = await requireMasterAdmin(ctx, args.adminToken);
+    const now = Date.now();
+
+    const skuSet = new Set(
+      args.skus.map((s) => s.trim().toUpperCase()).filter(Boolean)
+    );
+
+    let deletedCount = 0;
+    let skippedSynced = 0;
+
+    for (const sku of skuSet) {
+      const existing = await ctx.db
+        .query("lg_official_products")
+        .withIndex("by_sku", (q) => q.eq("sku", sku))
+        .first();
+      if (!existing) continue;
+
+      const isSampleNote = (existing.purchaseBenefitNote || "").includes("시안 관찰값");
+      if (existing.lastSourceSnapshot && !isSampleNote) {
+        skippedSynced++;
+        continue;
+      }
+
+      await ctx.db.delete(existing._id);
+      deletedCount++;
+    }
+
+    await ctx.db.insert("lg_official_sync_runs", {
+      runKey: `sample_delete_${now}`,
+      targetType: "sample_delete",
+      scopeLabel: "검수용 시안 샘플 삭제 (개발 전용)",
+      triggerType: "manual",
+      triggeredBy: session.accountId,
+      status: "completed",
+      sourceDate: "2026-12-20",
+      startedAt: now,
+      finishedAt: Date.now(),
+      discoveredCount: skuSet.size,
+      createdCount: 0,
+      updatedCount: 0,
+      excludedCount: deletedCount,
+      failedCount: 0,
+      summary: `시안 샘플 모델 ${deletedCount}건 삭제 · 실제 동기화 동일 SKU ${skippedSynced}건 보존`,
+      restoreVersion: "v2-sample-delete",
+      isActiveLock: false,
+    });
+
+    return { deletedCount, skippedSynced };
+  },
+});
+
 // ============================================================================
 // Scheduled Cron Internal Mutations (01_catalog.md / 02_pricing.md)
 // ============================================================================

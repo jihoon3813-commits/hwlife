@@ -105,9 +105,12 @@ const getFilterDateRange = (filter: string, customStart?: string, customEnd?: st
 export const isLgDiscountCustomer = (customer: any): boolean =>
   Boolean(customer && customer.source === 'lg_official_member');
 
+export const isLgOnlyCustomer = (customer: any): boolean =>
+  Boolean(customer && customer.source === 'lg_only_subscription');
+
 export const isLgCareCustomer = (customer: any): boolean => {
   if (!customer) return false;
-  if (isLgDiscountCustomer(customer)) return false;
+  if (isLgDiscountCustomer(customer) || isLgOnlyCustomer(customer)) return false;
   const productName = String(customer.productName || '');
   if (
     productName.includes('리빙144') ||

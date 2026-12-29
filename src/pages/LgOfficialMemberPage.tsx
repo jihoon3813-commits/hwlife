@@ -24,6 +24,8 @@ import {
   Copy,
   Check,
   PhoneCall,
+  Mail,
+  Lock,
 } from "lucide-react";
 import { api } from "../../convex/_generated/api";
 import {
@@ -64,9 +66,42 @@ interface VerifiedMemberSession {
 const CONSENT_VERSION = "2026-12-v1";
 const SESSION_STORAGE_KEY = "hwlg_member_session_v1";
 
-function loadStoredMemberSession(): VerifiedMemberSession | null {
+interface LgOfficialMemberPageProps {
+  catalogApi?: any;
+  landingPath?: string;
+  inquirySource?: string;
+  brandTag?: string;
+  sessionStorageKey?: string;
+  skipGate?: boolean;
+  embedded?: boolean;
+  customLogo?: React.ReactNode;
+  onDetailModeChange?: (isDetail: boolean) => void;
+  detailFooter?: React.ReactNode;
+  hideDiscountPrice?: boolean;
+  onRequestSpecialPrice?: (info: {
+    name: string;
+    sku: string;
+    categoryName?: string;
+    months?: number;
+    careCycle?: string;
+    careType?: string;
+  }) => void;
+}
+
+const DEFAULT_GUEST_SESSION: VerifiedMemberSession = {
+  name: "비회원",
+  phone: "",
+  address: "",
+  detailAddress: "",
+  consentVersion: CONSENT_VERSION,
+  isDevMock: false,
+  isGuest: true,
+  memberType: "guest",
+};
+
+function loadStoredMemberSession(storageKey: string): VerifiedMemberSession | null {
   try {
-    const raw = window.sessionStorage.getItem(SESSION_STORAGE_KEY);
+    const raw = window.sessionStorage.getItem(storageKey);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed.name !== "string" || typeof parsed.phone !== "string") {
@@ -529,11 +564,24 @@ function LgSubscribeHyowonLogo({ compact = false }: { compact?: boolean }) {
   );
 }
 
-export default function LgOfficialMemberPage() {
+export default function LgOfficialMemberPage({
+  catalogApi = api.lgOfficialCatalog,
+  landingPath = "/lg-members",
+  inquirySource = "lg_official_member",
+  brandTag = "[효원 회원전용]",
+  sessionStorageKey = SESSION_STORAGE_KEY,
+  skipGate = false,
+  embedded = false,
+  customLogo,
+  onDetailModeChange,
+  detailFooter,
+  hideDiscountPrice = false,
+  onRequestSpecialPrice,
+}: LgOfficialMemberPageProps = {}) {
   const convex = useConvex();
   const params = useMemo(() => new URLSearchParams(window.location.search), []);
   const channelParam = params.get("channel") || undefined;
-  useTrackVisit(channelParam, "/lg-members");
+  useTrackVisit(channelParam, landingPath);
 
   // Preconnect to global WebP image proxy (same CDN used by /care, /package60, /triplecare)
   useEffect(() => {
@@ -563,21 +611,25 @@ export default function LgOfficialMemberPage() {
 
   // Member Gate State — 기본은 항상 미로그인 상태(체험 회원 자동 로그인 금지), 로그인 후에만 sessionStorage 유지
   const [memberSession, setMemberSession] = useState<VerifiedMemberSession | null>(() => {
+    if (skipGate) {
+      return DEFAULT_GUEST_SESSION;
+    }
     if (initialEntry) {
       try {
-        window.sessionStorage.removeItem(SESSION_STORAGE_KEY);
+        window.sessionStorage.removeItem(sessionStorageKey);
       } catch {
         // ignore
       }
       return null;
     }
-    return loadStoredMemberSession();
+    return loadStoredMemberSession(sessionStorageKey);
   });
 
   useEffect(() => {
+    if (skipGate) return;
     try {
       if (memberSession) {
-        window.sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(memberSession));
+        window.sessionStorage.setItem(sessionStorageKey, JSON.stringify(memberSession));
         const sp = new URLSearchParams(window.location.search);
         if (sp.has("entry")) {
           sp.delete("entry");
@@ -589,12 +641,12 @@ export default function LgOfficialMemberPage() {
           );
         }
       } else {
-        window.sessionStorage.removeItem(SESSION_STORAGE_KEY);
+        window.sessionStorage.removeItem(sessionStorageKey);
       }
     } catch {
       // sessionStorage 차단 환경 무시
     }
-  }, [memberSession]);
+  }, [memberSession, sessionStorageKey, skipGate]);
   const [gateStep, setGateStep] = useState<"verify" | "info">("verify");
   const [gateName, setGateName] = useState("");
   const [gatePhone, setGatePhone] = useState("");
@@ -892,7 +944,7 @@ export default function LgOfficialMemberPage() {
 
   // Initialize root sentinel guard & popstate handler (PC + Mobile hardware back button support)
   useEffect(() => {
-    if (!historyReadyRef.current) {
+    if (!embedded && !historyReadyRef.current) {
       historyReadyRef.current = true;
       const st = window.history.state;
       const cleanListUrl = buildCleanListUrl();
@@ -986,14 +1038,15 @@ export default function LgOfficialMemberPage() {
         return;
       }
 
-      // 5. 첫 페이지(목록)에서 뒤로가기 -> 정말 나갈지 확인 모달 노출
+      // 5. 첫 페이지(목록)에서 뒤로가기 -> 정말 나갈지 확인 모달 노출 (embedded 모드는 기본 뒤로가기 유지)
+      if (embedded) return;
       window.history.pushState({ hwlg: "list" }, "", buildCleanListUrl());
       setExitConfirmOpen(true);
     };
 
     window.addEventListener("popstate", handlePopState);
     return () => window.removeEventListener("popstate", handlePopState);
-  }, []);
+  }, [embedded]);
 
   const handleConfirmExit = () => {
     allowExitRef.current = true;
@@ -1009,12 +1062,12 @@ export default function LgOfficialMemberPage() {
   void reqKeyInitialized;
 
   // Fast slim catalog query (NO search arg -> instant 0ms client-side filtering & caching!)
-  const catalog = useQuery(api.lgOfficialCatalog.getMemberCatalog, {});
+  const catalog = useQuery(catalogApi.getMemberCatalog, {}) as any;
   const groupDetailRows = useQuery(
-    api.lgOfficialCatalog.getMemberProductGroupDetail,
+    catalogApi.getMemberProductGroupDetail,
     activeGroupId ? { groupId: activeGroupId, fallbackSku: activeSku || undefined } : "skip"
-  );
-  const submitApplication = useMutation(api.lgOfficialCatalog.submitMemberApplication);
+  ) as any;
+  const submitApplication = useMutation(catalogApi.submitMemberApplication);
   const createQuickInquiry = useMutation(api.inquiries.create);
 
   const handleSubmitQuickConsult = async () => {
@@ -1043,10 +1096,10 @@ export default function LgOfficialMemberPage() {
       await createQuickInquiry({
         name: trimmedName,
         phone: qcPhone.trim(),
-        productName: "[효원 회원전용] LG구독 빠른 상담 신청 (제품 상담 시 선택)",
+        productName: `${brandTag} LG구독 빠른 상담 신청 (제품 상담 시 선택)`,
         appliance: wishText ? `상담 시 선택 (희망: ${wishText})` : "상담 시 제품 선택",
         message: msgParts.join(" | "),
-        source: "lg_official_member",
+        source: inquirySource,
         inflow: "direct",
         lgSubscribeConsult: "네",
         loginMemberType: memberSession.memberType || (memberSession.isGuest ? "guest" : "admin_member"),
@@ -1124,14 +1177,18 @@ export default function LgOfficialMemberPage() {
     });
     if (sortBy === "price_asc") {
       list = [...list].sort((a: any, b: any) => {
-        const da = getDefaultOption(a.primary?.options)?.hyowonMonthly ?? 9999999;
-        const db = getDefaultOption(b.primary?.options)?.hyowonMonthly ?? 9999999;
+        const optA = getDefaultOption(a.primary?.options);
+        const optB = getDefaultOption(b.primary?.options);
+        const da = (hideDiscountPrice ? optA?.normalMonthly : optA?.hyowonMonthly) ?? 9999999;
+        const db = (hideDiscountPrice ? optB?.normalMonthly : optB?.hyowonMonthly) ?? 9999999;
         return da - db;
       });
     } else if (sortBy === "price_desc") {
       list = [...list].sort((a: any, b: any) => {
-        const da = getDefaultOption(a.primary?.options)?.hyowonMonthly ?? 0;
-        const db = getDefaultOption(b.primary?.options)?.hyowonMonthly ?? 0;
+        const optA = getDefaultOption(a.primary?.options);
+        const optB = getDefaultOption(b.primary?.options);
+        const da = (hideDiscountPrice ? optA?.normalMonthly : optA?.hyowonMonthly) ?? 0;
+        const db = (hideDiscountPrice ? optB?.normalMonthly : optB?.hyowonMonthly) ?? 0;
         return db - da;
       });
     } else if (sortBy === "latest") {
@@ -1229,6 +1286,12 @@ export default function LgOfficialMemberPage() {
     }
     return { ...summary, ...detail };
   }, [activeGroup, activeSku, groupDetailRows]);
+
+  // Notify parent when toggling between embedded catalog grid and full detail view
+  const isDetailView = Boolean(activeVariant && !openedAppFromList);
+  useEffect(() => {
+    onDetailModeChange?.(isDetailView);
+  }, [isDetailView, onDetailModeChange]);
 
   // Once full gallery arrives for the active SKU, select its first front cutout (once per SKU)
   useEffect(() => {
@@ -1829,7 +1892,7 @@ export default function LgOfficialMemberPage() {
                   }
                   setGateChecking(true);
                   try {
-                    const result = await convex.query(api.lgOfficialCatalog.verifyMemberEligibility, {
+                    const result: any = await convex.query(catalogApi.verifyMemberEligibility, {
                       name: trimmedName,
                       phone: gatePhone.trim(),
                     });
@@ -1991,8 +2054,9 @@ export default function LgOfficialMemberPage() {
   // Main Member Layout (Catalog & Original-Spec Detail)
   // =========================================================================
   return (
-    <div className="min-h-screen bg-white text-[#1a1d1f] pb-24">
+    <div className={embedded && !isDetailView ? "bg-white text-[#1a1d1f]" : "min-h-screen bg-white text-[#1a1d1f] pb-24"}>
       {/* Header */}
+      {(!embedded || isDetailView) && (
       <header className="sticky top-0 z-40 bg-white border-b border-[#f0f1f0]">
         <div className="max-w-[1380px] mx-auto px-3.5 sm:px-6 h-[60px] sm:h-[64px] flex items-center justify-between gap-2 sm:gap-4">
           <button
@@ -2003,7 +2067,7 @@ export default function LgOfficialMemberPage() {
             }}
             className="flex items-center gap-1.5 sm:gap-2.5 cursor-pointer shrink-0"
           >
-            <LgSubscribeHyowonLogo compact />
+            {customLogo || <LgSubscribeHyowonLogo compact />}
           </button>
 
           <nav className="flex items-center gap-2.5 sm:gap-6 text-[12px] sm:text-[13px] font-semibold text-[#222] shrink-0">
@@ -2035,6 +2099,7 @@ export default function LgOfficialMemberPage() {
               )}
             </button>
 
+            {!skipGate && (
             <div className="relative shrink-0">
               <button
                 type="button"
@@ -2088,14 +2153,17 @@ export default function LgOfficialMemberPage() {
                 </>
               )}
             </div>
+            )}
           </nav>
         </div>
       </header>
+      )}
 
       {/* Catalog List View */}
       {!activeVariant || openedAppFromList ? (
-        <main className="max-w-[1380px] mx-auto px-4 sm:px-6 pt-3 pb-10 space-y-8">
+        <main className={embedded ? "max-w-[1380px] mx-auto px-4 sm:px-6 pt-10 pb-14 space-y-8" : "max-w-[1380px] mx-auto px-4 sm:px-6 pt-3 pb-10 space-y-8"}>
           {/* Hero Banner Carousel */}
+          {!embedded && (
           <section className={`relative rounded-[16px] overflow-hidden bg-gradient-to-r ${heroSlides[heroIndex].bg} min-h-[220px] sm:min-h-[300px] lg:min-h-[340px] flex items-center`}>
             <img
               src={heroSlides[heroIndex].image}
@@ -2148,6 +2216,7 @@ export default function LgOfficialMemberPage() {
               </button>
             </div>
           </section>
+          )}
 
           {/* Circular Category Tabs — left & right arrows + generous padding to prevent clipping */}
           <section className="relative">
@@ -2314,7 +2383,9 @@ export default function LgOfficialMemberPage() {
                 </button>
                 {basisTooltipOpen && (
                   <div className="absolute left-0 top-6 z-20 max-w-xs p-3 rounded-[10px] bg-white border border-[#e0e2e4] shadow-lg text-[11.5px] text-[#444] leading-relaxed">
-                    효원상조 회원 전용가는 동일 옵션의 공홈 정상 월 구독료에서 10% 할인 후 100원 미만 절사 기준입니다. 제휴카드 청구할인은 별도 조건 충족 시 예상 금액입니다.
+                    {hideDiscountPrice
+                      ? "특별할인가 및 제휴카드 추가 할인금액은 상담 신청 시 입력하신 휴대폰 번호로 문자 링크를 보내드려 확인하실 수 있습니다."
+                      : "효원상조 회원 전용가는 동일 옵션의 공홈 정상 월 구독료에서 10% 할인 후 100원 미만 절사 기준입니다. 제휴카드 청구할인은 별도 조건 충족 시 예상 금액입니다."}
                   </div>
                 )}
               </div>
@@ -2423,10 +2494,24 @@ export default function LgOfficialMemberPage() {
                         {def && (
                           <button
                             type="button"
-                            onClick={(e) => handleQuickApplyFromList(g.groupId, p, e)}
+                            onClick={(e) => {
+                              if (hideDiscountPrice && onRequestSpecialPrice) {
+                                e.stopPropagation();
+                                onRequestSpecialPrice({
+                                  name: p.name,
+                                  sku: p.sku,
+                                  categoryName: p.categoryName,
+                                  months: def.months,
+                                  careCycle: cleanCycle,
+                                  careType: cleanType,
+                                });
+                                return;
+                              }
+                              handleQuickApplyFromList(g.groupId, p, e);
+                            }}
                             className="md:hidden mt-2.5 w-full py-1.5 px-1 rounded-full border border-[#e0e2e5] bg-white text-[#222] active:bg-[#da0f47] active:border-[#da0f47] active:text-white text-[11.5px] font-bold whitespace-nowrap transition-colors cursor-pointer"
                           >
-                            구독 신청하기
+                            {hideDiscountPrice ? "특별할인가 받기" : "구독 신청하기"}
                           </button>
                         )}
                       </div>
@@ -2465,6 +2550,45 @@ export default function LgOfficialMemberPage() {
                         )}
 
                         {def && (
+                          hideDiscountPrice ? (
+                            <div className="mt-auto pt-4 space-y-1.5">
+                              <div className="text-[11.5px] text-[#888] flex items-center gap-1.5">
+                                <span>일반회원가</span>
+                                <span className="tabular-nums">월 {formatKrw(def.normalMonthly)}</span>
+                              </div>
+                              <div className="flex items-center gap-1.5">
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[6px] bg-[#fdeef2] text-[#da0f47] text-[12px] md:text-[12.5px] font-extrabold tracking-tight">
+                                  <Lock className="w-3 h-3 shrink-0" />
+                                  특별할인가
+                                </span>
+                              </div>
+                              <div className="text-[11.5px] font-medium text-[#5c6268] leading-snug break-keep">
+                                상담 신청 시 문자로 할인가 링크 발송
+                              </div>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  if (onRequestSpecialPrice) {
+                                    e.stopPropagation();
+                                    onRequestSpecialPrice({
+                                      name: p.name,
+                                      sku: p.sku,
+                                      categoryName: p.categoryName,
+                                      months: def.months,
+                                      careCycle: cleanCycle,
+                                      careType: cleanType,
+                                    });
+                                    return;
+                                  }
+                                  handleQuickApplyFromList(g.groupId, p, e);
+                                }}
+                                className="hidden md:flex mt-2.5 w-full py-2 rounded-full border border-[#e0e2e5] bg-white text-[#222] hover:bg-[#da0f47] hover:border-[#da0f47] hover:text-white text-[12.5px] font-bold transition-colors cursor-pointer items-center justify-center gap-1.5"
+                              >
+                                <Mail className="w-3.5 h-3.5" />
+                                특별할인가 받기
+                              </button>
+                            </div>
+                          ) : (
                           <div className="mt-auto pt-4 space-y-1">
                             <div className="text-[11.5px] text-[#999] flex items-center gap-1.5">
                               <span>일반회원가</span>
@@ -2499,6 +2623,7 @@ export default function LgOfficialMemberPage() {
                               구독 신청하기
                             </button>
                           </div>
+                          )
                         )}
                       </div>
                     </div>
@@ -2528,6 +2653,7 @@ export default function LgOfficialMemberPage() {
           </section>
 
           {/* Bottom Quick Consultation Banner (product selection during consultation) */}
+          {!embedded && (
           <section className="rounded-[20px] bg-[#f8f9fa] border border-[#e6e9ed] p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
             <div className="space-y-1.5">
               <div className="text-[12px] font-bold text-[#da0f47]">
@@ -2549,6 +2675,7 @@ export default function LgOfficialMemberPage() {
               빠른 상담 신청하기
             </button>
           </section>
+          )}
         </main>
       ) : (
         /* =================================================================
@@ -2935,6 +3062,70 @@ export default function LgOfficialMemberPage() {
 
                 {/* Monthly Fee & Personal Calculator Card (EXACT Reference Screenshots 2 & 3!) */}
                 {calcBundle && (
+                  hideDiscountPrice ? (
+                    <section className="rounded-[20px] bg-white border border-[#ebebeb] p-6 shadow-[0_2px_10px_rgba(0,0,0,0.025)] space-y-4">
+                      <h2 className="text-[17px] font-extrabold text-[#111]">월 구독료</h2>
+
+                      <div className="space-y-2.5">
+                        <div className="flex items-center justify-between text-[13.5px] text-[#767676]">
+                          <span>일반회원가</span>
+                          <span className="tabular-nums font-semibold">
+                            월 {formatKrw(calcBundle.repQuote.normalMonthly)}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[15px] font-extrabold text-[#111] flex items-center gap-2">
+                            특별할인가
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[6px] bg-[#fdeef2] text-[#da0f47] text-[11.5px] font-bold">
+                              <Lock className="w-3 h-3" />
+                              비공개 안내
+                            </span>
+                          </span>
+                          <span className="text-[18px] sm:text-[20px] font-black text-[#da0f47] tracking-tight">
+                            문자 링크로 확인
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="rounded-[16px] bg-[#f7f8fa] p-4 sm:p-5 space-y-3.5">
+                        <div className="flex items-start gap-2.5 text-[13px] text-[#333] leading-relaxed break-keep">
+                          <Mail className="w-4 h-4 text-[#da0f47] shrink-0 mt-0.5" />
+                          <p>
+                            <strong className="text-[#111]">할인금액은 상담 신청 시 문자로 링크를 보내드립니다.</strong>
+                            <br />
+                            제휴카드 추가 할인까지 포함한 맞춤 구독 조건을 링크 및 상담으로 안내해 드립니다.
+                          </p>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onRequestSpecialPrice?.({
+                              name: activeVariant.name,
+                              sku: activeVariant.sku,
+                              categoryName: activeVariant.categoryName,
+                              months: activeOption?.months,
+                              careCycle: cleanLabel(activeOption?.careCycle) || "-",
+                              careType: cleanLabel(activeOption?.careType),
+                            })
+                          }
+                          className="w-full py-3.5 rounded-[12px] bg-[#da0f47] hover:bg-[#b80c3b] text-white text-[14.5px] font-extrabold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                        >
+                          <Mail className="w-4 h-4" />
+                          상담 신청하고 문자로 링크 받기
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={openCardGuide}
+                          className="w-full inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-[10px] bg-white border border-[#dcdfe3] text-[12.5px] font-bold text-[#222] hover:bg-[#f2f3f5] cursor-pointer"
+                        >
+                          <CreditCard className="w-3.5 h-3.5" />
+                          제휴카드 안내 보기
+                        </button>
+                      </div>
+                    </section>
+                  ) : (
                   <section className="rounded-[20px] bg-white border border-[#ebebeb] p-6 shadow-[0_2px_10px_rgba(0,0,0,0.025)] space-y-4">
                     <h2 className="text-[17px] font-extrabold text-[#111]">월 구독료</h2>
 
@@ -3253,10 +3444,11 @@ export default function LgOfficialMemberPage() {
                       )}
                     </div>
                   </section>
+                  )
                 )}
 
                 {/* Total Comparison Card (EXACT Dark Graph + Notes) */}
-                {calcBundle && (
+                {!hideDiscountPrice && calcBundle && (
                   <section className="rounded-[20px] bg-white border border-[#ebebeb] p-6 shadow-[0_2px_10px_rgba(0,0,0,0.025)] space-y-4">
                     <div className="flex items-baseline justify-between">
                       <h2 className="text-[17px] font-extrabold text-[#111]">
@@ -3499,25 +3691,49 @@ export default function LgOfficialMemberPage() {
                   <div className="text-left sm:text-right min-w-0">
                     <div className="flex items-center sm:justify-end gap-1.5 text-[11px] text-[#888] whitespace-nowrap">
                       <span>일반회원가</span>
-                      <span className="line-through tabular-nums">
+                      <span className={`${hideDiscountPrice ? "" : "line-through"} tabular-nums`}>
                         월 {formatKrw(calcBundle.repQuote.normalMonthly)}
                       </span>
                     </div>
-                    <div className="flex items-baseline sm:justify-end gap-1.5 leading-tight mt-0.5 whitespace-nowrap">
-                      <span className="text-[10.5px] sm:text-[11.5px] font-bold text-[#da0f47] whitespace-nowrap">
-                        효원 할인가 10%
-                      </span>
-                      <span className="text-[17px] sm:text-[21px] font-black text-[#111] whitespace-nowrap tabular-nums tracking-tight">
-                        월 {formatKrw(calcBundle.repQuote.hyowonFee)}
-                      </span>
-                    </div>
+                    {hideDiscountPrice ? (
+                      <div className="flex items-baseline sm:justify-end gap-1.5 leading-tight mt-0.5 whitespace-nowrap">
+                        <span className="text-[12px] sm:text-[13px] font-extrabold text-[#da0f47] whitespace-nowrap">
+                          특별할인가
+                        </span>
+                        <span className="text-[13px] sm:text-[14px] font-bold text-[#111] whitespace-nowrap">
+                          상담 시 문자 링크 안내
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="flex items-baseline sm:justify-end gap-1.5 leading-tight mt-0.5 whitespace-nowrap">
+                        <span className="text-[10.5px] sm:text-[11.5px] font-bold text-[#da0f47] whitespace-nowrap">
+                          효원 할인가 10%
+                        </span>
+                        <span className="text-[17px] sm:text-[21px] font-black text-[#111] whitespace-nowrap tabular-nums tracking-tight">
+                          월 {formatKrw(calcBundle.repQuote.hyowonFee)}
+                        </span>
+                      </div>
+                    )}
                   </div>
                   <button
                     type="button"
-                    onClick={handleOpenApplication}
+                    onClick={() => {
+                      if (hideDiscountPrice && onRequestSpecialPrice) {
+                        onRequestSpecialPrice({
+                          name: activeVariant.name,
+                          sku: activeVariant.sku,
+                          categoryName: activeVariant.categoryName,
+                          months: activeOption.months,
+                          careCycle: cleanLabel(activeOption.careCycle) || "-",
+                          careType: cleanLabel(activeOption.careType),
+                        });
+                        return;
+                      }
+                      handleOpenApplication();
+                    }}
                     className="px-5 sm:px-9 py-2.5 sm:py-3 rounded-full bg-[#da0f47] hover:bg-[#b80c3b] text-white font-bold text-[14px] sm:text-[15px] whitespace-nowrap cursor-pointer transition-colors shrink-0"
                   >
-                    구독 신청하기
+                    {hideDiscountPrice ? "특별할인가 링크 받기" : "구독 신청하기"}
                   </button>
                 </div>
               </div>
@@ -3525,6 +3741,7 @@ export default function LgOfficialMemberPage() {
           )}
         </main>
       )}
+      {isDetailView && detailFooter}
 
       {/* Care Service Info Modal */}
       {careInfoOpen && activeVariant && activeOption && (

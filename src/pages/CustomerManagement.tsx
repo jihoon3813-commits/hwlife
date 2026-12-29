@@ -33,7 +33,7 @@ import {
   getCachedGoogleContactPhones,
   normalizeKoreanPhone,
 } from '../utils/googleContacts';
-import { isLgCareCustomer, isLgDiscountCustomer } from './LgCustomerManagement';
+import { isLgCareCustomer, isLgDiscountCustomer, isLgOnlyCustomer } from './LgCustomerManagement';
 import { RecentSmsCell, LatestSmsSummary } from '../components/RecentSmsCell';
 import CardColumnToggle, { useCardColumns } from '../components/CardColumnToggle';
 import CustomerSortControl, {
@@ -179,7 +179,9 @@ export default function CustomerManagement({
 
   const nonLgInquiries = useMemo(() => {
     if (!inquiries) return undefined;
-    return inquiries.filter((inq) => !isLgCareCustomer(inq) && !isLgDiscountCustomer(inq));
+    return inquiries.filter(
+      (inq) => !isLgCareCustomer(inq) && !isLgDiscountCustomer(inq) && !isLgOnlyCustomer(inq)
+    );
   }, [inquiries]);
 
   const updateInquiry = useMutation(api.inquiries.update);

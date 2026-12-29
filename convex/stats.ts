@@ -292,6 +292,10 @@ export const getDashboardStats = query({
           chKey = 'lg_official_member';
           chLabel = '회원할인 전용 (/lg-members)';
           category = '직접/기타';
+        } else if (inq.source === 'lg_only_subscription') {
+          chKey = 'lg_only_subscription';
+          chLabel = 'only구독 전용 (/lg-only)';
+          category = '직접/기타';
         } else if (inq.inflow === 'direct' || inq.source === 'direct') {
           chKey = 'direct_admin';
           chLabel = '관리자 직접등록';

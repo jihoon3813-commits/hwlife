@@ -1676,3 +1676,100 @@ export const sendLgOfficialApplicationAutoSms = internalAction({
     }
   },
 });
+
+export const sendLgSpecialConfirmSms = internalAction({
+  args: {
+    inquiryId: v.optional(v.id("inquiries")),
+    customerName: v.string(),
+    customerPhone: v.string(),
+    appliance: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const settings = await ctx.runQuery(api.settings.get);
+    const smsConfig = (settings as any)?.sms;
+    const provider = smsConfig?.provider || "aligo";
+    const companyPhone = String((settings as any)?.footer?.phone || "").trim();
+
+    const receiver = args.customerPhone.replace(/[^0-9]/g, "");
+    if (receiver.length < 10 || /^0100{8}$/.test(receiver)) {
+      return { success: false, skipped: true, reason: "invalid_or_mock_phone" };
+    }
+
+    const safeName = args.customerName.trim() || "고객";
+    const safeAppliance = (args.appliance || "").trim() || "LG 가전구독";
+    const title = "[LG전자구독 공식총판] 할인문자 신청 완료 안내";
+    const lines = [
+      title,
+      "",
+      `${safeName}님, 안녕하세요.`,
+      "LG 가전구독 특별할인가 문자 안내 신청이 정상 접수되었습니다.",
+      "",
+      "▶ 신청 정보",
+      `· 관심 가전: ${safeAppliance}`,
+      "",
+      "▶ 안내 예정",
+      "담당자가 확인 후 특별할인가 확인 링크를 문자로 빠르게 보내드리겠습니다.",
+      "",
+      "※ 본 문자는 신청 접수 확인용이며, 계약이나 결제가 진행되지 않습니다.",
+    ];
+    if (companyPhone) {
+      lines.push(`문의: ${companyPhone}`);
+    }
+    const message = lines.join("\n");
+
+    if (provider === "phone_bridge" && smsConfig?.bridgeSecret) {
+      await ctx.runMutation(internal.sms.enqueuePhoneOutbox, {
+        inquiryId: args.inquiryId,
+        customerName: args.customerName,
+        customerPhone: args.customerPhone,
+        smsType: "자동안내",
+        title,
+        message,
+        senderName: "자동발송",
+      });
+      return { success: true, queued: true };
+    }
+
+    if (!hasAligoCredentials(smsConfig)) {
+      return { success: false, skipped: true, reason: "no_aligo_credentials" };
+    }
+
+    try {
+      const sendRes = await sendViaAligoApi({
+        apiKey: smsConfig.apiKey,
+        userId: smsConfig.userId,
+        sender: smsConfig.sender,
+        receiver,
+        title,
+        message,
+        msgType: "LMS",
+      });
+      await ctx.runMutation(internal.sms.logSms, {
+        inquiryId: args.inquiryId,
+        customerName: args.customerName,
+        customerPhone: args.customerPhone,
+        smsType: "자동안내",
+        title,
+        message,
+        status: sendRes.ok ? "성공" : "실패",
+        errorMessage: sendRes.ok ? undefined : sendRes.errorMessage,
+        senderName: "자동발송",
+      });
+      return { success: sendRes.ok, result: sendRes.raw };
+    } catch (error: any) {
+      console.error("sendLgSpecialConfirmSms failed:", error);
+      await ctx.runMutation(internal.sms.logSms, {
+        inquiryId: args.inquiryId,
+        customerName: args.customerName,
+        customerPhone: args.customerPhone,
+        smsType: "자동안내",
+        title,
+        message,
+        status: "실패",
+        errorMessage: error?.message || "알 수 없는 오류",
+        senderName: "자동발송",
+      });
+      return { success: false, error: error?.message };
+    }
+  },
+});

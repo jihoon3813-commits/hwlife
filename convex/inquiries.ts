@@ -76,6 +76,7 @@ export async function findMatchingAdminInquiries(
     .filter(
       (row) =>
         row.source !== "lg_official_member" &&
+        row.source !== "lg_only_subscription" &&
         normalizeInquiryPhoneDigits(row.phone) === phoneDigits &&
         normalizeBaseName(row.name) === baseName
     )
@@ -129,6 +130,12 @@ const isLgCareInquiry = (fields: {
   appliance?: string;
   isLgCare?: boolean;
 }) => {
+  if (
+    fields.source === "lg_only_subscription" ||
+    fields.source === "lg_official_member"
+  ) {
+    return false;
+  }
   const productName = fields.productName || "";
   const appliance = fields.appliance || "";
   if (
@@ -285,6 +292,23 @@ export const create = mutation({
               ? "효원 회원전용 (비회원 고객)"
               : "효원 회원전용 (기존 효원고객)";
       }
+    } else if (args.source === "lg_only_subscription") {
+      const memberType: "admin_member" | "hyowon_existing" | "guest" =
+        args.loginMemberType === "guest"
+          ? "guest"
+          : args.loginMemberType === "admin_member"
+            ? "admin_member"
+            : "hyowon_existing";
+      discountMemberType = memberType;
+      insertData.lgDiscountMemberType = memberType;
+      if (!args.trafficLabel) {
+        insertData.trafficLabel =
+          memberType === "admin_member"
+            ? "only구독 (어드민 고객)"
+            : memberType === "guest"
+              ? "only구독 (비회원 고객)"
+              : "only구독 (기존 효원고객)";
+      }
     }
 
     const id = await ctx.db.insert("inquiries", insertData as any);
@@ -316,7 +340,21 @@ export const create = mutation({
       trafficLabel: insertData.trafficLabel || undefined,
     });
 
-    if (
+    const isLgSpecialRequest =
+      args.source === "lg_only_subscription" &&
+      insertData.inflow === "landing" &&
+      (args.landingPath === "/lg-special" ||
+        args.trafficChannel === "lg_special" ||
+        String(args.productName || "").includes("[LG특별할인전]"));
+
+    if (isLgSpecialRequest) {
+      await ctx.scheduler.runAfter(0, internal.sms.sendLgSpecialConfirmSms, {
+        inquiryId: id,
+        customerName: args.name,
+        customerPhone: args.phone,
+        appliance: args.appliance,
+      });
+    } else if (
       insertData.inflow !== "direct" &&
       isLgCareInquiry({ source: args.source, productName: args.productName, appliance: args.appliance })
     ) {

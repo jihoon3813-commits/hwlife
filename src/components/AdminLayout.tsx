@@ -28,7 +28,7 @@ import {
 } from 'lucide-react';
 import { useQuery } from 'convex/react';
 import { api } from '../../convex/_generated/api';
-import { isLgCareCustomer, isLgDiscountCustomer } from '../pages/LgCustomerManagement';
+import { isLgCareCustomer, isLgDiscountCustomer, isLgOnlyCustomer } from '../pages/LgCustomerManagement';
 import { DEFAULT_PARTNER_MENUS } from '../constants/partnerMenus';
 import { isRecentNewWaiting, useNowTick } from '../utils/inquiryActivity';
 
@@ -37,6 +37,7 @@ interface AdminLayoutProps {
   activeMenu: string;
   setActiveMenu: (menu: string) => void;
   userType?: 'admin' | 'channel' | 'head_office';
+  accountId?: string;
   userName?: string;
   isProxyMode?: boolean;
   onExitProxy?: () => void;
@@ -58,6 +59,7 @@ export default function AdminLayout({
   activeMenu,
   setActiveMenu,
   userType = 'admin',
+  accountId,
   userName,
   isProxyMode,
   onExitProxy,
@@ -88,7 +90,11 @@ export default function AdminLayout({
   const counts = useMemo(() => {
     const list = inquiries || [];
     const nonLgWaiting = list.filter(
-      (i) => !isLgCareCustomer(i) && !isLgDiscountCustomer(i) && isRecentNewWaiting(i, nowTick)
+      (i) =>
+        !isLgCareCustomer(i) &&
+        !isLgDiscountCustomer(i) &&
+        !isLgOnlyCustomer(i) &&
+        isRecentNewWaiting(i, nowTick)
     ).length;
     const lgWaiting = list.filter(
       (i) => isLgCareCustomer(i) && isRecentNewWaiting(i, nowTick)
@@ -96,12 +102,18 @@ export default function AdminLayout({
     const lgDiscountWaiting = list.filter(
       (i) => isLgDiscountCustomer(i) && isRecentNewWaiting(i, nowTick)
     ).length;
+    const lgOnlyWaiting = list.filter(
+      (i) => isLgOnlyCustomer(i) && isRecentNewWaiting(i, nowTick)
+    ).length;
 
     const lgIdSet = new Set<string>();
     const lgDiscountIdSet = new Set<string>();
+    const lgOnlyIdSet = new Set<string>();
     const nonLgIdSet = new Set<string>();
     for (const inq of list) {
-      if (isLgDiscountCustomer(inq)) {
+      if (isLgOnlyCustomer(inq)) {
+        lgOnlyIdSet.add(String(inq._id));
+      } else if (isLgDiscountCustomer(inq)) {
         lgDiscountIdSet.add(String(inq._id));
       } else if (isLgCareCustomer(inq)) {
         lgIdSet.add(String(inq._id));
@@ -112,11 +124,14 @@ export default function AdminLayout({
 
     let lgUnreadSms = 0;
     let lgDiscountUnreadSms = 0;
+    let lgOnlyUnreadSms = 0;
     let nonLgUnreadSms = 0;
     for (const [id, cnt] of Object.entries(unreadSmsCounts as Record<string, number>)) {
       const n = cnt || 0;
       if (n <= 0) continue;
-      if (lgDiscountIdSet.has(id)) {
+      if (lgOnlyIdSet.has(id)) {
+        lgOnlyUnreadSms += n;
+      } else if (lgDiscountIdSet.has(id)) {
         lgDiscountUnreadSms += n;
       } else if (lgIdSet.has(id)) {
         lgUnreadSms += n;
@@ -125,7 +140,7 @@ export default function AdminLayout({
       }
     }
 
-    const totalUnreadSms = lgUnreadSms + lgDiscountUnreadSms + nonLgUnreadSms;
+    const totalUnreadSms = lgUnreadSms + lgDiscountUnreadSms + lgOnlyUnreadSms + nonLgUnreadSms;
     const channelCount = channels?.length || 0;
     const pendingChannels = (channels || []).filter((c) => c.status === '승인대기').length;
 
@@ -133,9 +148,11 @@ export default function AdminLayout({
       nonLgWaiting,
       lgWaiting,
       lgDiscountWaiting,
+      lgOnlyWaiting,
       nonLgUnreadSms,
       lgUnreadSms,
       lgDiscountUnreadSms,
+      lgOnlyUnreadSms,
       totalUnreadSms,
       channelCount,
       pendingChannels,
@@ -143,6 +160,7 @@ export default function AdminLayout({
         nonLgWaiting +
         lgWaiting +
         lgDiscountWaiting +
+        lgOnlyWaiting +
         totalUnreadSms +
         (userType === 'admin' ? pendingChannels : 0),
     };
@@ -153,12 +171,14 @@ export default function AdminLayout({
     { id: 'customers', label: '고객 관리', group: '영업 관리', icon: Users },
     { id: 'lg_customers', label: '고객 관리 (LG구독)', group: '영업 관리', icon: UserCheck },
     { id: 'lg_discount_customers', label: '고객 관리 (구독할인)', group: '영업 관리', icon: Percent },
+    { id: 'lg_only_customers', label: '고객관리(only구독)', group: '영업 관리', icon: Percent },
     { id: 'lg_compare', label: 'LG구독 비교', group: '영업 관리', icon: Scale },
     { id: 'consent', label: '구매동의 관리', group: '영업 관리', icon: ShieldCheck },
     { id: 'channels', label: '파트너 관리', group: '영업 관리', icon: LayoutGrid },
     { id: 'products', label: '제품 관리', group: '운영 관리', icon: Box },
     { id: 'lg_products', label: 'LG구독 제품관리', group: '운영 관리', icon: Sparkles },
     { id: 'lg_products_official', label: 'LG구독 제품관리(공홈)', group: '운영 관리', icon: Globe },
+    { id: 'lg_products_only', label: 'LG구독 제품관리(only구독)', group: '운영 관리', icon: Globe },
     { id: 'discount_codes', label: '할인코드 관리', group: '운영 관리', icon: KeyRound },
     { id: 'landings', label: '랜딩페이지 관리', group: '운영 관리', icon: Globe },
     { id: 'gifts', label: '사은품 관리', group: '운영 관리', icon: Gift },
@@ -182,9 +202,17 @@ export default function AdminLayout({
     return channels.find((c) => c.subdomain === key || c.accountId === key);
   }, [userType, channels, channelId, subdomain]);
 
+  const isTuAccount = (accountId || '').trim().toLowerCase() === 'tu';
+
   const visibleMenuItems = allMenuItems.filter((item) => {
-    if (item.id === 'lg_products_official') {
+    if (
+      item.id === 'lg_products_official' ||
+      item.id === 'lg_products_only'
+    ) {
       return userType === 'admin';
+    }
+    if (item.id === 'lg_only_customers') {
+      return userType === 'admin' || isTuAccount;
     }
     if (userType === 'head_office') {
       return ['customers', 'lg_customers', 'lg_discount_customers'].includes(item.id);
@@ -200,7 +228,7 @@ export default function AdminLayout({
 
   useEffect(() => {
     if (
-      userType === 'channel' &&
+      (userType === 'channel' || userType === 'head_office') &&
       activeMenu !== 'settings' &&
       visibleMenuItems.length > 0 &&
       !visibleMenuItems.some((m) => m.id === activeMenu)
@@ -225,6 +253,9 @@ export default function AdminLayout({
     }
     if (visibleMenuIds.has('lg_discount_customers')) {
       total += counts.lgDiscountWaiting + (userType === 'admin' ? counts.lgDiscountUnreadSms : 0);
+    }
+    if (visibleMenuIds.has('lg_only_customers')) {
+      total += counts.lgOnlyWaiting + (userType === 'admin' ? counts.lgOnlyUnreadSms : 0);
     }
     return total;
   }, [visibleMenuIds, counts, userType]);
@@ -453,6 +484,11 @@ export default function AdminLayout({
                   badgeNode = renderCustomerBadges(
                     counts.lgDiscountWaiting,
                     counts.lgDiscountUnreadSms
+                  );
+                } else if (item.id === 'lg_only_customers') {
+                  badgeNode = renderCustomerBadges(
+                    counts.lgOnlyWaiting,
+                    counts.lgOnlyUnreadSms
                   );
                 } else if (item.id === 'channels' && counts.channelCount > 0 && !channelId) {
                   badgeNode = <span className="adm-nav-count">{counts.channelCount}</span>;

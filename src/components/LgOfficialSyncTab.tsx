@@ -11,6 +11,7 @@ interface LgOfficialSyncTabProps {
   applications: any[];
   onTriggerSync: (targetType: "products" | "cards" | "retry_failed", scopeLabel: string) => Promise<void>;
   isSyncing: boolean;
+  catalogApi?: any;
 }
 
 const RUN_STATUS_PILL: Record<string, string> = {
@@ -36,8 +37,9 @@ export default function LgOfficialSyncTab({
   applications,
   onTriggerSync,
   isSyncing,
+  catalogApi = api.lgOfficialCatalog,
 }: LgOfficialSyncTabProps) {
-  const restoreExclusion = useMutation(api.lgOfficialCatalog.restoreExclusion);
+  const restoreExclusion = useMutation(catalogApi.restoreExclusion);
 
   return (
     <div className="space-y-5">

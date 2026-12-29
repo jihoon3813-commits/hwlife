@@ -40,6 +40,7 @@ const DEFAULT_LANDING_PATHS = [
   { path: '/package60', name: '가전상조 60패키지 (/package60)' },
   { path: '/lgplus', name: '해피효원 스페셜299(1+1) (/lgplus)' },
   { path: '/lg-members', name: 'LG가전구독 회원할인 전용 (/lg-members)' },
+  { path: '/lg-only', name: 'LG가전구독 only구독 전용 (/lg-only)' },
 ];
 
 export default function Statistics({ channelId }: { channelId?: string }) {

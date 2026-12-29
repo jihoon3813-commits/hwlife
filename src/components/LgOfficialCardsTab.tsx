@@ -31,6 +31,7 @@ interface LgOfficialCardsTabProps {
   cards: any[];
   onRefreshSync: () => Promise<void>;
   isSyncing: boolean;
+  catalogApi?: any;
 }
 
 const STATUS_BADGE: Record<string, string> = {
@@ -116,12 +117,13 @@ export default function LgOfficialCardsTab({
   cards,
   onRefreshSync,
   isSyncing,
+  catalogApi = api.lgOfficialCatalog,
 }: LgOfficialCardsTabProps) {
-  const upsertCard = useMutation(api.lgOfficialCatalog.upsertCard);
-  const restoreCardVersion = useMutation(api.lgOfficialCatalog.restoreCardVersion);
-  const generateUploadUrl = useMutation(api.lgOfficialCatalog.generateCardImageUploadUrl);
-  const attachCardImage = useMutation(api.lgOfficialCatalog.attachCardImage);
-  const removeCardImage = useMutation(api.lgOfficialCatalog.removeCardImage);
+  const upsertCard = useMutation(catalogApi.upsertCard);
+  const restoreCardVersion = useMutation(catalogApi.restoreCardVersion);
+  const generateUploadUrl = useMutation(catalogApi.generateCardImageUploadUrl);
+  const attachCardImage = useMutation(catalogApi.attachCardImage);
+  const removeCardImage = useMutation(catalogApi.removeCardImage);
 
   const [tabFilterYears, setTabFilterYears] = useState<"all" | 7 | 5>("all");
   const [editing, setEditing] = useState<CardDraft | null>(null);
@@ -131,7 +133,7 @@ export default function LgOfficialCardsTab({
   const [notice, setNotice] = useState<string | null>(null);
   const [rawConditionInput, setRawConditionInput] = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const pendingUploadCardRef = useRef<Id<"lg_official_cards"> | null>(null);
+  const pendingUploadCardRef = useRef<any>(null);
 
   const filteredCards = cards.filter((c) =>
     tabFilterYears === "all" ? true : c.validityYears === tabFilterYears
