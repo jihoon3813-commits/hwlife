@@ -2085,27 +2085,46 @@ export default function LgCustomerManagement({
       {selectedCustomer && (
         <div className="adm-drawer-overlay">
           <div className="adm-drawer !max-w-[820px]" onClick={(e) => e.stopPropagation()}>
-            <div className="adm-drawer-head">
-              <div>
-                <div className="flex items-center gap-2.5">
-                  <h2>LG구독 고객 상세 관리</h2>
-                  <span
-                    className="inline-block text-[11px] font-bold px-2.5 py-0.5 rounded-[5px]"
-                    style={{
-                      backgroundColor: getStatusStyle(status).bg,
-                      color: getStatusStyle(status).text,
-                    }}
-                  >
-                    {status}
-                  </span>
+            <div className="adm-drawer-head !flex-col !items-stretch !gap-3 !py-4">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h2 className="whitespace-nowrap">LG구독 고객 상세 관리</h2>
+                    <span
+                      className="inline-flex items-center whitespace-nowrap shrink-0 text-[11px] font-bold px-2.5 py-0.5 rounded-[5px]"
+                      style={{
+                        backgroundColor: getStatusStyle(status).bg,
+                        color: getStatusStyle(status).text,
+                      }}
+                    >
+                      {status}
+                    </span>
+                  </div>
+                  <p className="!mt-1.5 text-[12px] text-[#7d877f] leading-snug break-keep">
+                    <span className="font-semibold text-[#55645b]">
+                      {getChannelName(selectedCustomer.channelId)}
+                    </span>
+                    <span className="mx-1.5 text-[#c7cec4]">·</span>
+                    <span>
+                      접수일시{' '}
+                      <span className="tabular-nums">
+                        {new Date(selectedCustomer.createdAt).toLocaleString('ko-KR')}
+                      </span>
+                    </span>
+                  </p>
                 </div>
-                <p>
-                  {getChannelName(selectedCustomer.channelId)} · 접수일시{' '}
-                  {new Date(selectedCustomer.createdAt).toLocaleString('ko-KR')}
-                </p>
+
+                <button
+                  type="button"
+                  onClick={() => setSelectedCustomer(null)}
+                  className="adm-icon-btn shrink-0 -mr-1 -mt-0.5"
+                  title="닫기 (ESC)"
+                >
+                  <X className="w-5 h-5" />
+                </button>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-1.5 pt-2.5 border-t border-[#eef1ec]">
                 <button
                   type="button"
                   disabled={isSyncingGoogleContacts}
@@ -2147,12 +2166,9 @@ export default function LgCustomerManagement({
                     <span>구매동의 발송</span>
                   </button>
                 )}
-                <button type="button" onClick={handleDelete} className="adm-btn danger small">
+                <button type="button" onClick={handleDelete} className="adm-btn danger small ml-auto">
                   <Trash2 />
                   <span>삭제</span>
-                </button>
-                <button type="button" onClick={() => setSelectedCustomer(null)} className="adm-icon-btn">
-                  <X className="w-5 h-5" />
                 </button>
               </div>
             </div>

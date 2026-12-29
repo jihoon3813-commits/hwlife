@@ -2015,27 +2015,51 @@ export default function CustomerManagement({
       {selectedCustomer && (
         <div className="adm-drawer-overlay">
           <div className="adm-drawer !max-w-[660px]" onClick={(e) => e.stopPropagation()}>
-            <div className="adm-drawer-head">
-              <div>
-                <div className="flex items-center gap-2.5">
-                  <h2>고객 상세 정보</h2>
-                  <span
-                    className="inline-block text-[11px] font-bold px-2.5 py-0.5 rounded-[5px]"
-                    style={{
-                      backgroundColor: getStatusStyle(status).bg,
-                      color: getStatusStyle(status).text,
-                    }}
-                  >
-                    {status}
-                  </span>
+            <div className="adm-drawer-head !flex-col !items-stretch !gap-3 !py-4">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h2 className="whitespace-nowrap">고객 상세 정보</h2>
+                    <span
+                      className="inline-flex items-center whitespace-nowrap shrink-0 text-[11px] font-bold px-2.5 py-0.5 rounded-[5px]"
+                      style={{
+                        backgroundColor: getStatusStyle(status).bg,
+                        color: getStatusStyle(status).text,
+                      }}
+                    >
+                      {status}
+                    </span>
+                    {(editData.bsonSyncDisabled ?? selectedCustomer.bsonSyncDisabled) && (
+                      <span className="inline-flex items-center whitespace-nowrap shrink-0 text-[10.5px] font-bold px-2 py-0.5 rounded-[5px] bg-[#fff3e0] text-[#9b5100] border border-[#f2d0a0]">
+                        BS동기화 중단
+                      </span>
+                    )}
+                  </div>
+                  <p className="!mt-1.5 text-[12px] text-[#7d877f] leading-snug break-keep">
+                    <span className="font-semibold text-[#55645b]">
+                      {getChannelName(selectedCustomer.channelId)}
+                    </span>
+                    <span className="mx-1.5 text-[#c7cec4]">·</span>
+                    <span>
+                      접수일시{' '}
+                      <span className="tabular-nums">
+                        {new Date(selectedCustomer.createdAt).toLocaleString('ko-KR')}
+                      </span>
+                    </span>
+                  </p>
                 </div>
-                <p>
-                  {getChannelName(selectedCustomer.channelId)} · 접수일시{' '}
-                  {new Date(selectedCustomer.createdAt).toLocaleString('ko-KR')}
-                </p>
+
+                <button
+                  type="button"
+                  onClick={() => setSelectedCustomer(null)}
+                  className="adm-icon-btn shrink-0 -mr-1 -mt-0.5"
+                  title="닫기 (ESC)"
+                >
+                  <X className="w-5 h-5" />
+                </button>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-1.5 pt-2.5 border-t border-[#eef1ec]">
                 <button
                   type="button"
                   disabled={isSyncingGoogleContacts}
@@ -2109,18 +2133,11 @@ export default function CustomerManagement({
                 <button
                   type="button"
                   onClick={handleDelete}
-                  className="adm-btn danger small"
+                  className="adm-btn danger small ml-auto"
                   title="고객 삭제"
                 >
                   <Trash2 />
                   <span>삭제</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSelectedCustomer(null)}
-                  className="adm-icon-btn"
-                >
-                  <X className="w-5 h-5" />
                 </button>
               </div>
             </div>
@@ -2990,6 +3007,33 @@ export default function CustomerManagement({
                   <div className="adm-section-label !mt-0">
                     <span>상담 및 상태 변경 이력</span>
                   </div>
+                  {(selectedCustomer.bsonLastSyncedAt || selectedCustomer.bsonRawStatuses?.sencusfdt) && (
+                    <div className="mb-3 px-3.5 py-2.5 rounded-[10px] bg-[#f4f7f2] border border-[#dce4d9] flex flex-wrap items-center gap-x-4 gap-y-1 text-[11.5px] text-[#45554e]">
+                      <span className="inline-flex items-center gap-1.5 font-semibold text-[#295e52]">
+                        <RefreshCw className="w-3.5 h-3.5" />
+                        효원전산 동기화 정보
+                      </span>
+                      {selectedCustomer.bsonLastSyncedAt && (
+                        <span>
+                          최근 동기화:{' '}
+                          <span className="font-mono tabular-nums text-[#263d36]">
+                            {new Date(selectedCustomer.bsonLastSyncedAt).toLocaleString('ko-KR')}
+                          </span>
+                        </span>
+                      )}
+                      {selectedCustomer.bsonRawStatuses?.sencusfdt && (
+                        <span>
+                          배송/설치일:{' '}
+                          <span className="font-mono tabular-nums font-semibold text-[#263d36]">
+                            {String(selectedCustomer.bsonRawStatuses.sencusfdt).replace(
+                              /^(\d{4})(\d{2})(\d{2})$/,
+                              '$1-$2-$3'
+                            )}
+                          </span>
+                        </span>
+                      )}
+                    </div>
+                  )}
                   {selectedCustomer.memoHistory && selectedCustomer.memoHistory.length > 0 ? (
                     <div className="space-y-2.5">
                       {selectedCustomer.memoHistory.map((history: any, idx: number) => (

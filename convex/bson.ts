@@ -133,8 +133,60 @@ export function mapBsonStatusToAdminStatus(raw?: BsonRawStatus | null): string |
   return null;
 }
 
-function getKstDateString(): string {
-  return new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().split("T")[0];
+function getKstDateString(timestampMs: number = Date.now()): string {
+  return new Date(timestampMs + 9 * 60 * 60 * 1000).toISOString().split("T")[0];
+}
+
+function getKstDateTimeString(timestampMs: number = Date.now()): string {
+  const iso = new Date(timestampMs + 9 * 60 * 60 * 1000).toISOString();
+  return `${iso.slice(0, 10)} ${iso.slice(11, 16)}`;
+}
+
+export function formatBsonDate(raw?: string | null): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const isoMatch = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (isoMatch) {
+    return `${isoMatch[1]}-${isoMatch[2]}-${isoMatch[3]}`;
+  }
+  const digits = trimmed.replace(/\D/g, "");
+  if (digits.length === 8) {
+    return `${digits.slice(0, 4)}-${digits.slice(4, 6)}-${digits.slice(6, 8)}`;
+  }
+  return null;
+}
+
+export function buildBsonSyncMemo(params: {
+  prevStatus: string;
+  nextStatus: string | null;
+  syncDateTime: string;
+  deliveryDate: string | null;
+  statusChanged: boolean;
+  deliveryDateChanged: boolean;
+}): string {
+  const parts: string[] = [];
+  if (params.statusChanged && params.nextStatus) {
+    const transition = params.prevStatus
+      ? `${params.prevStatus} → ${params.nextStatus}`
+      : params.nextStatus;
+    parts.push(`BS전산 동기화 반영 (${transition})`);
+  } else if (params.deliveryDateChanged && params.deliveryDate) {
+    parts.push("BS전산 확인 및 반영 완료");
+  } else if (params.nextStatus) {
+    parts.push(`BS전산 동기화 확인 (${params.nextStatus})`);
+  } else {
+    parts.push("BS전산 확인 및 반영 완료");
+  }
+
+  if (
+    params.deliveryDate &&
+    (params.nextStatus === "배송완료" || params.deliveryDateChanged)
+  ) {
+    parts.push(`배송/설치일: ${params.deliveryDate}`);
+  }
+  parts.push(`변경일시: ${params.syncDateTime}`);
+  return parts.join(" · ");
 }
 
 function formatKoreanPhoneHyphen(raw: string): string {
@@ -365,6 +417,7 @@ export const getSyncCandidates = internalQuery({
         phone: row.phone,
         status: row.status,
         supplier: row.supplier,
+        deliveryDate: row.deliveryDate,
         bsonSubmittedAt: row.bsonSubmittedAt,
         bsonLastMappedStatus: row.bsonLastMappedStatus,
         bsonRawStatuses: row.bsonRawStatuses,
@@ -412,7 +465,7 @@ export const markSubmitted = internalMutation({
 
     const birth6 = args.birth8.length === 8 ? args.birth8.slice(2) : args.birth8.replace(/\D/g, "");
     const memoEntry = {
-      date: getKstDateString(),
+      date: getKstDateTimeString(now),
       status: "렌탈진행",
       memo: `[BS전산 접수 완료] ${args.productName} (${args.productCode}) · 알림톡 발송 완료`,
       writer: args.writer || "총괄관리자",
@@ -469,6 +522,7 @@ export const applySyncUpdates = internalMutation({
   },
   handler: async (ctx, args) => {
     const now = Date.now();
+    const syncDateTime = getKstDateTimeString(now);
     let statusChangedCount = 0;
     let metadataUpdatedCount = 0;
 
@@ -487,6 +541,14 @@ export const applySyncUpdates = internalMutation({
         patch.bsonProductName = upd.productName;
       }
 
+      const deliveryDateFormatted = formatBsonDate(upd.rawStatuses.sencusfdt);
+      const deliveryDateChanged = Boolean(
+        deliveryDateFormatted && existing.deliveryDate !== deliveryDateFormatted
+      );
+      if (deliveryDateChanged && deliveryDateFormatted) {
+        patch.deliveryDate = deliveryDateFormatted;
+      }
+
       const prevStatus = (existing.status || "").trim();
       const isTalkLogOnlyReject =
         upd.nextStatus === "렌탈불가" && upd.rawStatuses.talkLogStatus === "신용탈락";
@@ -499,16 +561,52 @@ export const applySyncUpdates = internalMutation({
         patch.bsonLastMappedStatus = upd.nextStatus;
       }
 
+      const existingHistory = existing.memoHistory || [];
+      const hasExistingHistoryForStatus = Boolean(
+        upd.nextStatus && existingHistory.some((h) => h.status === upd.nextStatus)
+      );
+      const shouldLogSameStatusSync = Boolean(
+        !shouldChangeStatus &&
+          !shouldKeepExistingCancel &&
+          upd.nextStatus &&
+          prevStatus === upd.nextStatus &&
+          !hasExistingHistoryForStatus
+      );
+
       if (shouldChangeStatus && upd.nextStatus) {
         patch.status = upd.nextStatus;
         patch.updatedAt = now;
         const memoEntry = {
-          date: getKstDateString(),
+          date: syncDateTime,
           status: upd.nextStatus,
-          memo: "BS전산 확인 및 반영 완료",
+          memo: buildBsonSyncMemo({
+            prevStatus,
+            nextStatus: upd.nextStatus,
+            syncDateTime,
+            deliveryDate: deliveryDateFormatted,
+            statusChanged: true,
+            deliveryDateChanged,
+          }),
         };
-        patch.memoHistory = [...(existing.memoHistory || []), memoEntry];
+        patch.memoHistory = [...existingHistory, memoEntry];
         statusChangedCount++;
+      } else if (deliveryDateChanged || shouldLogSameStatusSync) {
+        const entryStatus = upd.nextStatus || prevStatus || "동기화";
+        patch.updatedAt = now;
+        const memoEntry = {
+          date: syncDateTime,
+          status: entryStatus,
+          memo: buildBsonSyncMemo({
+            prevStatus,
+            nextStatus: shouldKeepExistingCancel ? prevStatus : upd.nextStatus,
+            syncDateTime,
+            deliveryDate: deliveryDateFormatted,
+            statusChanged: false,
+            deliveryDateChanged,
+          }),
+        };
+        patch.memoHistory = [...existingHistory, memoEntry];
+        metadataUpdatedCount++;
       } else {
         metadataUpdatedCount++;
       }
@@ -965,8 +1063,17 @@ async function runSyncCore(ctx: any): Promise<{
         mappedStatus && mappedStatus !== (cand.status || "").trim() && !keepExistingCancel
       );
       const prevMappedStatus = cand.bsonLastMappedStatus ?? null;
+      const deliveryDateFormatted = formatBsonDate(rawStatuses.sencusfdt);
+      const needsDeliveryDateSync = Boolean(
+        deliveryDateFormatted && cand.deliveryDate !== deliveryDateFormatted
+      );
 
-      if (!rawChanged && !statusChanged && prevMappedStatus === mappedStatus) {
+      if (
+        !rawChanged &&
+        !statusChanged &&
+        prevMappedStatus === mappedStatus &&
+        !needsDeliveryDateSync
+      ) {
         continue;
       }
 
