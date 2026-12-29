@@ -1065,11 +1065,6 @@ export default function LgSpecialPage({
                   </label>
                 </div>
 
-                <div className="rounded-[12px] bg-[#f4f7fb] p-3.5 text-[12.5px] text-[#465873] leading-relaxed break-keep">
-                  <b className="block text-[#263750] mb-0.5">할인 조건</b>
-                  결합 할인은 가전구독과 효원상조를 함께 신청하고 유지해야 합니다. 상조 1구좌는 1~48회 월 5,000원, 49~200회 회당 28,000원으로 총 4,496,000원입니다. 가전 구독료는 별도입니다. 단독 구독 혜택과 제휴상품은 상담 시 안내합니다.
-                </div>
-
                 <div className="space-y-2">
                   <div className="flex items-start justify-between gap-2 text-[13px]">
                     <label className="flex items-start gap-2 cursor-pointer text-[#1e293b] font-medium">
