@@ -25,6 +25,9 @@ export interface CardAdSummaryData {
     unsupportedReason?: string;
   };
   browsers: number;
+  visitUv?: number;
+  visitPv?: number;
+  eventBrowsers?: number;
   sessions: number;
   leads: number;
   uniqueApplicants: number;
@@ -184,9 +187,14 @@ export default function LandingAdSummaryStrip({
         ? '—'
         : formatWon(data.cpa);
 
+  const visitSubText =
+    data.visitPv !== undefined && data.visitPv > 0
+      ? `PV ${formatCount(data.visitPv, '회')}`
+      : undefined;
+
   const cells = [
     { label: '실제 광고비', value: spendText, sub: data.costRestricted ? '비공개' : undefined },
-    { label: '방문 추정', value: formatCount(data.browsers, '개') },
+    { label: '방문 (UV)', value: formatCount(data.browsers, '명'), sub: visitSubText },
     { label: '상담 접수', value: formatCount(data.leads, '건') },
     { label: '중복 제외 신청자', value: formatCount(data.uniqueApplicants, '명') },
     {
@@ -209,6 +217,9 @@ export default function LandingAdSummaryStrip({
             >
               {c.value}
             </div>
+            {c.sub && !c.warn && (
+              <div className="text-[9.5px] font-medium text-[#667670] truncate tabular-nums">{c.sub}</div>
+            )}
             {c.warn && (
               <div className="text-[9.5px] font-semibold text-[#9a5c0d] truncate">{c.warn}</div>
             )}

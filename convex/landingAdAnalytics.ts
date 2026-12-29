@@ -21,18 +21,22 @@ import {
   isValidKoreanPhoneDigits,
   kstDayKey,
   kstTimestampLabel,
+  mapTrafficChannelToAdPlatform,
   matchesMediaFilter,
   normalizeChannelSubdomain,
   normalizeLandingPath,
   normalizePhoneDigits,
   parseSpendCsv,
+  resolveCanonicalLandingPath,
   resolveKstDateRange,
   resolveLandingTrackingCoverage,
   sanitizeUtmTag,
   sortLandingRows,
 } from "./landingAdCore";
+import { classifyTrafficSource } from "./trafficSource";
 
 const MAX_EVENTS_BATCH = 6000;
+const MAX_VISITS_BATCH = 10000;
 const MAX_INQUIRIES_BATCH = 3000;
 const MAX_SPEND_BATCH = 3000;
 const MAX_LANDINGS_BATCH = 200;
@@ -129,6 +133,52 @@ async function matchVerifiedMapping(
     }
   }
   return null;
+}
+
+function buildLandingsByNormPath(landings: Doc<"landings">[]): Map<string, Doc<"landings">> {
+  const map = new Map<string, Doc<"landings">>();
+  const prioritized = [...landings].sort((a, b) => {
+    if (a.isActive !== b.isActive) return a.isActive ? -1 : 1;
+    const aSlash = a.path?.startsWith("/") ? 0 : 1;
+    const bSlash = b.path?.startsWith("/") ? 0 : 1;
+    return aSlash - bSlash;
+  });
+  for (const l of prioritized) {
+    const norm = normalizeLandingPath(l.path);
+    if (!map.has(norm)) {
+      map.set(norm, l);
+    }
+  }
+  return map;
+}
+
+function classifyVisitForAdFilter(visit: Doc<"visits">) {
+  const classified = classifyTrafficSource({
+    path: visit.path,
+    referrer: visit.referrer,
+    userAgent: visit.userAgent,
+  });
+  const chKey = visit.trafficChannel || classified.channel;
+  const isBot = chKey === "bot" || classified.deviceType === "봇";
+  const mapped = mapTrafficChannelToAdPlatform({
+    channel: chKey,
+    isPaidAd: classified.isPaidAd,
+    utmSource: visit.utmSource || classified.utmSource,
+    utmMedium: visit.utmMedium || classified.utmMedium,
+  });
+  return { isBot, platform: mapped.platform, isPaid: mapped.isPaid, classified };
+}
+
+function resolveVisitLandingId(
+  visit: Doc<"visits">,
+  landingsByNormPath: Map<string, Doc<"landings">>,
+  knownPaths: ReadonlySet<string>
+): Id<"landings"> | undefined {
+  const canonical = resolveCanonicalLandingPath(visit.path, knownPaths);
+  if (canonical) {
+    return landingsByNormPath.get(canonical)?._id;
+  }
+  return undefined;
 }
 
 function resolveInquiryLandingId(
@@ -524,11 +574,11 @@ export const getBatchLandingSummary = query({
 
     const permittedLandings = await getPermittedLandingsForSession(ctx, session);
     const landingsById = new Map<string, Doc<"landings">>();
-    const landingsByNormPath = new Map<string, Doc<"landings">>();
     for (const l of permittedLandings) {
       landingsById.set(String(l._id), l);
-      landingsByNormPath.set(normalizeLandingPath(l.path), l);
     }
+    const landingsByNormPath = buildLandingsByNormPath(permittedLandings);
+    const knownLandingPaths = new Set<string>(landingsByNormPath.keys());
 
     if (!enabled) {
       return {
@@ -577,7 +627,46 @@ export const getBatchLandingSummary = query({
     const spendPartial = spendRows.length > MAX_SPEND_BATCH;
     const boundedSpend = spendPartial ? spendRows.slice(0, MAX_SPEND_BATCH) : spendRows;
 
-    const globalPartial = eventsPartial || inquiriesPartial || spendPartial;
+    // Read bounded `visits` (same table Statistics uses) so landing cards stay in sync with Statistics.
+    // Bots are excluded and raw IPs/userAgents are NEVER returned.
+    const rawVisits = await ctx.db
+      .query("visits")
+      .withIndex("by_timestamp", (q) =>
+        q.gte("timestamp", range.startMs).lt("timestamp", range.endExclusiveMs)
+      )
+      .take(MAX_VISITS_BATCH + 1);
+    const visitsPartial = rawVisits.length > MAX_VISITS_BATCH;
+    const boundedVisits = visitsPartial ? rawVisits.slice(0, MAX_VISITS_BATCH) : rawVisits;
+
+    const globalPartial = eventsPartial || inquiriesPartial || spendPartial || visitsPartial;
+
+    // Aggregate non-bot visits by landingId (IPs strictly hashed/kept inside local Set only)
+    const visitStatsByLanding = new Map<string, { ips: Set<string>; pv: number; lastAt: number | null }>();
+    for (const visit of boundedVisits) {
+      if (
+        channelScope.channelSubdomain &&
+        normalizeChannelSubdomain(visit.channelId) !== channelScope.channelSubdomain
+      ) {
+        continue;
+      }
+      const { isBot, platform, isPaid } = classifyVisitForAdFilter(visit);
+      if (isBot) continue;
+      if (!matchesMediaFilter(mediaFilter, { platform, isPaid })) continue;
+      const landingId = resolveVisitLandingId(visit, landingsByNormPath, knownLandingPaths);
+      if (!landingId) continue;
+      const lid = String(landingId);
+      if (!landingsById.has(lid)) continue;
+      let acc = visitStatsByLanding.get(lid);
+      if (!acc) {
+        acc = { ips: new Set(), pv: 0, lastAt: null };
+        visitStatsByLanding.set(lid, acc);
+      }
+      acc.ips.add(visit.ip);
+      acc.pv += 1;
+      if (acc.lastAt === null || visit.timestamp > acc.lastAt) {
+        acc.lastAt = visit.timestamp;
+      }
+    }
 
     // Group events by landingId
     const eventsByLanding = new Map<string, Doc<"landing_ad_events">[]>();
@@ -669,6 +758,16 @@ export const getBatchLandingSummary = query({
         }
       }
 
+      const visitStats = visitStatsByLanding.get(lid);
+      const visitUv = visitStats ? visitStats.ips.size : 0;
+      const visitPv = visitStats ? visitStats.pv : 0;
+      if (visitStats?.lastAt !== null && visitStats?.lastAt !== undefined) {
+        if (lastEventAt === null || visitStats.lastAt > lastEventAt) {
+          lastEventAt = visitStats.lastAt;
+        }
+      }
+      const effectiveBrowsers = visitUv > 0 ? visitUv : browserSet.size;
+
       const phoneSet = new Set<string>();
       let invalidPhoneLeads = 0;
       for (const inq of lInquiries) {
@@ -699,7 +798,7 @@ export const getBatchLandingSummary = query({
         impressions,
         linkClicks,
         lpv,
-        browsers: browserSet.size,
+        browsers: effectiveBrowsers,
         leads: lInquiries.length,
         uniqueApplicants: phoneSet.size,
         costAllowed: session.canReadCost && mediaFilter !== "all",
@@ -708,11 +807,21 @@ export const getBatchLandingSummary = query({
       let status: DataCollectionStatus = "ready";
       if (globalPartial) {
         status = "partial";
-      } else if (coverage.trackingStatus === "not_installed" && lEvents.length === 0 && lInquiries.length === 0) {
+      } else if (
+        coverage.trackingStatus === "not_installed" &&
+        lEvents.length === 0 &&
+        visitPv === 0 &&
+        lInquiries.length === 0
+      ) {
         status = "not_installed";
       } else if (session.canReadCost && mediaFilter !== "all" && spendVal === null && !spendInfo?.hasConflict) {
         status = "no_spend";
-      } else if (lEvents.length === 0 && lInquiries.length === 0 && (spendVal === null || spendVal === 0)) {
+      } else if (
+        lEvents.length === 0 &&
+        visitPv === 0 &&
+        lInquiries.length === 0 &&
+        (spendVal === null || spendVal === 0)
+      ) {
         status = "zero_data";
       }
 
@@ -725,6 +834,9 @@ export const getBatchLandingSummary = query({
         status,
         coverage,
         browsers: metrics.browsers,
+        visitUv,
+        visitPv,
+        eventBrowsers: browserSet.size,
         sessions: sessionSet.size,
         leads: metrics.leads,
         uniqueApplicants: metrics.uniqueApplicants,
@@ -854,6 +966,34 @@ export const getLandingDetail = query({
     const landingsByNormPath = new Map<string, Doc<"landings">>([
       [normalizeLandingPath(landing.path), landing],
     ]);
+    const knownLandingPaths = new Set<string>(landingsByNormPath.keys());
+
+    const rawVisits = await ctx.db
+      .query("visits")
+      .withIndex("by_timestamp", (q) =>
+        q.gte("timestamp", range.startMs).lt("timestamp", range.endExclusiveMs)
+      )
+      .take(MAX_VISITS_BATCH + 1);
+    const visitsPartial = rawVisits.length > MAX_VISITS_BATCH;
+    const boundedVisits = visitsPartial ? rawVisits.slice(0, MAX_VISITS_BATCH) : rawVisits;
+
+    const visitIpsAll = new Set<string>();
+    const filteredVisits: Doc<"visits">[] = [];
+    for (const visit of boundedVisits) {
+      if (
+        channelScope.channelSubdomain &&
+        normalizeChannelSubdomain(visit.channelId) !== channelScope.channelSubdomain
+      ) {
+        continue;
+      }
+      const { isBot, platform, isPaid } = classifyVisitForAdFilter(visit);
+      if (isBot) continue;
+      if (!matchesMediaFilter(mediaFilter, { platform, isPaid })) continue;
+      const resolvedLid = resolveVisitLandingId(visit, landingsByNormPath, knownLandingPaths);
+      if (resolvedLid !== landing._id) continue;
+      visitIpsAll.add(visit.ip);
+      filteredVisits.push(visit);
+    }
 
     const filteredEvents = boundedEvents.filter((ev) => {
       if (
@@ -944,6 +1084,12 @@ export const getLandingDetail = query({
       if (ev.isInlineFormOpen) hasInlineFormOpen = true;
       if (lastEventAt === null || ev.serverTime > lastEventAt) lastEventAt = ev.serverTime;
     }
+    for (const visit of filteredVisits) {
+      if (lastEventAt === null || visit.timestamp > lastEventAt) lastEventAt = visit.timestamp;
+    }
+    const detailVisitUv = visitIpsAll.size;
+    const detailVisitPv = filteredVisits.length;
+    const detailEffectiveBrowsers = detailVisitUv > 0 ? detailVisitUv : allViewBrowsers.size;
 
     for (const ev of eventsForFunnel) {
       const bKey = ev.browserRef || `s:${ev.sessionRef}`;
@@ -976,7 +1122,7 @@ export const getLandingDetail = query({
       impressions: summaryImpressions,
       linkClicks: summaryClicks,
       lpv: summaryLpv,
-      browsers: allViewBrowsers.size,
+      browsers: detailEffectiveBrowsers,
       leads: filteredInquiries.length,
       uniqueApplicants: allPhones.size,
       costAllowed: session.canReadCost && mediaFilter !== "all",
@@ -1097,6 +1243,14 @@ export const getLandingDetail = query({
           dBrowsers.add(ev.browserRef || `s:${ev.sessionRef}`);
         }
       }
+      const dVisitIps = new Set<string>();
+      let dVisitPv = 0;
+      for (const visit of filteredVisits) {
+        if (kstDayKey(visit.timestamp) === day) {
+          dVisitIps.add(visit.ip);
+          dVisitPv += 1;
+        }
+      }
       const dPhones = new Set<string>();
       let dLeads = 0;
       for (const inq of filteredInquiries) {
@@ -1111,10 +1265,13 @@ export const getLandingDetail = query({
         const daySpendRows = spendInfo.attributedRows.filter((r) => r.dateKst === day);
         dSpend = sumOptionalMetric(daySpendRows, "spend");
       }
+      const dUv = dVisitIps.size;
       return {
         dateKst: day,
         isProvisional: day === kstDayKey(now),
-        browsers: dBrowsers.size,
+        browsers: dUv > 0 ? dUv : dBrowsers.size,
+        visitUv: dUv,
+        visitPv: dVisitPv,
         leads: dLeads,
         uniqueApplicants: dPhones.size,
         spend: session.canReadCost ? dSpend : null,
@@ -1143,7 +1300,7 @@ export const getLandingDetail = query({
       coverage,
       canReadCost: session.canReadCost,
       canWriteCost: session.canWriteCost,
-      partial: eventsPartial || inquiriesPartial || spendPartial,
+      partial: eventsPartial || inquiriesPartial || spendPartial || visitsPartial,
       lastEventAtKst: lastEventAt ? kstTimestampLabel(lastEventAt) : null,
       costUpdatedAtKst:
         session.canReadCost && spendInfo?.lastUpdatedAt
@@ -1158,6 +1315,9 @@ export const getLandingDetail = query({
       unallocatableCount: session.canReadCost ? spendInfo?.unallocatableCount || 0 : 0,
       unallocatableSpend: session.canReadCost ? spendInfo?.unallocatableSpend || 0 : 0,
       sessions: allSessions.size,
+      visitUv: detailVisitUv,
+      visitPv: detailVisitPv,
+      eventBrowsers: allViewBrowsers.size,
       summary: summaryMetrics,
       dailyTrend,
       breakdownRows,

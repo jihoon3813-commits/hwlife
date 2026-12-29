@@ -283,7 +283,14 @@ export default function LandingAdDetailModal({
                                 ? '미연동'
                                 : formatWon(detail.summary.spend),
                         },
-                        { label: '방문 브라우저', val: formatCount(detail.summary.browsers, '개') },
+                        {
+                          label: '방문 (UV)',
+                          val: formatCount(detail.summary.browsers, '명'),
+                          note:
+                            detail.visitPv > 0
+                              ? `PV ${formatCount(detail.visitPv, '회')}`
+                              : undefined,
+                        },
                         { label: '상담 접수', val: formatCount(detail.summary.leads, '건') },
                         { label: '중복 제외 신청자', val: formatCount(detail.summary.uniqueApplicants, '명') },
                         {
@@ -336,7 +343,7 @@ export default function LandingAdDetailModal({
                     <p className="text-[11px] text-[#667670] mt-2 flex items-start gap-1.5">
                       <Info className="w-3.5 h-3.5 shrink-0 mt-0.5 text-[#295e52]" />
                       <span>
-                        매체 LPV는 조회 횟수이며, 방문 브라우저는 사이트에서 중복 제거한 브라우저 추정치입니다(세션 수 {formatCount(detail.sessions, '건')}). 두 수치는 합산하지 않습니다.
+                        매체 LPV는 조회 횟수이며, 방문 (UV)는 통계 페이지와 동일하게 봇을 제외한 순방문자(IP 기준 {formatCount(detail.visitUv, '명')} · PV {formatCount(detail.visitPv, '회')})입니다. 퍼널 탭의 브라우저 수({formatCount(detail.eventBrowsers, '개')})는 이벤트 추적 기준이며 두 수치는 합산하지 않습니다.
                       </span>
                     </p>
                   </div>

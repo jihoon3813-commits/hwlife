@@ -23,6 +23,21 @@ import LgOfficialMemberPage from '../pages/LgOfficialMemberPage';
 import LgSpecialPage from '../pages/LgSpecialPage';
 import LandingGiftOverlay from './LandingGiftOverlay';
 
+const TRACKING_QUERY_KEY_RE =
+  /^(utm_|fbclid|gclid|gbraid|wbraid|gad_|igshid|igsh|n_|napm|kclid|kakao_|daangn_|karrot_|kmckid|ttclid|preview|admin_preview|proxy|ref|source|src|inflow|medium|campaign)/i;
+
+function extractQueryChannel(search: string): string | undefined {
+  const sp = new URLSearchParams(search);
+  const explicit = sp.get('channel');
+  if (explicit) return explicit;
+  for (const [k, v] of sp.entries()) {
+    if (v === '' && !TRACKING_QUERY_KEY_RE.test(k)) {
+      return k;
+    }
+  }
+  return undefined;
+}
+
 function PremiumStaticRedirect() {
   React.useEffect(() => {
     window.location.replace('/premium/index.html' + window.location.search + window.location.hash);
@@ -87,8 +102,7 @@ export default function LandingRouter() {
   // /lg-special → LG 가전구독 특별 할인전 (LG전자구독 | 공식총판, 신청 건은 고객관리(only구독)으로 귀속)
   if (path === '/lg-special' || path.startsWith('/lg-special/')) {
     const parts = path.split('/').filter(Boolean);
-    const sp = new URLSearchParams(window.location.search);
-    const queryCh = sp.get('channel') || Array.from(sp.keys())[0];
+    const queryCh = extractQueryChannel(window.location.search);
     const sub = parts.length >= 2 ? parts[1] : (queryCh || undefined);
     return <LgSpecialPage channelSubdomain={sub} landingPath="/lg-special" />;
   }
@@ -96,8 +110,7 @@ export default function LandingRouter() {
   // /special299 경로 → 해피효원 스페셜299 가전결합 전용 랜딩페이지 (/package60 디자인, LG 구독할인 제외)
   if (path === '/special299' || path.startsWith('/special299/')) {
     const parts = path.split('/').filter(Boolean);
-    const sp = new URLSearchParams(window.location.search);
-    const queryCh = sp.get('channel') || Array.from(sp.keys())[0];
+    const queryCh = extractQueryChannel(window.location.search);
     const sub = parts.length >= 2 ? parts[1] : (queryCh || undefined);
     return withGiftOverlay(<LgPlusPage variant="special299" channelSubdomain={sub} landingPath="/special299" />, '/special299', sub);
   }
@@ -108,8 +121,7 @@ export default function LandingRouter() {
       path === '/special299_new' || path.startsWith('/special299_new/') ||
       path === '/special_299' || path.startsWith('/special_299/')) {
     const parts = path.split('/').filter(Boolean);
-    const sp = new URLSearchParams(window.location.search);
-    const queryCh = sp.get('channel') || Array.from(sp.keys())[0];
+    const queryCh = extractQueryChannel(window.location.search);
     const sub = parts.length >= 2 ? parts[1] : (queryCh || undefined);
     return withGiftOverlay(<LgPlusPage variant="package60" channelSubdomain={sub} landingPath="/package60" />, '/package60', sub);
   }
@@ -117,8 +129,7 @@ export default function LandingRouter() {
   // /special_new 경로 → 가전상조 60패키지 (기존 쇼핑몰 랜딩페이지 보관용)
   if (path === '/special_new' || path.startsWith('/special_new/')) {
     const parts = path.split('/').filter(Boolean);
-    const sp = new URLSearchParams(window.location.search);
-    const queryCh = sp.get('channel') || Array.from(sp.keys())[0];
+    const queryCh = extractQueryChannel(window.location.search);
     const sub = parts.length >= 2 ? parts[1] : (queryCh || undefined);
     return withGiftOverlay(<Package60Page channelSubdomain={sub} landingPath="/special_new" />, '/special_new', sub);
   }
@@ -140,8 +151,7 @@ export default function LandingRouter() {
   // /lgplus 경로 → 해피효원 스페셜299(1+1) 통합 랜딩페이지 (LgPlusPage)
   if (path === '/lgplus' || path.startsWith('/lgplus/')) {
     const parts = path.split('/').filter(Boolean);
-    const sp = new URLSearchParams(window.location.search);
-    const queryCh = sp.get('channel') || Array.from(sp.keys())[0];
+    const queryCh = extractQueryChannel(window.location.search);
     const sub = parts.length >= 2 ? parts[1] : (queryCh || undefined);
     return withGiftOverlay(<LgPlusPage channelSubdomain={sub} landingPath="/lgplus" />, '/lgplus', sub);
   }
@@ -150,8 +160,7 @@ export default function LandingRouter() {
   if (path === '/lg_new2' || path.startsWith('/lg_new2/') ||
       path === '/lg-new2' || path.startsWith('/lg-new2/')) {
     const parts = path.split('/').filter(Boolean);
-    const sp = new URLSearchParams(window.location.search);
-    const queryCh = sp.get('channel') || Array.from(sp.keys())[0];
+    const queryCh = extractQueryChannel(window.location.search);
     const sub = parts.length >= 2 ? parts[1] : (queryCh || undefined);
     return withGiftOverlay(<LgCareNewPage channelSubdomain={sub} landingPath="/lg_new2" />, '/lg_new2', sub);
   }
@@ -160,8 +169,7 @@ export default function LandingRouter() {
   if (path === '/lg_new' || path.startsWith('/lg_new/') ||
       path === '/lg-new' || path.startsWith('/lg-new/')) {
     const parts = path.split('/').filter(Boolean);
-    const sp = new URLSearchParams(window.location.search);
-    const queryCh = sp.get('channel') || Array.from(sp.keys())[0];
+    const queryCh = extractQueryChannel(window.location.search);
     const sub = parts.length >= 2 ? parts[1] : (queryCh || undefined);
     return <LgCareNew2Page channelSubdomain={sub} landingPath="/lg_new" />;
   }
@@ -232,8 +240,7 @@ export default function LandingRouter() {
   const isLivingPath = !isLiving2Path && path.startsWith('/living');
   const isSpecial2Path = path.startsWith('/special2');
   const isSpecialPath = !isSpecial2Path && !isSpecial60Path && !isSpecialNewPath && path.startsWith('/special');
-  const searchParams = new URLSearchParams(window.location.search);
-  const queryChannel = Array.from(searchParams.keys())[0] || searchParams.get('channel');
+  const queryChannel = extractQueryChannel(window.location.search) || null;
   
   const subdomainFromPath = (isCarePath || isLivingPath || isLiving2Path || isSpecialPath || isSpecial2Path || isPackage60Path || isSpecialNewPath || isPackageUpPath || isSpecial60Path)
     ? (segments.length >= 2 ? segments[1] : (queryChannel || null)) 

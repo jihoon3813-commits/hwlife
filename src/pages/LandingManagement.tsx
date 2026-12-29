@@ -60,7 +60,7 @@ export default function LandingManagement({
   const [adPeriod, setAdPeriod] = useState<PeriodPreset>('today');
   const [customStart, setCustomStart] = useState<string>(todayKst);
   const [customEnd, setCustomEnd] = useState<string>(todayKst);
-  const [mediaFilter, setMediaFilter] = useState<MediaFilter>('paid_all');
+  const [mediaFilter, setMediaFilter] = useState<MediaFilter>('all');
   const [adSortKey, setAdSortKey] = useState<LandingSortKey>('default');
 
   // Modals for ad analytics

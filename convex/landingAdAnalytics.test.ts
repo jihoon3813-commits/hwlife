@@ -337,4 +337,119 @@ describe("landingAdAnalytics convex integration", () => {
     expect(activeForNew.length).toBe(1);
     expect(activeForNew[0].landingId).toBe(landingB);
   });
+
+  test("syncs non-bot visit UV/PV exactly with stats.getDashboardStats without leaking IPs", async () => {
+    const { t, landingA, landingB, adminToken, chAToken } = await setupFixture();
+    const now = Date.now();
+
+    await t.run(async (ctx) => {
+      // 1. Direct visit on /lg-special (IP 1)
+      await ctx.db.insert("visits", {
+        ip: "1.1.1.1",
+        userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
+        path: "/lg-special",
+        timestamp: now,
+        trafficChannel: "direct_pc",
+      });
+      // 2. Same IP repeats with trailing slash -> UV still 1, PV 2
+      await ctx.db.insert("visits", {
+        ip: "1.1.1.1",
+        userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
+        path: "/lg-special/",
+        timestamp: now + 1000,
+        trafficChannel: "direct_pc",
+      });
+      // 3. Instagram paid visit on partner-a subpath (IP 2) -> rolled up to /lg-special
+      await ctx.db.insert("visits", {
+        ip: "2.2.2.2",
+        userAgent: "Mozilla/5.0 Instagram",
+        path: "/lg-special/partner-a?utm_source=instagram&utm_medium=paid_social",
+        channelId: "partner-a",
+        timestamp: now + 2000,
+        trafficChannel: "instagram_ad",
+        utmSource: "instagram",
+        utmMedium: "paid_social",
+      });
+      // 4. Bot visit on /lg-special -> MUST be excluded from both Statistics and Landing summary
+      await ctx.db.insert("visits", {
+        ip: "9.9.9.9",
+        userAgent: "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
+        path: "/lg-special",
+        timestamp: now + 3000,
+      });
+      // 5. Kakao AdFit visit (no UTM!) on /lgplus (IP 3) -> counted in paid_all & all
+      await ctx.db.insert("visits", {
+        ip: "3.3.3.3",
+        userAgent: "Mozilla/5.0 AdFitSDK",
+        path: "/lgplus",
+        channelId: "partner-b",
+        timestamp: now + 4000,
+        trafficChannel: "kakao_ad",
+      });
+    });
+
+    const dashStats = await t.query(api.stats.getDashboardStats, { period: "today" });
+    expect(dashStats.botVisitsCount).toBe(1);
+    expect(dashStats.summary.pv).toBe(4);
+    expect(dashStats.summary.uv).toBe(3);
+
+    const dashA = dashStats.landingStats.find((l) => l.path === "/lg-special")!;
+    const dashB = dashStats.landingStats.find((l) => l.path === "/lgplus")!;
+    expect(dashA.uv).toBe(2);
+    expect(dashA.pv).toBe(3);
+    expect(dashB.uv).toBe(1);
+    expect(dashB.pv).toBe(1);
+
+    // Admin mediaFilter='all' matches Statistics EXACTLY
+    const summaryAll = await t.query(api.landingAdAnalytics.getBatchLandingSummary, {
+      sessionToken: adminToken,
+      period: "today",
+      mediaFilter: "all",
+    });
+    const itemAAll = summaryAll.items.find((x) => x.landingId === landingA)!;
+    const itemBAll = summaryAll.items.find((x) => x.landingId === landingB)!;
+    expect(itemAAll.browsers).toBe(dashA.uv);
+    expect(itemAAll.visitUv).toBe(dashA.uv);
+    expect(itemAAll.visitPv).toBe(dashA.pv);
+    expect(itemBAll.browsers).toBe(dashB.uv);
+    expect(itemBAll.visitUv).toBe(dashB.uv);
+    expect(itemBAll.visitPv).toBe(dashB.pv);
+
+    // Ensure raw IPs never leak
+    const serialized = JSON.stringify(summaryAll);
+    expect(serialized).not.toContain("1.1.1.1");
+    expect(serialized).not.toContain("2.2.2.2");
+    expect(serialized).not.toContain("3.3.3.3");
+
+    // Paid filter includes instagram_ad (landingA) and UA-based kakao_ad (landingB)
+    const summaryPaid = await t.query(api.landingAdAnalytics.getBatchLandingSummary, {
+      sessionToken: adminToken,
+      period: "today",
+      mediaFilter: "paid_all",
+    });
+    expect(summaryPaid.items.find((x) => x.landingId === landingA)!.visitUv).toBe(1);
+    expect(summaryPaid.items.find((x) => x.landingId === landingB)!.visitUv).toBe(1);
+
+    // Detail matches too
+    const detailA = await t.query(api.landingAdAnalytics.getLandingDetail, {
+      sessionToken: adminToken,
+      landingId: landingA,
+      period: "today",
+      mediaFilter: "all",
+    });
+    expect(detailA.visitUv).toBe(2);
+    expect(detailA.visitPv).toBe(3);
+    expect(detailA.summary.browsers).toBe(2);
+    expect(JSON.stringify(detailA)).not.toContain("1.1.1.1");
+
+    // Channel A sees only partner-a visits on landingA
+    const chASummary = await t.query(api.landingAdAnalytics.getBatchLandingSummary, {
+      sessionToken: chAToken,
+      period: "today",
+      mediaFilter: "all",
+    });
+    expect(chASummary.items.length).toBe(1);
+    expect(chASummary.items[0].visitUv).toBe(1);
+    expect(chASummary.items[0].visitPv).toBe(1);
+  });
 });

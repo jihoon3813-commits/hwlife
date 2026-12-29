@@ -1,6 +1,7 @@
 import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
 import { classifyTrafficSource } from "./trafficSource";
+import { normalizeLandingPath, resolveCanonicalLandingPath } from "./landingAdCore";
 
 export const logVisit = mutation({
   args: {
@@ -110,7 +111,30 @@ export const getDashboardStats = query({
     if (args.channelIds || args.channelId) {
         currentVisitsQuery = currentVisitsQuery.filter(filterByChannels);
     }
-    const currentVisits = await currentVisitsQuery.collect();
+    const rawCurrentVisits = await currentVisitsQuery.collect();
+
+    const isBotVisit = (visit: any, classified: ReturnType<typeof classifyTrafficSource>) => {
+      const chKey = visit.trafficChannel || classified.channel;
+      return chKey === 'bot' || classified.deviceType === '봇';
+    };
+
+    const currentVisitsWithClass = rawCurrentVisits.map((v) => ({
+      visit: v,
+      classified: classifyTrafficSource({
+        path: v.path,
+        referrer: v.referrer,
+        userAgent: v.userAgent,
+      }),
+    }));
+    let botVisitsCount = 0;
+    const realCurrentVisits = currentVisitsWithClass.filter(({ visit, classified }) => {
+      if (isBotVisit(visit, classified)) {
+        botVisitsCount += 1;
+        return false;
+      }
+      return true;
+    });
+    const currentVisits = realCurrentVisits.map((x) => x.visit);
 
     let inquiriesQuery = ctx.db.query("inquiries");
     if (args.channelIds || args.channelId) {
@@ -130,7 +154,15 @@ export const getDashboardStats = query({
         previousVisitsQuery = previousVisitsQuery.filter(filterByChannels);
     }
 
-    const previousVisits = await previousVisitsQuery.collect();
+    const rawPreviousVisits = await previousVisitsQuery.collect();
+    const previousVisits = rawPreviousVisits.filter((v) => {
+      const classified = classifyTrafficSource({
+        path: v.path,
+        referrer: v.referrer,
+        userAgent: v.userAgent,
+      });
+      return !isBotVisit(v, classified);
+    });
 
     const previousInquiriesFiltered = allInquiries.filter(i => i.createdAt >= previousStartTime && i.createdAt < previousEndTime);
 
@@ -182,24 +214,12 @@ export const getDashboardStats = query({
     const browserMap = new Map<string, number>();
     const referrerMap = new Map<string, { count: number; channel: string; label: string; category: string }>();
 
-    let botVisitsCount = 0;
     let realUserPV = 0;
 
-    currentVisits.forEach(v => {
-      const classified = classifyTrafficSource({
-        path: v.path,
-        referrer: v.referrer,
-        userAgent: v.userAgent,
-      });
-
+    realCurrentVisits.forEach(({ visit: v, classified }) => {
       const chKey = v.trafficChannel || classified.channel;
       const chLabel = v.trafficLabel || classified.label;
       const category = classified.category;
-
-      if (chKey === 'bot' || classified.deviceType === '봇') {
-        botVisitsCount += 1;
-        return;
-      }
 
       realUserPV += 1;
 
@@ -426,25 +446,36 @@ export const getDashboardStats = query({
       .sort((a, b) => b.count - a.count)
       .slice(0, 10);
 
-    // Landing Page Stats (Top paths)
-    const pathMap = new Map<string, { pv: number; ips: Set<string> }>();
-    currentVisits.forEach(v => {
-      const path = v.path || "/";
-      const cleanPath = path.split('?')[0].toLowerCase();
-      if (!pathMap.has(cleanPath)) {
-        pathMap.set(cleanPath, { pv: 0, ips: new Set() });
-      }
-      const data = pathMap.get(cleanPath)!;
-      data.pv += 1;
-      data.ips.add(v.ip);
-    });
-
+    // Landing Page Stats (Top paths — bots excluded, trailing slashes & partner subpaths normalized)
     const allLandings = await ctx.db.query("landings").collect();
     const landingNameMap = new Map<string, string>();
-    allLandings.forEach(l => {
+    const knownLandingPaths = new Set<string>();
+    const prioritizedLandings = [...allLandings].sort((a, b) => {
+      if (a.isActive !== b.isActive) return a.isActive ? -1 : 1;
+      const aSlash = a.path?.startsWith('/') ? 0 : 1;
+      const bSlash = b.path?.startsWith('/') ? 0 : 1;
+      return aSlash - bSlash;
+    });
+    prioritizedLandings.forEach(l => {
       if (l.path) {
-        landingNameMap.set(l.path.toLowerCase().split('?')[0], l.name);
+        const norm = normalizeLandingPath(l.path);
+        knownLandingPaths.add(norm);
+        if (!landingNameMap.has(norm)) {
+          landingNameMap.set(norm, l.name);
+        }
       }
+    });
+
+    const pathMap = new Map<string, { pv: number; ips: Set<string> }>();
+    currentVisits.forEach(v => {
+      const norm = normalizeLandingPath(v.path || "/");
+      const canonicalPath = resolveCanonicalLandingPath(norm, knownLandingPaths) || norm;
+      if (!pathMap.has(canonicalPath)) {
+        pathMap.set(canonicalPath, { pv: 0, ips: new Set() });
+      }
+      const data = pathMap.get(canonicalPath)!;
+      data.pv += 1;
+      data.ips.add(v.ip);
     });
 
     const landingStats = Array.from(pathMap.entries()).map(([path, data]) => {
@@ -536,7 +567,15 @@ export const getDashboardStats = query({
         dayVisitsQuery = dayVisitsQuery.filter(filterByChannels);
       }
 
-      const dayVisits = await dayVisitsQuery.collect();
+      const rawDayVisits = await dayVisitsQuery.collect();
+      const dayVisits = rawDayVisits.filter((v) => {
+        const classified = classifyTrafficSource({
+          path: v.path,
+          referrer: v.referrer,
+          userAgent: v.userAgent,
+        });
+        return !isBotVisit(v, classified);
+      });
       
       const dayInquiries = allInquiries.filter(inq => inq.createdAt >= start && inq.createdAt < end);
       

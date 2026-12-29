@@ -112,6 +112,71 @@ export function normalizeLandingPath(rawPath?: string | null): string {
   return clean || "/";
 }
 
+/**
+ * Resolves a raw visit path (including trailing slashes or partner subpaths like
+ * `/lg-special/partner1`) to the canonical normalized landing path if present in `knownPaths`.
+ */
+export function resolveCanonicalLandingPath(
+  rawPath: string | null | undefined,
+  knownPaths: ReadonlySet<string>
+): string | undefined {
+  const norm = normalizeLandingPath(rawPath);
+  if (knownPaths.has(norm)) return norm;
+  if (norm === "/") return undefined;
+  const segments = norm.split("/").filter(Boolean);
+  if (segments.length >= 2) {
+    const first = `/${segments[0]}`;
+    if (knownPaths.has(first)) return first;
+  }
+  return undefined;
+}
+
+/**
+ * Maps a `trafficSource` classification (channel + isPaidAd + optional UTM) into
+ * the ad analytics platform filter taxonomy so paid ad traffic without UTM tags
+ * (e.g. Kakao AdFit via UA, Daangn in-app) is classified consistently with Statistics.
+ */
+export function mapTrafficChannelToAdPlatform(input: {
+  channel?: string | null;
+  isPaidAd?: boolean;
+  utmSource?: string | null;
+  utmMedium?: string | null;
+}): {
+  platform: "instagram" | "facebook" | "naver" | "daangn" | "other" | "direct";
+  isPaid: boolean;
+  attributionType: AttributionType;
+} {
+  const ch = (input.channel || "").trim().toLowerCase();
+  if (ch === "instagram_ad") {
+    return { platform: "instagram", isPaid: true, attributionType: "paid_utm" };
+  }
+  if (ch === "instagram") {
+    return { platform: "instagram", isPaid: false, attributionType: "organic_direct" };
+  }
+  if (ch === "meta_ad") {
+    return { platform: "facebook", isPaid: true, attributionType: "paid_utm" };
+  }
+  if (ch === "facebook") {
+    return { platform: "facebook", isPaid: false, attributionType: "organic_direct" };
+  }
+  if (ch === "naver_ad") {
+    return { platform: "naver", isPaid: true, attributionType: "paid_utm" };
+  }
+  if (ch.startsWith("naver")) {
+    return { platform: "naver", isPaid: false, attributionType: "organic_direct" };
+  }
+  if (ch === "daangn_ad") {
+    return { platform: "daangn", isPaid: true, attributionType: "paid_utm" };
+  }
+  if (input.isPaidAd) {
+    return { platform: "other", isPaid: true, attributionType: "paid_utm" };
+  }
+  return classifyAdPlatform({
+    utmSource: input.utmSource,
+    utmMedium: input.utmMedium,
+  });
+}
+
 export function normalizeChannelSubdomain(raw?: string | null): string | undefined {
   if (!raw) return undefined;
   const trimmed = String(raw).trim();

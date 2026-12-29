@@ -7,8 +7,10 @@ import {
   computeSequentialFunnel,
   escapeCsvCell,
   kstDayKey,
+  mapTrafficChannelToAdPlatform,
   normalizeLandingPath,
   parseSpendCsv,
+  resolveCanonicalLandingPath,
   resolveKstDateRange,
   resolveLandingTrackingCoverage,
   sortLandingRows,
@@ -240,5 +242,27 @@ describe("landingAdCore", () => {
     expect(resolveLandingTrackingCoverage("/lg-special").trackingStatus).toBe("full");
     expect(resolveLandingTrackingCoverage("/premium/").trackingStatus).toBe("not_installed");
     expect(resolveLandingTrackingCoverage("/custom-new").trackingStatus).toBe("not_installed");
+  });
+
+  test("resolves canonical landing paths and maps UA-based paid channels consistently", () => {
+    const known = new Set(["/", "/lg-special", "/package60", "/special", "/special299"]);
+    expect(resolveCanonicalLandingPath("/lg-special/", known)).toBe("/lg-special");
+    expect(resolveCanonicalLandingPath("/lg-special/partner-a", known)).toBe("/lg-special");
+    expect(resolveCanonicalLandingPath("/lg-special/utm_source?utm_source=instagram", known)).toBe("/lg-special");
+    expect(resolveCanonicalLandingPath("/special299/p1", known)).toBe("/special299");
+    expect(resolveCanonicalLandingPath("/admin/stats", known)).toBeUndefined();
+
+    expect(
+      mapTrafficChannelToAdPlatform({ channel: "kakao_ad", isPaidAd: true })
+    ).toMatchObject({ platform: "other", isPaid: true });
+    expect(
+      mapTrafficChannelToAdPlatform({ channel: "instagram_ad", isPaidAd: true })
+    ).toMatchObject({ platform: "instagram", isPaid: true });
+    expect(
+      mapTrafficChannelToAdPlatform({ channel: "daangn_ad", isPaidAd: true })
+    ).toMatchObject({ platform: "daangn", isPaid: true });
+    expect(
+      mapTrafficChannelToAdPlatform({ channel: "direct_pc", isPaidAd: false })
+    ).toMatchObject({ platform: "direct", isPaid: false });
   });
 });
