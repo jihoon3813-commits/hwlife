@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { useQuery, useMutation } from 'convex/react';
 import { api } from '../../convex/_generated/api';
 import {
@@ -16,20 +16,111 @@ import {
   Search,
   List,
   LayoutGrid,
+  BarChart3,
+  Link2,
 } from 'lucide-react';
+import {
+  LandingSortKey,
+  MediaFilter,
+  PeriodPreset,
+  sortLandingRows,
+} from '../../convex/landingAdCore';
+import { isLandingAdAnalyticsEnabled } from '../utils/adAnalyticsConfig';
+import LandingAdFilterBar from '../components/landingAnalytics/LandingAdFilterBar';
+import LandingAdSummaryStrip, {
+  CardAdSummaryData,
+} from '../components/landingAnalytics/LandingAdSummaryStrip';
+import LandingAdDetailModal from '../components/landingAnalytics/LandingAdDetailModal';
+import LandingAdLinkModal from '../components/landingAnalytics/LandingAdLinkModal';
+import LandingAdSpendModal from '../components/landingAnalytics/LandingAdSpendModal';
 
 export default function LandingManagement({
   userType = 'admin',
   subdomain,
+  sessionToken,
+  isProxy = false,
 }: {
   userType?: string;
   subdomain?: string;
+  sessionToken?: string;
+  isProxy?: boolean;
 }) {
+  const analyticsEnabled = isLandingAdAnalyticsEnabled();
   const landings = useQuery(api.landings.get) || [];
   const currentChannel = useQuery(
     api.channels.getBySubdomain,
     userType === 'channel' && subdomain ? { subdomain } : 'skip'
   );
+
+  // Ad analytics filter states (shared across all cards and detail modal)
+  const todayKst = useMemo(
+    () => new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10),
+    []
+  );
+  const [adPeriod, setAdPeriod] = useState<PeriodPreset>('today');
+  const [customStart, setCustomStart] = useState<string>(todayKst);
+  const [customEnd, setCustomEnd] = useState<string>(todayKst);
+  const [mediaFilter, setMediaFilter] = useState<MediaFilter>('paid_all');
+  const [adSortKey, setAdSortKey] = useState<LandingSortKey>('default');
+
+  // Modals for ad analytics
+  const [detailTarget, setDetailTarget] = useState<{ id: string; name: string; path: string } | null>(null);
+  const [linkTarget, setLinkTarget] = useState<{ name: string; path: string } | null>(null);
+  const [spendModalOpen, setSpendModalOpen] = useState(false);
+
+  // Focus & scroll restoration refs for detail modal
+  const lastTriggerElRef = useRef<HTMLButtonElement | null>(null);
+  const lastScrollYRef = useRef<number>(0);
+
+  const openDetailModal = useCallback(
+    (landing: { _id: string; name: string; path: string }, triggerEl: HTMLButtonElement | null) => {
+      lastTriggerElRef.current = triggerEl;
+      lastScrollYRef.current = window.scrollY;
+      setDetailTarget({ id: landing._id, name: landing.name, path: landing.path });
+    },
+    []
+  );
+
+  const closeDetailModal = useCallback(() => {
+    setDetailTarget(null);
+    const savedScrollY = lastScrollYRef.current;
+    const savedTrigger = lastTriggerElRef.current;
+    window.requestAnimationFrame(() => {
+      window.scrollTo({ top: savedScrollY, behavior: 'instant' as ScrollBehavior });
+      savedTrigger?.focus({ preventScroll: true });
+    });
+  }, []);
+
+  // Single batch query for ALL permitted landing cards (prevents N+1 per-card queries)
+  const adSummaryRes = useQuery(
+    api.landingAdAnalytics.getBatchLandingSummary,
+    analyticsEnabled && sessionToken
+      ? {
+          sessionToken,
+          period: adPeriod,
+          customStart: adPeriod === 'custom' ? customStart : undefined,
+          customEnd: adPeriod === 'custom' ? customEnd : undefined,
+          mediaFilter,
+          channelSubdomain: userType === 'channel' || isProxy ? subdomain : undefined,
+          sortKey: adSortKey,
+        }
+      : 'skip'
+  );
+
+  const adSummaryLoading = Boolean(analyticsEnabled && sessionToken && adSummaryRes === undefined);
+
+  const summaryByLandingId = useMemo(() => {
+    const map = new Map<string, CardAdSummaryData>();
+    if (adSummaryRes?.items) {
+      for (const item of adSummaryRes.items) {
+        map.set(String(item.landingId), item as unknown as CardAdSummaryData);
+      }
+    }
+    return map;
+  }, [adSummaryRes]);
+
+  const canReadCost = Boolean(adSummaryRes?.canReadCost ?? userType === 'admin');
+  const canWriteCost = Boolean(adSummaryRes?.canWriteCost ?? userType === 'admin');
 
   const createLanding = useMutation(api.landings.create);
   const updateLanding = useMutation(api.landings.update);
@@ -72,13 +163,30 @@ export default function LandingManagement({
         )
       : rawLandings;
 
-    return [...filtered].sort((a, b) => {
+    const baseSorted = [...filtered].sort((a, b) => {
       if (sortOrder === 'latest') return (b._creationTime || 0) - (a._creationTime || 0);
       if (sortOrder === 'oldest') return (a._creationTime || 0) - (b._creationTime || 0);
       if (sortOrder === 'name') return (a.name || '').localeCompare(b.name || '');
       return 0;
     });
-  }, [rawLandings, sortOrder, searchQuery]);
+
+    if (!analyticsEnabled || adSortKey === 'default' || !adSummaryRes) {
+      return baseSorted;
+    }
+
+    const decorated = baseSorted.map((l) => {
+      const s = summaryByLandingId.get(String(l._id));
+      return {
+        landing: l,
+        spend: s && !s.costRestricted ? s.spend : null,
+        leads: s ? s.leads : 0,
+        cvr: s ? s.cvr : null,
+        cpa: s && !s.costRestricted ? s.cpa : null,
+      };
+    });
+
+    return sortLandingRows(decorated, adSortKey).map((d) => d.landing);
+  }, [rawLandings, sortOrder, searchQuery, analyticsEnabled, adSortKey, adSummaryRes, summaryByLandingId]);
 
   const counts = useMemo(() => {
     const active = rawLandings.filter((l) => l.isActive).length;
@@ -186,12 +294,44 @@ export default function LandingManagement({
   };
 
   const renderActions = (landing: any) => (
-    <div className="flex items-center gap-1.5 shrink-0">
+    <div
+      className="flex flex-wrap items-center gap-1.5"
+      onClick={(e) => e.stopPropagation()}
+    >
+      {analyticsEnabled && (
+        <>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setLinkTarget({ name: landing.name, path: landing.path });
+            }}
+            className="adm-btn small !min-h-[32px] whitespace-nowrap"
+            title="광고 링크 만들기"
+          >
+            <Link2 className="w-3.5 h-3.5" />
+            <span>광고 링크 만들기</span>
+          </button>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              openDetailModal(landing, e.currentTarget);
+            }}
+            className="adm-btn primary small !min-h-[32px] whitespace-nowrap"
+            title="랜딩별 광고효과 분석"
+          >
+            <BarChart3 className="w-3.5 h-3.5" />
+            <span>광고효과</span>
+          </button>
+        </>
+      )}
       <a
         href={getCustomUrl(landing.path)}
         target="_blank"
         rel="noopener noreferrer"
-        className="adm-btn primary small"
+        onClick={(e) => e.stopPropagation()}
+        className={`adm-btn small !min-h-[32px] whitespace-nowrap ${analyticsEnabled ? '' : 'primary'}`}
         title="새창에서 랜딩페이지 열기"
       >
         <ExternalLink />
@@ -201,8 +341,11 @@ export default function LandingManagement({
         <>
           <button
             type="button"
-            onClick={() => openDuplicateModal(landing)}
-            className="adm-btn sage small"
+            onClick={(e) => {
+              e.stopPropagation();
+              openDuplicateModal(landing);
+            }}
+            className="adm-btn sage small !min-h-[32px] whitespace-nowrap"
             title="복제하기"
           >
             <Copy />
@@ -210,23 +353,31 @@ export default function LandingManagement({
           </button>
           <button
             type="button"
-            onClick={() => openEditModal(landing)}
+            onClick={(e) => {
+              e.stopPropagation();
+              openEditModal(landing);
+            }}
             className="adm-icon-btn !p-2"
             title="수정"
+            aria-label="수정"
           >
             <Edit2 className="w-3.5 h-3.5" />
           </button>
           <button
             type="button"
-            onClick={() => handleDelete(landing._id)}
+            onClick={(e) => {
+              e.stopPropagation();
+              handleDelete(landing._id);
+            }}
             className="adm-icon-btn !p-2 hover:!text-[#a85042]"
             title="삭제"
+            aria-label="삭제"
           >
             <Trash2 className="w-3.5 h-3.5" />
           </button>
         </>
       ) : (
-        <span className="adm-btn small cursor-default">공식 할당 랜딩</span>
+        <span className="adm-btn small cursor-default !min-h-[32px]">공식 할당 랜딩</span>
       )}
     </div>
   );
@@ -244,6 +395,7 @@ export default function LandingManagement({
               : '귀하의 파트너 채널에 할당된 전용 랜딩페이지 주소 목록입니다.'}
           </p>
         </div>
+
 
         <div className="adm-heading-buttons">
           <div className="adm-segmented">
@@ -295,6 +447,7 @@ export default function LandingManagement({
           </div>
         </div>
 
+
         <div className="adm-metric">
           <div className="adm-metric-head">
             <span>활성 랜딩페이지</span>
@@ -309,6 +462,7 @@ export default function LandingManagement({
           </div>
         </div>
 
+
         <div className="adm-metric">
           <div className="adm-metric-head">
             <span>비활성 보관</span>
@@ -322,6 +476,7 @@ export default function LandingManagement({
             <span>보관 상태</span>
           </div>
         </div>
+
 
         <div className="adm-metric">
           <div className="adm-metric-head">
@@ -379,6 +534,32 @@ export default function LandingManagement({
           </div>
         </div>
 
+        {analyticsEnabled && (
+          <LandingAdFilterBar
+            period={adPeriod}
+            onPeriodChange={setAdPeriod}
+            customStart={customStart}
+            customEnd={customEnd}
+            onCustomStartChange={setCustomStart}
+            onCustomEndChange={setCustomEnd}
+            mediaFilter={mediaFilter}
+            onMediaFilterChange={setMediaFilter}
+            adSortKey={adSortKey}
+            onAdSortKeyChange={setAdSortKey}
+            canReadCost={canReadCost}
+            canWriteCost={canWriteCost}
+            onOpenSpendModal={() => setSpendModalOpen(true)}
+            rangeLabel={
+              adSummaryRes?.range
+                ? `${adSummaryRes.range.startDay} ~ ${adSummaryRes.range.endDay}`
+                : undefined
+            }
+            includesToday={adSummaryRes?.range?.includesToday}
+            unattributedCount={adSummaryRes?.unattributedInquiryCount}
+            externalLeadFormCount={adSummaryRes?.externalLeadFormCount}
+          />
+        )}
+
         <div
           className={
             viewMode === '2col'
@@ -431,6 +612,16 @@ export default function LandingManagement({
                   </div>
                 </div>
 
+                {/* Ad Summary Strip */}
+                {analyticsEnabled && (
+                  <LandingAdSummaryStrip
+                    data={summaryByLandingId.get(String(landing._id))}
+                    isLoading={adSummaryLoading}
+                    includesToday={adSummaryRes?.range?.includesToday}
+                    asOfKst={adSummaryRes?.asOfKst}
+                  />
+                )}
+
                 {/* Footer: Meta & Actions */}
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-[#f1f3ec]">
                   <span className="text-[11px] text-[#86918a] flex items-center gap-1 shrink-0">
@@ -452,8 +643,8 @@ export default function LandingManagement({
                 </div>
               </div>
             ) : (
+              <React.Fragment key={landing._id}>
               <div
-                key={landing._id}
                 className="px-5 py-3.5 flex flex-col md:flex-row md:items-center gap-4 hover:bg-[#fbfcf8] transition-colors"
               >
                 {/* Thumbnail */}
@@ -513,6 +704,17 @@ export default function LandingManagement({
                 {/* Actions */}
                 <div className="pt-1 md:pt-0">{renderActions(landing)}</div>
               </div>
+              {analyticsEnabled && (
+                <div className="px-5 pb-3.5 -mt-1">
+                  <LandingAdSummaryStrip
+                    data={summaryByLandingId.get(String(landing._id))}
+                    isLoading={adSummaryLoading}
+                    includesToday={adSummaryRes?.range?.includesToday}
+                    asOfKst={adSummaryRes?.asOfKst}
+                  />
+                </div>
+              )}
+              </React.Fragment>
             )
           )}
 
@@ -631,6 +833,49 @@ export default function LandingManagement({
             </div>
           </form>
         </div>
+      )}
+
+      {/* Ad Analytics Detail Modal */}
+      {analyticsEnabled && detailTarget && (
+        <LandingAdDetailModal
+          open={Boolean(detailTarget)}
+          onClose={closeDetailModal}
+          sessionToken={sessionToken}
+          landingId={detailTarget.id}
+          landingName={detailTarget.name}
+          landingPath={detailTarget.path}
+          period={adPeriod}
+          customStart={customStart}
+          customEnd={customEnd}
+          mediaFilter={mediaFilter}
+          channelSubdomain={userType === 'channel' || isProxy ? subdomain : undefined}
+          userType={userType}
+        />
+      )}
+
+      {/* Ad Link Builder Modal */}
+      {analyticsEnabled && linkTarget && (
+        <LandingAdLinkModal
+          open={Boolean(linkTarget)}
+          onClose={() => setLinkTarget(null)}
+          landingName={linkTarget.name}
+          landingPath={linkTarget.path}
+          channelSubdomain={userType === 'channel' || isProxy ? subdomain : undefined}
+        />
+      )}
+
+      {/* Spend Input & CSV Import Modal */}
+      {analyticsEnabled && canWriteCost && (
+        <LandingAdSpendModal
+          open={spendModalOpen}
+          onClose={() => setSpendModalOpen(false)}
+          sessionToken={sessionToken}
+          landings={rawLandings.map((l) => ({
+            _id: String(l._id),
+            name: l.name,
+            path: l.path,
+          }))}
+        />
       )}
     </div>
   );

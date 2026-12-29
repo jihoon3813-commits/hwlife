@@ -184,6 +184,12 @@ export default defineSchema({
     payloadHash: v.optional(v.string()),
     consentVersion: v.optional(v.string()),
     googleContactsSyncedAt: v.optional(v.number()),
+    // 랜딩별 광고효과 귀속 참조 (익명 참조값만 저장, 기존 필드 미변경)
+    landingId: v.optional(v.id("landings")),
+    adSessionRef: v.optional(v.string()),
+    adBrowserRef: v.optional(v.string()),
+    adTouchId: v.optional(v.id("landing_ad_touches")),
+    adAttributionKey: v.optional(v.string()),
     selectedGift: v.optional(v.string()),
     selectedGiftId: v.optional(v.string()),
     lgSubscribeConsult: v.optional(v.string()), // "네" | "아니오"
@@ -254,7 +260,9 @@ export default defineSchema({
   })
     .index("by_requestKey", ["requestKey"])
     .index("by_name", ["name"])
-    .index("by_phone", ["phone"]),
+    .index("by_phone", ["phone"])
+    .index("by_createdAt", ["createdAt"])
+    .index("by_landingId_and_createdAt", ["landingId", "createdAt"]),
   shorts: defineTable({
     title: v.string(),
     length: v.string(),
@@ -529,6 +537,8 @@ export default defineSchema({
     token: v.string(),
     accountId: v.string(),
     role: v.string(),
+    channelSubdomain: v.optional(v.string()),
+    permissions: v.optional(v.array(v.string())),
     createdAt: v.number(),
     expiresAt: v.number(),
   }).index("by_token", ["token"]),
@@ -1160,4 +1170,148 @@ export default defineSchema({
     .index("by_requestKey", ["requestKey"])
     .index("by_receiptNo", ["receiptNo"])
     .index("by_createdAt", ["createdAt"]),
+
+  // =========================================================================
+  // 랜딩페이지별 광고효과 추적 전용 테이블 (개인정보/IP/원문URL 미저장 원칙)
+  // =========================================================================
+  landing_path_history: defineTable({
+    landingId: v.id("landings"),
+    normalizedPath: v.string(),
+    effectiveFrom: v.number(),
+    effectiveTo: v.optional(v.number()),
+    reason: v.optional(v.string()),
+    createdAt: v.number(),
+  })
+    .index("by_landingId_and_effectiveFrom", ["landingId", "effectiveFrom"])
+    .index("by_normalizedPath_and_effectiveFrom", ["normalizedPath", "effectiveFrom"]),
+
+  landing_ad_touches: defineTable({
+    touchKey: v.string(),
+    landingId: v.id("landings"),
+    normalizedPath: v.string(),
+    channelId: v.optional(v.string()),
+    sessionRef: v.string(),
+    browserRef: v.optional(v.string()),
+    platform: v.string(), // "instagram" | "facebook" | "naver" | "daangn" | "other" | "direct"
+    isPaid: v.boolean(),
+    attributionType: v.string(), // "paid_utm" | "paid_mapping" | "paid_unidentified" | "organic_direct" | "unknown"
+    utmSource: v.optional(v.string()),
+    utmMedium: v.optional(v.string()),
+    utmCampaign: v.optional(v.string()),
+    utmContent: v.optional(v.string()),
+    utmTerm: v.optional(v.string()),
+    adAccountId: v.optional(v.string()),
+    campaignId: v.optional(v.string()),
+    adsetId: v.optional(v.string()),
+    adId: v.optional(v.string()),
+    kstDay: v.string(),
+    createdAt: v.number(),
+    lastActivityAt: v.number(),
+    expiresAt: v.number(),
+  })
+    .index("by_touchKey", ["touchKey"])
+    .index("by_landingId_and_sessionRef_and_lastActivityAt", ["landingId", "sessionRef", "lastActivityAt"])
+    .index("by_landingId_and_kstDay", ["landingId", "kstDay"])
+    .index("by_kstDay", ["kstDay"]),
+
+  landing_ad_events: defineTable({
+    eventId: v.string(),
+    eventName: v.string(), // view|open|start|submit|success|closed|invalid|consentMissing|rateLimit|otherError|terms|catalog|product|faq
+    landingId: v.id("landings"),
+    normalizedPath: v.string(),
+    channelId: v.optional(v.string()),
+    touchId: v.optional(v.id("landing_ad_touches")),
+    sessionRef: v.string(),
+    browserRef: v.optional(v.string()),
+    platform: v.string(),
+    isPaid: v.boolean(),
+    attributionType: v.string(),
+    utmSource: v.optional(v.string()),
+    utmMedium: v.optional(v.string()),
+    utmCampaign: v.optional(v.string()),
+    utmContent: v.optional(v.string()),
+    adAccountId: v.optional(v.string()),
+    campaignId: v.optional(v.string()),
+    adsetId: v.optional(v.string()),
+    adId: v.optional(v.string()),
+    isInlineFormOpen: v.optional(v.boolean()),
+    kstDay: v.string(),
+    serverTime: v.number(),
+  })
+    .index("by_eventId", ["eventId"])
+    .index("by_landingId_and_kstDay", ["landingId", "kstDay"])
+    .index("by_landingId_and_serverTime", ["landingId", "serverTime"])
+    .index("by_kstDay", ["kstDay"])
+    .index("by_serverTime", ["serverTime"]),
+
+  landing_ad_mappings: defineTable({
+    platform: v.string(),
+    accountId: v.string(),
+    campaignId: v.optional(v.string()),
+    adsetId: v.optional(v.string()),
+    adId: v.optional(v.string()),
+    landingId: v.id("landings"),
+    normalizedPath: v.string(),
+    channelCode: v.optional(v.string()),
+    utmSource: v.optional(v.string()),
+    utmMedium: v.optional(v.string()),
+    utmCampaign: v.optional(v.string()),
+    utmContent: v.optional(v.string()),
+    effectiveFrom: v.string(), // YYYY-MM-DD (KST)
+    effectiveTo: v.optional(v.string()), // YYYY-MM-DD (KST)
+    memo: v.optional(v.string()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+    updatedBy: v.optional(v.string()),
+  })
+    .index("by_landingId", ["landingId"])
+    .index("by_platform_and_accountId_and_adId", ["platform", "accountId", "adId"])
+    .index("by_platform_and_campaignId", ["platform", "campaignId"]),
+
+  landing_ad_spend_daily: defineTable({
+    dedupeKey: v.string(), // platform|accountId|adId|dateKst|breakdown
+    dateKst: v.string(), // YYYY-MM-DD
+    breakdown: v.string(), // "ad" | "adset" | "campaign" | "total"
+    platform: v.string(),
+    accountId: v.string(),
+    campaignId: v.optional(v.string()),
+    adsetId: v.optional(v.string()),
+    adId: v.optional(v.string()),
+    landingPath: v.optional(v.string()),
+    normalizedPath: v.optional(v.string()),
+    channelCode: v.optional(v.string()),
+    landingId: v.optional(v.id("landings")),
+    utmSource: v.optional(v.string()),
+    utmMedium: v.optional(v.string()),
+    utmCampaign: v.optional(v.string()),
+    utmContent: v.optional(v.string()),
+    currency: v.string(),
+    spend: v.optional(v.number()), // undefined=미제공, 0=관측된 0
+    impressions: v.optional(v.number()),
+    linkClicks: v.optional(v.number()),
+    lpv: v.optional(v.number()),
+    sourceType: v.string(), // "manual" | "csv" | "api"
+    allocationStatus: v.string(), // "attributed" | "unattributed" | "unallocatable"
+    timezoneNote: v.optional(v.string()),
+    updatedAt: v.number(),
+    updatedBy: v.optional(v.string()),
+    revisionHistory: v.optional(
+      v.array(
+        v.object({
+          updatedAt: v.number(),
+          updatedBy: v.optional(v.string()),
+          sourceType: v.string(),
+          spend: v.optional(v.number()),
+          impressions: v.optional(v.number()),
+          linkClicks: v.optional(v.number()),
+          lpv: v.optional(v.number()),
+          note: v.optional(v.string()),
+        })
+      )
+    ),
+  })
+    .index("by_dedupeKey", ["dedupeKey"])
+    .index("by_dateKst", ["dateKst"])
+    .index("by_landingId_and_dateKst", ["landingId", "dateKst"])
+    .index("by_platform_and_accountId_and_adId", ["platform", "accountId", "adId"]),
 });

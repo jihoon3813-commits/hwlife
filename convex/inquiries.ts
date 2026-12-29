@@ -201,8 +201,25 @@ export const create = mutation({
     loginMemberType: v.optional(
       v.union(v.literal("guest"), v.literal("admin_member"), v.literal("hyowon_member"))
     ),
+    // Idempotency & anonymous landing ad attribution refs (all optional, backwards compatible)
+    requestKey: v.optional(v.string()),
+    landingId: v.optional(v.id("landings")),
+    adSessionRef: v.optional(v.string()),
+    adBrowserRef: v.optional(v.string()),
+    adTouchId: v.optional(v.id("landing_ad_touches")),
+    adAttributionKey: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
+    // Idempotency guard: if caller supplies requestKey, never create duplicate CRM rows or duplicate SMS/Discord alerts.
+    if (args.requestKey && args.requestKey.trim()) {
+      const existingByKey = await ctx.db
+        .query("inquiries")
+        .withIndex("by_requestKey", (q) => q.eq("requestKey", args.requestKey!.trim()))
+        .first();
+      if (existingByKey) {
+        return existingByKey._id;
+      }
+    }
     const effectiveChannelId = args.channelId || args.subdomain;
     
     // Compose clean message if extra fields are provided
@@ -270,6 +287,25 @@ export const create = mutation({
     if (args.utmTerm) insertData.utmTerm = args.utmTerm;
     if (args.referrer) insertData.referrer = args.referrer;
     if (args.deviceType) insertData.deviceType = args.deviceType;
+    if (args.requestKey && args.requestKey.trim()) insertData.requestKey = args.requestKey.trim();
+    if (args.adSessionRef) insertData.adSessionRef = args.adSessionRef;
+    if (args.adBrowserRef) insertData.adBrowserRef = args.adBrowserRef;
+    if (args.adTouchId) insertData.adTouchId = args.adTouchId;
+    if (args.adAttributionKey) insertData.adAttributionKey = args.adAttributionKey;
+
+    // Resolve server-authoritative landingId from provided landingId or normalized landingPath
+    if (args.landingId) {
+      const foundLanding = await ctx.db.get("landings", args.landingId);
+      if (foundLanding) insertData.landingId = foundLanding._id;
+    } else if (args.landingPath) {
+      const targetNorm = args.landingPath.split("?")[0].split("#")[0].toLowerCase().replace(/\/+$/, "") || "/";
+      const allLandings = await ctx.db.query("landings").take(200);
+      const matchedLanding = allLandings.find((l) => {
+        const lp = (l.path || "/").split("?")[0].split("#")[0].toLowerCase().replace(/\/+$/, "") || "/";
+        return lp === targetNorm;
+      });
+      if (matchedLanding) insertData.landingId = matchedLanding._id;
+    }
 
     let discountMemberType: "admin_member" | "hyowon_existing" | "guest" | undefined;
     if (args.source === "lg_official_member") {

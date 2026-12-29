@@ -691,7 +691,14 @@ export default function AdminApp() {
           />
         );
       case 'landings':
-        return <LandingManagement userType={user.type} subdomain={user.subdomain} />;
+        return (
+          <LandingManagement
+            userType={user.type}
+            subdomain={user.subdomain}
+            sessionToken={user.type === 'admin' ? user.adminToken : (user.isProxy ? proxyMasterToken || undefined : user.sessionToken)}
+            isProxy={Boolean(user.isProxy)}
+          />
+        );
       case 'gifts':
         return <GiftManagement />;
       case 'statistics':

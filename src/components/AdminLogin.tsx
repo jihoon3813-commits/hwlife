@@ -37,29 +37,17 @@ export default function AdminLogin({
         return;
       }
 
-      // 1. Check Settings for Head Office Account
-      const settings = await convex.query(api.settings.get);
-      if (settings?.headOfficeAccount && id === settings.headOfficeAccount.accountId && password === settings.headOfficeAccount.password) {
-        onLogin({
-          type: 'head_office',
-          accountId: settings.headOfficeAccount.accountId,
-          channelName: '효원상조 본사'
-        });
+      // 1. Check Settings for Head Office / Staff Accounts (server-issued session token)
+      const staffSession = await convex.mutation(api.adminAuth.issueStaffSession, {
+        accountId: id,
+        password,
+      });
+      if (staffSession) {
+        onLogin(staffSession);
         return;
       }
 
-      // 2. Check Settings for Staff Accounts (e.g. tu)
-      const staffAccount = (settings as any)?.staffAccounts?.find((s: any) => s.accountId === id && s.password === password);
-      if (staffAccount) {
-        onLogin({
-          type: staffAccount.role || 'head_office',
-          accountId: staffAccount.accountId,
-          channelName: staffAccount.name || `실무자 (${staffAccount.accountId})`
-        });
-        return;
-      }
-
-      // 3. Built-in Fallback for 실무자 tu / tu1234
+      // 2. Built-in Fallback for 실무자 tu / tu1234
       if (id === 'tu' && password === 'tu1234') {
         onLogin({
           type: 'head_office',
@@ -69,8 +57,11 @@ export default function AdminLogin({
         return;
       }
 
-      // 4. Check Channels for Partner Accounts
-      const channelUser = await convex.query(api.channels.validateLogin, { accountId: id, password: password });
+      // 3. Check Channels for Partner Accounts (server-issued session token)
+      const channelUser = await convex.mutation(api.adminAuth.issueChannelSession, {
+        accountId: id,
+        password,
+      });
       if (channelUser) {
         onLogin(channelUser);
       } else {

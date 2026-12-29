@@ -1,5 +1,54 @@
 import { v } from "convex/values";
-import { mutation, query } from "./_generated/server";
+import { mutation, query, MutationCtx } from "./_generated/server";
+import { Id } from "./_generated/dataModel";
+import { normalizeLandingPath } from "./landingAdCore";
+
+async function recordLandingPathHistory(
+  ctx: MutationCtx,
+  landingId: Id<"landings">,
+  newPath: string,
+  reason: string
+) {
+  const now = Date.now();
+  const normalizedPath = normalizeLandingPath(newPath);
+
+  // Close any currently open history record for this landingId if path changed
+  const existingForLanding = await ctx.db
+    .query("landing_path_history")
+    .withIndex("by_landingId_and_effectiveFrom", (q) => q.eq("landingId", landingId))
+    .order("desc")
+    .take(5);
+  for (const row of existingForLanding) {
+    if (row.effectiveTo === undefined && row.normalizedPath !== normalizedPath) {
+      await ctx.db.patch(row._id, { effectiveTo: now });
+    }
+  }
+
+  // Close any open record owned by a DIFFERENT landingId claiming this same normalizedPath (prevents history bleed on path reuse)
+  const existingForPath = await ctx.db
+    .query("landing_path_history")
+    .withIndex("by_normalizedPath_and_effectiveFrom", (q) => q.eq("normalizedPath", normalizedPath))
+    .order("desc")
+    .take(10);
+  for (const row of existingForPath) {
+    if (row.effectiveTo === undefined && row.landingId !== landingId) {
+      await ctx.db.patch(row._id, { effectiveTo: now });
+    }
+  }
+
+  const alreadyOpen = existingForLanding.some(
+    (r) => r.effectiveTo === undefined && r.normalizedPath === normalizedPath
+  );
+  if (!alreadyOpen) {
+    await ctx.db.insert("landing_path_history", {
+      landingId,
+      normalizedPath,
+      effectiveFrom: now,
+      reason,
+      createdAt: now,
+    });
+  }
+}
 
 export const get = query({
   handler: async (ctx) => {
@@ -27,7 +76,9 @@ export const create = mutation({
     isActive: v.boolean(),
   },
   handler: async (ctx, args) => {
-    return await ctx.db.insert("landings", args);
+    const id = await ctx.db.insert("landings", args);
+    await recordLandingPathHistory(ctx, id, args.path, "create");
+    return id;
   },
 });
 
@@ -43,6 +94,9 @@ export const update = mutation({
   handler: async (ctx, args) => {
     const { id, ...rest } = args;
     await ctx.db.patch(id, rest);
+    if (rest.path !== undefined) {
+      await recordLandingPathHistory(ctx, id, rest.path, "update");
+    }
   },
 });
 
@@ -95,13 +149,15 @@ export const duplicate = mutation({
       }
     }
 
-    return await ctx.db.insert("landings", {
+    const newId = await ctx.db.insert("landings", {
       name: targetName,
       path: targetPath,
       description: args.description !== undefined ? args.description : source.description,
       thumbnail: args.thumbnail !== undefined ? args.thumbnail : source.thumbnail,
       isActive: args.isActive !== undefined ? args.isActive : source.isActive,
     });
+    await recordLandingPathHistory(ctx, newId, targetPath, "duplicate");
+    return newId;
   },
 });
 

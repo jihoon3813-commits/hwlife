@@ -23,6 +23,8 @@ import type * as gifts from "../gifts.js";
 import type * as http from "../http.js";
 import type * as images from "../images.js";
 import type * as inquiries from "../inquiries.js";
+import type * as landingAdAnalytics from "../landingAdAnalytics.js";
+import type * as landingAdCore from "../landingAdCore.js";
 import type * as landings from "../landings.js";
 import type * as lgCategories from "../lgCategories.js";
 import type * as lgComparisons from "../lgComparisons.js";
@@ -65,6 +67,8 @@ declare const fullApi: ApiFromModules<{
   http: typeof http;
   images: typeof images;
   inquiries: typeof inquiries;
+  landingAdAnalytics: typeof landingAdAnalytics;
+  landingAdCore: typeof landingAdCore;
   landings: typeof landings;
   lgCategories: typeof lgCategories;
   lgComparisons: typeof lgComparisons;

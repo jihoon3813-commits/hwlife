@@ -22,6 +22,7 @@ import SEO from '../components/SEO';
 import { formatPhoneNumber } from '../utils/phone';
 import { getInquiryAttribution } from '../utils/attribution';
 import { useTrackVisit } from '../hooks/useTrackVisit';
+import { useAdFunnel } from '../hooks/useAdFunnel';
 import './LgSpecialPage.css';
 
 interface LgSpecialPageProps {
@@ -116,6 +117,7 @@ export default function LgSpecialPage({
   const params = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
   const effectiveChannel = channelSubdomain || params.get('channel') || undefined;
   useTrackVisit(effectiveChannel, landingPath);
+  const adFunnel = useAdFunnel(landingPath, effectiveChannel);
 
   const createInquiry = useMutation(api.inquiries.create);
 
@@ -209,6 +211,7 @@ export default function LgSpecialPage({
       setSelectedChoices(['아직 고민 중']);
     }
     setConsultOpen(true);
+    adFunnel.trackOpen(false);
   };
 
   const handleRequestSpecialPrice = useCallback(
@@ -231,12 +234,16 @@ export default function LgSpecialPage({
         setSelectedChoices(['기타 가전']);
       }
       setConsultOpen(true);
+      adFunnel.trackOpen(false);
     },
-    []
+    [adFunnel]
   );
 
   const closeConsult = () => {
     if (submitting) return;
+    if (!submittedReceipt) {
+      adFunnel.trackClosed();
+    }
     setConsultOpen(false);
     setSubmittedReceipt(null);
     setRequestedProduct(null);
@@ -260,17 +267,21 @@ export default function LgSpecialPage({
   const handleSubmitConsult = async (e: React.FormEvent) => {
     e.preventDefault();
     if (submitting) return;
+    adFunnel.trackSubmit();
     const trimmedName = name.trim();
     const digits = phone.replace(/\D/g, '');
     if (!trimmedName) {
+      adFunnel.trackInvalid();
       setSubmitError('이름을 입력해 주세요.');
       return;
     }
     if (!/^010\d{8}$/.test(digits)) {
+      adFunnel.trackInvalid();
       setSubmitError('010으로 시작하는 휴대폰 번호 11자리를 입력해 주세요.');
       return;
     }
     if (!agreed) {
+      adFunnel.trackConsentMissing();
       setSubmitError('개인정보 수집·이용에 동의해 주세요.');
       return;
     }
@@ -296,6 +307,7 @@ export default function LgSpecialPage({
         : selectedChoices.join(' · ') + (modelNote ? ` (${modelNote})` : '');
       const formattedPhone = formatPhoneNumber(digits);
       const attribution = getInquiryAttribution();
+      const adMeta = adFunnel.getSubmitMeta();
 
       await createInquiry({
         name: trimmedName,
@@ -323,8 +335,13 @@ export default function LgSpecialPage({
         landingPath,
         lgSubscribeConsult: '네',
         loginMemberType: 'guest',
+        requestKey: adMeta.requestKey,
+        adSessionRef: adMeta.adSessionRef,
+        adBrowserRef: adMeta.adBrowserRef,
+        adTouchId: adMeta.adTouchId,
       });
 
+      adFunnel.trackSuccess();
       setSubmittedReceipt({ name: trimmedName, choices: choiceText, phone: formattedPhone });
       setName('');
       setPhone('');
@@ -332,7 +349,13 @@ export default function LgSpecialPage({
       setRequestedProduct(null);
       setAgreed(false);
     } catch (err: any) {
-      setSubmitError(err?.message || '상담 신청 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.');
+      const msg = err?.message || '';
+      if (/429|제한|많습니다/.test(msg)) {
+        adFunnel.trackRateLimit();
+      } else {
+        adFunnel.trackOtherError();
+      }
+      setSubmitError(msg || '상담 신청 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.');
     } finally {
       setSubmitting(false);
     }
@@ -1016,7 +1039,10 @@ export default function LgSpecialPage({
                       required
                       maxLength={20}
                       value={name}
-                      onChange={(e) => setName(e.target.value)}
+                      onChange={(e) => {
+                        adFunnel.trackStart();
+                        setName(e.target.value);
+                      }}
                       placeholder="홍길동"
                       className="w-full px-3.5 py-2.5 rounded-[11px] border border-[#d5ddea] text-[14px] outline-none focus:border-[#1759f7]"
                     />
@@ -1029,7 +1055,10 @@ export default function LgSpecialPage({
                       inputMode="numeric"
                       maxLength={13}
                       value={phone}
-                      onChange={(e) => setPhone(formatPhoneNumber(e.target.value))}
+                      onChange={(e) => {
+                        adFunnel.trackStart();
+                        setPhone(formatPhoneNumber(e.target.value));
+                      }}
                       placeholder="010-0000-0000"
                       className="w-full px-3.5 py-2.5 rounded-[11px] border border-[#d5ddea] text-[14px] outline-none focus:border-[#1759f7] tabular-nums"
                     />
@@ -1047,14 +1076,20 @@ export default function LgSpecialPage({
                       <input
                         type="checkbox"
                         checked={agreed}
-                        onChange={(e) => setAgreed(e.target.checked)}
+                        onChange={(e) => {
+                          adFunnel.trackStart();
+                          setAgreed(e.target.checked);
+                        }}
                         className="mt-0.5 w-4 h-4 accent-[#1759f7] shrink-0"
                       />
                       <span>[필수] 상담 안내를 위한 개인정보 수집·이용 동의</span>
                     </label>
                     <button
                       type="button"
-                      onClick={() => setPrivacyExpanded((v) => !v)}
+                      onClick={() => {
+                        if (!privacyExpanded) adFunnel.trackTerms();
+                        setPrivacyExpanded((v) => !v);
+                      }}
                       className="text-[12.5px] text-[#475c77] underline underline-offset-2 shrink-0 cursor-pointer"
                     >
                       {privacyExpanded ? '접기' : '보기'}
