@@ -64,6 +64,116 @@ const contactCategoryValidator = v.union(
   v.literal("other")
 );
 
+const criteriaDateFieldValidator = v.union(
+  v.literal("default"),
+  v.literal("delivery_date"),
+  v.literal("new_reg_date"),
+  v.literal("created_at"),
+  v.literal("sangjo_contract_date"),
+  v.literal("rental_contract_date"),
+  v.literal("card_payment_date")
+);
+
+type CriteriaDateField =
+  | "default"
+  | "delivery_date"
+  | "new_reg_date"
+  | "created_at"
+  | "sangjo_contract_date"
+  | "rental_contract_date"
+  | "card_payment_date";
+
+function getCriteriaDateFieldLabel(
+  productType: SettlementProductType,
+  field?: string
+): string {
+  switch (field) {
+    case "delivery_date":
+      return productType === "lg_subscribe" ? "설치완료일" : "배송완료일";
+    case "new_reg_date":
+      return "신규접수일";
+    case "created_at":
+      return "문의 접수일";
+    case "sangjo_contract_date":
+      return "상조계약일";
+    case "rental_contract_date":
+      return "렌탈계약일";
+    case "card_payment_date":
+      return "카드결제일";
+    default:
+      if (productType === "special299") return "배송완료일";
+      if (productType === "living144") return "신규접수일";
+      return "설치완료일";
+  }
+}
+
+function resolveInquiryCriteriaDate(
+  inq: Doc<"inquiries">,
+  productType: SettlementProductType,
+  criteriaDateField: CriteriaDateField = "default"
+): string | null {
+  switch (criteriaDateField) {
+    case "delivery_date":
+      return (
+        normalizeDateYmd(inq.deliveryDate) ||
+        normalizeDateYmd(inq.bsonRawStatuses?.sencusfdt)
+      );
+    case "new_reg_date":
+      return normalizeDateYmd(inq.newRegDate);
+    case "created_at":
+      return normalizeDateYmd(inq.createdAt);
+    case "sangjo_contract_date":
+      return normalizeDateYmd(inq.sangjoContractDate);
+    case "rental_contract_date":
+      return normalizeDateYmd(inq.rentalContractDate);
+    case "card_payment_date":
+      return normalizeDateYmd(inq.cardPaymentDate);
+    default:
+      if (productType === "special299") {
+        return (
+          normalizeDateYmd(inq.deliveryDate) ||
+          normalizeDateYmd(inq.bsonRawStatuses?.sencusfdt)
+        );
+      }
+      if (productType === "living144") {
+        return (
+          normalizeDateYmd(inq.newRegDate) || normalizeDateYmd(inq.createdAt)
+        );
+      }
+      return normalizeDateYmd(inq.deliveryDate);
+  }
+}
+
+function extractInquiryApplianceName(inq: Doc<"inquiries">): string {
+  return (
+    (inq.appliance || "").trim() ||
+    (inq.bsonProductName || "").trim() ||
+    (inq.lgSubscribeProduct?.name || "").trim() ||
+    inq.productName
+  );
+}
+
+function extractInquiryModelName(inq: Doc<"inquiries">): string | undefined {
+  const model =
+    (inq.lgSubscribeModel || "").trim() ||
+    (inq.lgSubscribeProduct?.model || "").trim() ||
+    (inq.bsonProductCode || "").trim();
+  return model || undefined;
+}
+
+function buildAllowedPartnerSubdomains(
+  channels: Array<{ subdomain: string; parentChannelId?: string }>,
+  partnerSubdomain: string
+): Set<string> {
+  const set = new Set<string>([partnerSubdomain]);
+  for (const ch of channels) {
+    if (ch.parentChannelId === partnerSubdomain) {
+      set.add(ch.subdomain);
+    }
+  }
+  return set;
+}
+
 function isTuSession(session: { role: string; accountId: string }): boolean {
   return (
     session.role === "admin" ||
@@ -350,6 +460,35 @@ export const getSettlementDetail = query({
       .take(2000);
     items.sort((a, b) => a.order - b.order || a.createdAt - b.createdAt);
 
+    // 기존 저장된 항목에도 결합제품명/모델명/문의상태가 비어 있으면 실시간 보강
+    const uniqueInquiryIds = Array.from(
+      new Set(
+        items
+          .map((i) => i.inquiryId)
+          .filter((id): id is Id<"inquiries"> => Boolean(id))
+      )
+    );
+    const inquiryMap = new Map<string, Doc<"inquiries">>();
+    await Promise.all(
+      uniqueInquiryIds.map(async (inqId) => {
+        const doc = await ctx.db.get("inquiries", inqId);
+        if (doc) inquiryMap.set(String(inqId), doc);
+      })
+    );
+
+    const enrichedItems = items.map((item) => {
+      const inq = item.inquiryId ? inquiryMap.get(String(item.inquiryId)) : undefined;
+      if (!inq) return { ...item, inquiryStatus: undefined as string | undefined };
+      const liveAppliance = extractInquiryApplianceName(inq);
+      const liveModel = extractInquiryModelName(inq);
+      return {
+        ...item,
+        applianceName: item.applianceName || liveAppliance,
+        modelName: item.modelName || liveModel,
+        inquiryStatus: inq.status,
+      };
+    });
+
     const histories = await ctx.db
       .query("settlement_histories")
       .withIndex("by_settlementId_and_createdAt", (q) =>
@@ -360,9 +499,158 @@ export const getSettlementDetail = query({
 
     return {
       settlement,
-      items,
+      items: enrichedItems,
       histories,
     };
+  },
+});
+
+export const getInquiryDetailForSettlement = query({
+  args: {
+    sessionToken: v.string(),
+    proxySubdomain: v.optional(v.string()),
+    inquiryId: v.id("inquiries"),
+  },
+  handler: async (ctx, args) => {
+    const viewer = await resolveViewerScope(ctx, args.sessionToken, args.proxySubdomain);
+    const inq = await ctx.db.get("inquiries", args.inquiryId);
+    if (!inq) return null;
+
+    const channels = await ctx.db.query("channels").take(300);
+    const channelMap = new Map<string, string>();
+    for (const ch of channels) {
+      channelMap.set(ch.subdomain, ch.channelName);
+    }
+
+    if (!viewer.isAdmin) {
+      const allowed = buildAllowedPartnerSubdomains(channels, viewer.partnerSubdomain!);
+      const ch = (inq.channelId || "").trim();
+      if (!ch || !allowed.has(ch)) {
+        throw new Error("본인 채널의 고객 정보만 조회할 수 있습니다.");
+      }
+    }
+
+    const chId = inq.channelId && inq.channelId !== "default" ? inq.channelId : undefined;
+    const lgPricing = extractLgSubscriptionPricing(inq);
+
+    return {
+      _id: inq._id,
+      name: inq.name,
+      phone: inq.phone,
+      status: inq.status,
+      createdAt: inq.createdAt,
+      updatedAt: inq.updatedAt,
+      gender: inq.gender,
+      birth: inq.birth,
+      zipCode: inq.zipCode,
+      address: inq.address,
+      detailAddress: inq.detailAddress,
+      channelId: chId,
+      channelName: chId ? channelMap.get(chId) || chId : "본사",
+      productName: inq.productName,
+      appliance: inq.appliance,
+      bsonProductName: inq.bsonProductName,
+      bsonProductCode: inq.bsonProductCode,
+      bsonAccountCount: inq.bsonAccountCount,
+      bsonRentalFee: inq.bsonRentalFee,
+      bsonRentalTerm: inq.bsonRentalTerm,
+      bsonSubmitResult: inq.bsonSubmitResult,
+      bsonLastMappedStatus: inq.bsonLastMappedStatus,
+      bsonRawStatuses: inq.bsonRawStatuses,
+      modelName: extractInquiryModelName(inq),
+      resolvedApplianceName: extractInquiryApplianceName(inq),
+      account: inq.account,
+      supplier: inq.supplier,
+      subscriptionPeriod: inq.subscriptionPeriod,
+      careCycle: inq.careCycle,
+      careType: inq.careType,
+      selectedGift: inq.selectedGift,
+      lgSubscribeStatus: inq.lgSubscribeStatus,
+      lgSubscribeModel: inq.lgSubscribeModel,
+      lgSubscribeProduct: inq.lgSubscribeProduct,
+      lgOfficialReceiptNo: inq.lgOfficialReceiptNo,
+      lgOfficialSummary: inq.lgOfficialSummary,
+      lgPricing,
+      newRegDate: inq.newRegDate,
+      deliveryDate: inq.deliveryDate,
+      purchaseConsentDate: inq.purchaseConsentDate,
+      consentStatus: inq.consentStatus,
+      cardPaymentDate: inq.cardPaymentDate,
+      sangjoContractDate: inq.sangjoContractDate,
+      rentalContractDate: inq.rentalContractDate,
+      cancelDate: inq.cancelDate,
+      terminationDate: inq.terminationDate,
+      trafficLabel: inq.trafficLabel,
+      inflow: inq.inflow,
+      message: inq.message,
+      note: inq.note,
+      memoHistory: inq.memoHistory,
+    };
+  },
+});
+
+export const quickUpdateInquiryFromSettlement = mutation({
+  args: {
+    adminToken: v.string(),
+    inquiryId: v.id("inquiries"),
+    deliveryDate: v.optional(v.string()),
+    newRegDate: v.optional(v.string()),
+    appliance: v.optional(v.string()),
+    lgSubscribeModel: v.optional(v.string()),
+    account: v.optional(v.string()),
+    note: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    await requireSettlementAdmin(ctx, args.adminToken);
+    const inq = await ctx.db.get("inquiries", args.inquiryId);
+    if (!inq) throw new Error("고객 정보를 찾을 수 없습니다.");
+
+    const patch: Record<string, any> = { updatedAt: Date.now() };
+    if (args.deliveryDate !== undefined) patch.deliveryDate = args.deliveryDate.trim() || undefined;
+    if (args.newRegDate !== undefined) patch.newRegDate = args.newRegDate.trim() || undefined;
+    if (args.appliance !== undefined) patch.appliance = args.appliance.trim() || undefined;
+    if (args.lgSubscribeModel !== undefined)
+      patch.lgSubscribeModel = args.lgSubscribeModel.trim() || undefined;
+    if (args.account !== undefined) patch.account = args.account.trim() || undefined;
+    if (args.note !== undefined) patch.note = args.note.trim() || undefined;
+
+    await ctx.db.patch("inquiries", args.inquiryId, patch);
+    return true;
+  },
+});
+
+export const listUpstreamSettlementOptions = query({
+  args: {
+    adminToken: v.string(),
+    productType: v.optional(productTypeValidator),
+  },
+  handler: async (ctx, args) => {
+    await requireSettlementAdmin(ctx, args.adminToken);
+    const rows = await ctx.db
+      .query("settlements")
+      .withIndex("by_scope_and_createdAt", (q) => q.eq("scope", "upstream"))
+      .order("desc")
+      .take(200);
+
+    const filtered = args.productType
+      ? rows.filter((r) => r.productType === args.productType)
+      : rows;
+
+    return filtered.map((s) => ({
+      _id: s._id,
+      statementNo: s.statementNo,
+      title: s.title,
+      productType: s.productType,
+      periodYear: s.periodYear,
+      periodMonth: s.periodMonth,
+      round: s.round,
+      periodStart: s.periodStart,
+      periodEnd: s.periodEnd,
+      scheduledPayDate: s.scheduledPayDate,
+      itemCount: s.itemCount,
+      totalAmount: s.totalAmount,
+      status: s.status,
+    }));
   },
 });
 
@@ -638,7 +926,7 @@ export const bulkDeletePartnerConfigs = mutation({
 });
 
 // =========================================================================
-// 4. CRM(inquiries) 기반 정산 대상 건 자동 추출 (미리보기)
+// 4. CRM(inquiries) / 원청 정산요청서 기반 정산 대상 건 자동 추출 (미리보기)
 // =========================================================================
 
 export const previewEligibleInquiries = query({
@@ -651,6 +939,11 @@ export const previewEligibleInquiries = query({
     round: v.union(v.literal(1), v.literal(2)),
     partnerSubdomain: v.optional(v.string()),
     includeWithoutDate: v.optional(v.boolean()),
+    customPeriodStart: v.optional(v.string()),
+    customPeriodEnd: v.optional(v.string()),
+    criteriaDateField: v.optional(criteriaDateFieldValidator),
+    sourceMode: v.optional(v.union(v.literal("crm"), v.literal("upstream"))),
+    sourceSettlementId: v.optional(v.id("settlements")),
   },
   handler: async (ctx, args) => {
     await requireSettlementAdmin(ctx, args.adminToken);
@@ -662,7 +955,17 @@ export const previewEligibleInquiries = query({
       args.round
     );
 
-    const [productRule, partnerConfig, specialRates, channels, inquiries] =
+    const criteriaDateField: CriteriaDateField = args.criteriaDateField ?? "default";
+    const effectivePeriodStart =
+      normalizeDateYmd(args.customPeriodStart) || schedule.periodStart;
+    const effectivePeriodEnd =
+      normalizeDateYmd(args.customPeriodEnd) || schedule.periodEnd;
+    const effectiveDateFieldLabel = getCriteriaDateFieldLabel(
+      args.productType,
+      criteriaDateField
+    );
+
+    const [productRule, partnerConfig, specialRates, channels] =
       await Promise.all([
         ctx.db
           .query("settlement_product_rules")
@@ -692,22 +995,20 @@ export const previewEligibleInquiries = query({
               )
               .take(200),
         ctx.db.query("channels").take(300),
-        ctx.db.query("inquiries").withIndex("by_createdAt").order("desc").take(3000),
       ]);
 
     const channelMap = new Map<string, string>();
-    const allowedPartnerSubdomains = new Set<string>();
+    const parentOfChannel = new Map<string, string>();
     for (const ch of channels) {
       channelMap.set(ch.subdomain, ch.channelName);
-    }
-    if (args.scope === "partner" && args.partnerSubdomain) {
-      allowedPartnerSubdomains.add(args.partnerSubdomain);
-      for (const ch of channels) {
-        if (ch.parentChannelId === args.partnerSubdomain) {
-          allowedPartnerSubdomains.add(ch.subdomain);
-        }
+      if (ch.parentChannelId) {
+        parentOfChannel.set(ch.subdomain, ch.parentChannelId);
       }
     }
+    const allowedPartnerSubdomains =
+      args.scope === "partner" && args.partnerSubdomain
+        ? buildAllowedPartnerSubdomains(channels, args.partnerSubdomain)
+        : new Set<string>();
 
     const defaultSeed = DEFAULT_PRODUCT_RULES.find(
       (r) => r.productType === args.productType
@@ -726,13 +1027,14 @@ export const previewEligibleInquiries = query({
         : productRule?.baseRatePercent ?? defaultSeed.baseRatePercent ?? 9;
 
     const candidates: Array<{
-      inquiryId: Id<"inquiries">;
+      inquiryId?: Id<"inquiries">;
       customerName: string;
       customerPhone?: string;
       channelId?: string;
       channelName?: string;
       productName: string;
       applianceName: string;
+      modelName?: string;
       criteriaDate: string;
       accountCount: number;
       subscriptionMonths?: number;
@@ -742,8 +1044,188 @@ export const previewEligibleInquiries = query({
       unitAmount?: number;
       appliedRuleName: string;
       settlementAmount: number;
-      inquiryStatus: string;
+      upstreamSettlementAmount?: number;
+      inquiryStatus?: string;
+      dateMissing?: boolean;
     }> = [];
+
+    // ---------------------------------------------------------------
+    // A. 하위 파트너 정산내역서: 원청 정산요청서 기준 추출 모드
+    // ---------------------------------------------------------------
+    if (args.scope === "partner" && args.sourceMode === "upstream") {
+      let sourceSettlement: Doc<"settlements"> | null = null;
+      if (args.sourceSettlementId) {
+        const doc = await ctx.db.get("settlements", args.sourceSettlementId);
+        if (doc && doc.scope === "upstream") {
+          sourceSettlement = doc;
+        }
+      }
+
+      if (!sourceSettlement) {
+        return {
+          schedule,
+          effectivePeriodStart,
+          effectivePeriodEnd,
+          effectiveDateFieldLabel,
+          candidates: [],
+          baseUnitAmount,
+          baseRatePercent,
+          sourceStatementNo: undefined as string | undefined,
+          partnerBreakdown: [] as Array<{ subdomain: string; name: string; count: number }>,
+          upstreamTotalCount: 0,
+        };
+      }
+
+      const rawItems = await ctx.db
+        .query("settlement_items")
+        .withIndex("by_settlementId", (q) => q.eq("settlementId", sourceSettlement!._id))
+        .take(2000);
+      const activeItems = rawItems
+        .filter((i) => i.itemStatus !== "excluded")
+        .sort((a, b) => a.order - b.order || a.createdAt - b.createdAt);
+
+      const uniqueInqIds = Array.from(
+        new Set(
+          activeItems
+            .map((i) => i.inquiryId)
+            .filter((id): id is Id<"inquiries"> => Boolean(id))
+        )
+      );
+      const inqMap = new Map<string, Doc<"inquiries">>();
+      await Promise.all(
+        uniqueInqIds.map(async (id) => {
+          const doc = await ctx.db.get("inquiries", id);
+          if (doc) inqMap.set(String(id), doc);
+        })
+      );
+
+      // 파트너별 건수 요약 (어떤 파트너에 고객이 있는지 바로 안내)
+      const breakdownMap = new Map<string, { subdomain: string; name: string; count: number }>();
+      for (const item of activeItems) {
+        const inq = item.inquiryId ? inqMap.get(String(item.inquiryId)) : undefined;
+        const rawCh = (item.channelId || inq?.channelId || "").trim();
+        const ch = rawCh && rawCh !== "default" ? rawCh : "본사";
+        const chLabel = ch === "본사" ? "본사(직접)" : channelMap.get(ch) || ch;
+        const entry = breakdownMap.get(ch) || { subdomain: ch, name: chLabel, count: 0 };
+        entry.count++;
+        breakdownMap.set(ch, entry);
+      }
+      const partnerBreakdown = Array.from(breakdownMap.values()).sort(
+        (a, b) => b.count - a.count || a.name.localeCompare(b.name, "ko")
+      );
+
+      const hasCustomDateFilter = Boolean(
+        normalizeDateYmd(args.customPeriodStart) || normalizeDateYmd(args.customPeriodEnd)
+      );
+
+      for (const item of activeItems) {
+        const inq = item.inquiryId ? inqMap.get(String(item.inquiryId)) : undefined;
+        const rawCh = (item.channelId || inq?.channelId || "").trim();
+        const ch = rawCh && rawCh !== "default" ? rawCh : "";
+
+        if (args.partnerSubdomain) {
+          if (!ch || !allowedPartnerSubdomains.has(ch)) continue;
+        }
+
+        const itemDate =
+          criteriaDateField !== "default" && inq
+            ? resolveInquiryCriteriaDate(inq, args.productType, criteriaDateField) ||
+              item.criteriaDate
+            : item.criteriaDate;
+
+        if (hasCustomDateFilter) {
+          if (!itemDate) {
+            if (!args.includeWithoutDate) continue;
+          } else if (itemDate < effectivePeriodStart || itemDate > effectivePeriodEnd) {
+            continue;
+          }
+        }
+
+        const applianceName =
+          (item.applianceName || "").trim() ||
+          (inq ? extractInquiryApplianceName(inq) : item.productName);
+        const modelName =
+          (item.modelName || "").trim() ||
+          (inq ? extractInquiryModelName(inq) : undefined) ||
+          undefined;
+        const accountCount =
+          item.accountCount || (inq ? parseAccountCount(inq.account || inq.bsonAccountCount) : 1);
+        const lgPricing =
+          args.productType === "lg_subscribe"
+            ? inq
+              ? extractLgSubscriptionPricing(inq)
+              : {
+                  months: item.subscriptionMonths || 72,
+                  monthlyFee: item.monthlySubscriptionFee || 0,
+                  totalSubscriptionFee: item.totalSubscriptionFee || 0,
+                }
+            : undefined;
+        const totalSubFee =
+          item.totalSubscriptionFee ?? lgPricing?.totalSubscriptionFee;
+
+        const calc = calculateItemCommission({
+          productType: args.productType,
+          applianceText: `${applianceName} ${modelName || ""}`.trim(),
+          productName: item.productName,
+          accountCount,
+          totalSubscriptionFee: totalSubFee,
+          baseUnitAmount,
+          baseRatePercent,
+          specialRates,
+        });
+
+        candidates.push({
+          inquiryId: item.inquiryId,
+          customerName: item.customerName,
+          customerPhone: item.customerPhone || inq?.phone,
+          channelId: ch || undefined,
+          channelName: ch ? channelMap.get(ch) || item.channelName || ch : "본사",
+          productName: item.productName,
+          applianceName,
+          modelName,
+          criteriaDate: itemDate || sourceSettlement.periodStart,
+          accountCount: calc.accountCount,
+          subscriptionMonths: item.subscriptionMonths ?? lgPricing?.months,
+          monthlySubscriptionFee: item.monthlySubscriptionFee ?? lgPricing?.monthlyFee,
+          totalSubscriptionFee: totalSubFee,
+          commissionRate: calc.commissionRate,
+          unitAmount: calc.unitAmount,
+          appliedRuleName: calc.appliedRuleName,
+          settlementAmount: calc.settlementAmount,
+          upstreamSettlementAmount: item.settlementAmount,
+          inquiryStatus: inq?.status,
+          dateMissing: false,
+        });
+      }
+
+      candidates.sort((a, b) => {
+      if (!a.criteriaDate && b.criteriaDate) return 1;
+      if (a.criteriaDate && !b.criteriaDate) return -1;
+      return a.criteriaDate.localeCompare(b.criteriaDate);
+    });
+
+      return {
+        schedule,
+        effectivePeriodStart,
+        effectivePeriodEnd,
+        effectiveDateFieldLabel,
+        candidates,
+        baseUnitAmount,
+        baseRatePercent,
+        sourceStatementNo: sourceSettlement.statementNo,
+        partnerBreakdown,
+        upstreamTotalCount: activeItems.length,
+      };
+    }
+
+    // ---------------------------------------------------------------
+    // B. CRM(inquiries) 직접 조회 모드
+    // ---------------------------------------------------------------
+    const inquiries = await ctx.db
+      .query("inquiries")
+      .withIndex("by_createdAt")
+      .order("desc")
+      .take(3000);
 
     for (const inq of inquiries) {
       if (isCancelledStatus(inq.status)) continue;
@@ -763,32 +1245,27 @@ export const previewEligibleInquiries = query({
         if (!ch || !allowedPartnerSubdomains.has(ch)) continue;
       }
 
-      // 지급 기준일 추출
-      let criteriaDate: string | null = null;
-      if (args.productType === "special299") {
-        criteriaDate =
-          normalizeDateYmd(inq.deliveryDate) ||
-          normalizeDateYmd(inq.bsonRawStatuses?.sencusfdt);
-      } else if (args.productType === "living144") {
-        criteriaDate =
-          normalizeDateYmd(inq.newRegDate) || normalizeDateYmd(inq.createdAt);
-      } else {
-        // lg_subscribe: 설치완료일(deliveryDate) 기준
-        criteriaDate = normalizeDateYmd(inq.deliveryDate);
-      }
+      // 지급 기준일 추출 (사용자 선택 옵션 또는 상품 기본 기준일)
+      const rawCriteriaDate = resolveInquiryCriteriaDate(
+        inq,
+        args.productType,
+        criteriaDateField
+      );
+      let criteriaDate = rawCriteriaDate;
+      let dateMissing = false;
 
       if (!criteriaDate) {
         if (!args.includeWithoutDate) continue;
-        criteriaDate = normalizeDateYmd(inq.createdAt) || schedule.periodStart;
+        dateMissing = true;
+        criteriaDate = "";
       } else {
-        if (criteriaDate < schedule.periodStart || criteriaDate > schedule.periodEnd) {
+        if (criteriaDate < effectivePeriodStart || criteriaDate > effectivePeriodEnd) {
           continue;
         }
       }
 
-      const applianceName =
-        (inq.appliance || inq.bsonProductName || inq.lgSubscribeProduct?.name || "").trim() ||
-        inq.productName;
+      const applianceName = extractInquiryApplianceName(inq);
+      const modelName = extractInquiryModelName(inq);
       const accountCount = parseAccountCount(inq.account || inq.bsonAccountCount);
       const lgPricing =
         args.productType === "lg_subscribe"
@@ -797,7 +1274,7 @@ export const previewEligibleInquiries = query({
 
       const calc = calculateItemCommission({
         productType: args.productType,
-        applianceText: applianceName,
+        applianceText: `${applianceName} ${modelName || ""}`.trim(),
         productName: inq.productName,
         accountCount,
         totalSubscriptionFee: lgPricing?.totalSubscriptionFee,
@@ -815,6 +1292,7 @@ export const previewEligibleInquiries = query({
         channelName: chId ? channelMap.get(chId) || chId : "본사",
         productName: inq.productName,
         applianceName,
+        modelName,
         criteriaDate,
         accountCount: calc.accountCount,
         subscriptionMonths: lgPricing?.months,
@@ -825,16 +1303,27 @@ export const previewEligibleInquiries = query({
         appliedRuleName: calc.appliedRuleName,
         settlementAmount: calc.settlementAmount,
         inquiryStatus: inq.status,
+        dateMissing,
       });
     }
 
-    candidates.sort((a, b) => a.criteriaDate.localeCompare(b.criteriaDate));
+    candidates.sort((a, b) => {
+      if (!a.criteriaDate && b.criteriaDate) return 1;
+      if (a.criteriaDate && !b.criteriaDate) return -1;
+      return a.criteriaDate.localeCompare(b.criteriaDate);
+    });
 
     return {
       schedule,
+      effectivePeriodStart,
+      effectivePeriodEnd,
+      effectiveDateFieldLabel,
       candidates,
       baseUnitAmount,
       baseRatePercent,
+      sourceStatementNo: undefined as string | undefined,
+      partnerBreakdown: [] as Array<{ subdomain: string; name: string; count: number }>,
+      upstreamTotalCount: 0,
     };
   },
 });
@@ -851,6 +1340,7 @@ const draftItemInputValidator = v.object({
   channelName: v.optional(v.string()),
   productName: v.string(),
   applianceName: v.optional(v.string()),
+  modelName: v.optional(v.string()),
   criteriaDate: v.string(),
   accountCount: v.optional(v.number()),
   subscriptionMonths: v.optional(v.number()),
@@ -880,6 +1370,10 @@ export const createSettlement = mutation({
     withholdingTaxRate: v.optional(v.number()),
     bankAccountInfo: v.optional(v.string()),
     memo: v.optional(v.string()),
+    customPeriodStart: v.optional(v.string()),
+    customPeriodEnd: v.optional(v.string()),
+    criteriaDateField: v.optional(criteriaDateFieldValidator),
+    sourceSettlementId: v.optional(v.id("settlements")),
     items: v.array(draftItemInputValidator),
   },
   handler: async (ctx, args) => {
@@ -911,6 +1405,29 @@ export const createSettlement = mutation({
       args.periodMonth,
       args.round
     );
+
+    const periodStart = normalizeDateYmd(args.customPeriodStart) || schedule.periodStart;
+    const periodEnd = normalizeDateYmd(args.customPeriodEnd) || schedule.periodEnd;
+    const criteriaField = args.criteriaDateField && args.criteriaDateField !== "default"
+      ? args.criteriaDateField
+      : undefined;
+    const criteriaLabel = getCriteriaDateFieldLabel(args.productType, args.criteriaDateField);
+
+    let sourceSettlementId: Id<"settlements"> | undefined;
+    let sourceStatementNo: string | undefined;
+    if (args.scope === "partner" && args.sourceSettlementId) {
+      const src = await ctx.db.get("settlements", args.sourceSettlementId);
+      if (src && src.scope === "upstream") {
+        sourceSettlementId = src._id;
+        sourceStatementNo = src.statementNo;
+      }
+    }
+
+    const criteriaSummary = sourceStatementNo
+      ? `원청 정산요청서(${sourceStatementNo}) 기준 · ${criteriaLabel} (${periodStart} ~ ${periodEnd})`
+      : periodStart !== schedule.periodStart || periodEnd !== schedule.periodEnd || criteriaField
+        ? `${criteriaLabel} 기준 (${periodStart} ~ ${periodEnd}) / 지급예정일 ${schedule.scheduledPayDate}`
+        : schedule.criteriaSummary;
 
     const existingSameMonth = await ctx.db
       .query("settlements")
@@ -990,8 +1507,8 @@ export const createSettlement = mutation({
       periodYear: args.periodYear,
       periodMonth: args.periodMonth,
       round: args.round,
-      periodStart: schedule.periodStart,
-      periodEnd: schedule.periodEnd,
+      periodStart,
+      periodEnd,
       scheduledPayDate: schedule.scheduledPayDate,
       originalPayDate: schedule.originalPayDate,
       holidayAdjustedNote: schedule.holidayAdjustedNote,
@@ -1003,7 +1520,10 @@ export const createSettlement = mutation({
         args.scope === "partner"
           ? args.partnerName?.trim() || partnerConfig?.partnerName
           : undefined,
-      criteriaSummary: schedule.criteriaSummary,
+      criteriaSummary,
+      criteriaDateField: criteriaField,
+      sourceSettlementId,
+      sourceStatementNo,
       vatIncluded,
       itemCount: args.items.length,
       totalSupplyAmount: totals.totalSupplyAmount,
@@ -1032,6 +1552,7 @@ export const createSettlement = mutation({
         channelName: item.channelName?.trim() || undefined,
         productName: item.productName.trim(),
         applianceName: item.applianceName?.trim() || undefined,
+        modelName: item.modelName?.trim() || undefined,
         criteriaDate: item.criteriaDate,
         accountCount: item.accountCount,
         subscriptionMonths: item.subscriptionMonths,
@@ -1284,6 +1805,7 @@ export const addSettlementItem = mutation({
       channelName: args.item.channelName?.trim() || undefined,
       productName: args.item.productName.trim(),
       applianceName: args.item.applianceName?.trim() || undefined,
+      modelName: args.item.modelName?.trim() || undefined,
       criteriaDate: args.item.criteriaDate,
       accountCount: args.item.accountCount,
       subscriptionMonths: args.item.subscriptionMonths,
@@ -1326,6 +1848,7 @@ export const updateSettlementItem = mutation({
     customerName: v.optional(v.string()),
     customerPhone: v.optional(v.string()),
     applianceName: v.optional(v.string()),
+    modelName: v.optional(v.string()),
     criteriaDate: v.optional(v.string()),
     accountCount: v.optional(v.number()),
     subscriptionMonths: v.optional(v.number()),

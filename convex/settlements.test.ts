@@ -188,4 +188,189 @@ describe("settlements Convex functions", () => {
     expect(adminBootstrap.upstreamSettlements).toHaveLength(0);
     expect(adminBootstrap.histories.length).toBeGreaterThanOrEqual(4);
   });
+
+  test("기준일 범위 수정 조회, 모델명 추출, 원청 기준 하위 파트너 추출 및 고객 상세 권한", async () => {
+    const t = convexTest(schema, modules);
+    const { adminToken, partnerAToken, partnerBToken } = await seedAdminAndPartners(t);
+    await t.mutation(api.settlements.ensureDefaults, { adminToken });
+
+    await t.mutation(api.settlements.upsertPartnerConfig, {
+      adminToken,
+      partnerSubdomain: "partner_a",
+      partnerName: "파트너A",
+      enabledProducts: ["special299"],
+      special299PerAccount: 300000,
+      vatIncluded: true,
+    });
+
+    const ids = await t.run(async (ctx) => {
+      const inqA = await ctx.db.insert("inquiries", {
+        name: "김배송",
+        phone: "010-1000-0001",
+        productName: "스페셜299",
+        appliance: "LG 트롬 워시타워",
+        lgSubscribeModel: "W20GGM",
+        account: "1구좌",
+        deliveryDate: "2026-11-25",
+        channelId: "partner_a",
+        status: "계약완료",
+        createdAt: Date.now(),
+      });
+      const inqB = await ctx.db.insert("inquiries", {
+        name: "박미입력",
+        phone: "010-1000-0002",
+        productName: "스페셜299",
+        appliance: "시몬스 매트리스",
+        bsonProductCode: "MAT-2Q",
+        account: "2구좌",
+        channelId: "partner_b",
+        status: "상담완료",
+        createdAt: Date.now(),
+      });
+      return { inqA, inqB };
+    });
+
+    // 1. 기본 12월 기간 조회 -> 11/25 배송완료 건은 제외
+    const decDefault = await t.query(api.settlements.previewEligibleInquiries, {
+      adminToken,
+      scope: "upstream",
+      productType: "special299",
+      periodYear: 2026,
+      periodMonth: 12,
+      round: 1,
+      includeWithoutDate: false,
+    });
+    expect(decDefault.candidates).toHaveLength(0);
+
+    // 2. 기준일 범위 직접 수정 (2026-11-20 ~ 2026-12-31) + 기준일 미입력 포함
+    const customRange = await t.query(api.settlements.previewEligibleInquiries, {
+      adminToken,
+      scope: "upstream",
+      productType: "special299",
+      periodYear: 2026,
+      periodMonth: 12,
+      round: 1,
+      customPeriodStart: "2026-11-20",
+      customPeriodEnd: "2026-12-31",
+      criteriaDateField: "delivery_date",
+      includeWithoutDate: true,
+    });
+    expect(customRange.candidates).toHaveLength(2);
+    const candA = customRange.candidates.find((c) => c.customerName === "김배송")!;
+    const candB = customRange.candidates.find((c) => c.customerName === "박미입력")!;
+    expect(candA.modelName).toBe("W20GGM");
+    expect(candA.dateMissing).toBe(false);
+    expect(candB.modelName).toBe("MAT-2Q");
+    expect(candB.dateMissing).toBe(true);
+    expect(candB.criteriaDate).toBe("");
+
+    // 3. 원청 정산요청서 저장 (커스텀 기간 + 모델명)
+    const upstream = await t.mutation(api.settlements.createSettlement, {
+      adminToken,
+      scope: "upstream",
+      productType: "special299",
+      periodYear: 2026,
+      periodMonth: 12,
+      round: 1,
+      customPeriodStart: "2026-11-20",
+      customPeriodEnd: "2026-12-31",
+      criteriaDateField: "delivery_date",
+      items: customRange.candidates.map((c) => ({
+        inquiryId: c.inquiryId,
+        customerName: c.customerName,
+        customerPhone: c.customerPhone,
+        channelId: c.channelId,
+        channelName: c.channelName,
+        productName: c.productName,
+        applianceName: c.applianceName,
+        modelName: c.modelName,
+        criteriaDate: c.criteriaDate,
+        accountCount: c.accountCount,
+        appliedRuleName: c.appliedRuleName,
+        settlementAmount: c.settlementAmount,
+      })),
+    });
+
+    // 4. 원청 정산요청서 목록 조회
+    const upstreamOptions = await t.query(api.settlements.listUpstreamSettlementOptions, {
+      adminToken,
+      productType: "special299",
+    });
+    expect(upstreamOptions).toHaveLength(1);
+    expect(upstreamOptions[0].periodStart).toBe("2026-11-20");
+
+    // 5. 하위 파트너A 내역서 미리보기: 원청 정산요청서 기준 추출
+    const partnerPreview = await t.query(api.settlements.previewEligibleInquiries, {
+      adminToken,
+      scope: "partner",
+      productType: "special299",
+      periodYear: 2026,
+      periodMonth: 12,
+      round: 1,
+      partnerSubdomain: "partner_a",
+      sourceMode: "upstream",
+      sourceSettlementId: upstream.settlementId,
+    });
+    expect(partnerPreview.sourceStatementNo).toBe(upstream.statementNo);
+    expect(partnerPreview.upstreamTotalCount).toBe(2);
+    expect(partnerPreview.partnerBreakdown).toHaveLength(2);
+    expect(partnerPreview.candidates).toHaveLength(1);
+    expect(partnerPreview.candidates[0].customerName).toBe("김배송");
+    expect(partnerPreview.candidates[0].settlementAmount).toBe(300000);
+    expect(partnerPreview.candidates[0].upstreamSettlementAmount).toBe(480000);
+    expect(partnerPreview.candidates[0].modelName).toBe("W20GGM");
+
+    // 6. 파트너 내역서 생성 시 sourceStatementNo 저장 확인
+    const partnerStmt = await t.mutation(api.settlements.createSettlement, {
+      adminToken,
+      scope: "partner",
+      productType: "special299",
+      periodYear: 2026,
+      periodMonth: 12,
+      round: 1,
+      partnerSubdomain: "partner_a",
+      partnerName: "파트너A",
+      sourceSettlementId: upstream.settlementId,
+      items: partnerPreview.candidates.map((c) => ({
+        inquiryId: c.inquiryId,
+        customerName: c.customerName,
+        customerPhone: c.customerPhone,
+        channelId: c.channelId,
+        channelName: c.channelName,
+        productName: c.productName,
+        applianceName: c.applianceName,
+        modelName: c.modelName,
+        criteriaDate: c.criteriaDate,
+        accountCount: c.accountCount,
+        appliedRuleName: c.appliedRuleName,
+        settlementAmount: c.settlementAmount,
+      })),
+    });
+    const partnerDetail = await t.query(api.settlements.getSettlementDetail, {
+      sessionToken: partnerAToken,
+      settlementId: partnerStmt.settlementId,
+    });
+    expect(partnerDetail?.settlement.sourceStatementNo).toBe(upstream.statementNo);
+    expect(partnerDetail?.items[0].modelName).toBe("W20GGM");
+
+    // 7. 고객 상세 조회 권한 검증 (관리자 O, 본인 파트너 O, 타 파트너 X)
+    const adminInq = await t.query(api.settlements.getInquiryDetailForSettlement, {
+      sessionToken: adminToken,
+      inquiryId: ids.inqA,
+    });
+    expect(adminInq?.modelName).toBe("W20GGM");
+
+    const partnerAInq = await t.query(api.settlements.getInquiryDetailForSettlement, {
+      sessionToken: partnerAToken,
+      inquiryId: ids.inqA,
+    });
+    expect(partnerAInq?.name).toBe("김배송");
+
+    await expect(
+      t.query(api.settlements.getInquiryDetailForSettlement, {
+        sessionToken: partnerBToken,
+        inquiryId: ids.inqA,
+      })
+    ).rejects.toThrow("본인 채널의 고객 정보만 조회할 수 있습니다.");
+  });
 });

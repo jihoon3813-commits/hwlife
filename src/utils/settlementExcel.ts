@@ -69,6 +69,7 @@ export async function downloadSettlementExcel(params: {
     channelName?: string;
     productName: string;
     applianceName?: string;
+    modelName?: string;
     criteriaDate: string;
     accountCount?: number;
     subscriptionMonths?: number;
@@ -380,6 +381,10 @@ export async function downloadSettlementExcel(params: {
       fgColor: { argb: idx % 2 === 1 ? COLORS.zebra : COLORS.white },
     };
 
+    const applianceDisplay = item.modelName && item.applianceName && !item.applianceName.includes(item.modelName)
+      ? `${item.applianceName} (${item.modelName})`
+      : item.applianceName || item.modelName || '-';
+
     const values: Array<{ val: any; align: 'left' | 'center' | 'right'; numFmt?: string; bold?: boolean }> = isLg
       ? [
           { val: idx + 1, align: 'center' },
@@ -388,7 +393,7 @@ export async function downloadSettlementExcel(params: {
           { val: item.criteriaDate || '-', align: 'center' },
           { val: item.channelName || '본사', align: 'center' },
           { val: item.productName || '-', align: 'left' },
-          { val: item.applianceName || '-', align: 'left' },
+          { val: applianceDisplay, align: 'left' },
           { val: item.subscriptionMonths ? `${item.subscriptionMonths}개월` : '-', align: 'center' },
           { val: item.monthlySubscriptionFee || 0, align: 'right', numFmt: '#,##0' },
           { val: item.totalSubscriptionFee || 0, align: 'right', numFmt: '#,##0' },
@@ -405,7 +410,7 @@ export async function downloadSettlementExcel(params: {
             { val: item.criteriaDate || '-', align: 'center' },
             { val: item.channelName || '본사', align: 'center' },
             { val: item.productName || '-', align: 'left' },
-            { val: item.applianceName || '-', align: 'left' },
+            { val: applianceDisplay, align: 'left' },
             { val: item.accountCount ? `${item.accountCount}구좌` : '1구좌', align: 'center' },
             { val: item.appliedRuleName || '-', align: 'left' },
             { val: item.settlementAmount || 0, align: 'right', numFmt: '#,##0', bold: true },
@@ -419,7 +424,7 @@ export async function downloadSettlementExcel(params: {
             { val: item.criteriaDate || '-', align: 'center' },
             { val: item.channelName || '본사', align: 'center' },
             { val: item.productName || '-', align: 'left' },
-            { val: item.applianceName || '-', align: 'left' },
+            { val: applianceDisplay, align: 'left' },
             { val: item.appliedRuleName || '-', align: 'left' },
             { val: item.settlementAmount || 0, align: 'right', numFmt: '#,##0', bold: true },
             { val: getItemStatusKo(item.itemStatus, settlement.scope), align: 'center' },

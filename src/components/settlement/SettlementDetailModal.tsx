@@ -21,6 +21,7 @@ import {
   ArrowRight,
   ChevronDown,
   ChevronUp,
+  ExternalLink,
 } from 'lucide-react';
 import {
   SettlementStatus,
@@ -29,6 +30,7 @@ import {
 } from '../../../convex/settlementCore';
 import { downloadSettlementExcel } from '../../utils/settlementExcel';
 import MoneyInput from './MoneyInput';
+import SettlementCustomerDetailModal from './SettlementCustomerDetailModal';
 
 interface SettlementDetailModalProps {
   settlementId: Id<'settlements'>;
@@ -93,6 +95,7 @@ export default function SettlementDetailModal({
     customerName: '',
     customerPhone: '',
     applianceName: '',
+    modelName: '',
     criteriaDate: '',
     accountCount: 1,
     totalSubscriptionFee: 0,
@@ -102,6 +105,7 @@ export default function SettlementDetailModal({
   });
   const [downloading, setDownloading] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(true);
+  const [detailInquiryId, setDetailInquiryId] = useState<Id<'inquiries'> | null>(null);
 
   useEffect(() => {
     if (!detail?.settlement) return;
@@ -226,6 +230,7 @@ export default function SettlementDetailModal({
           channelName: settlement.partnerName || '본사',
           productName: getProductDisplayName(settlement.productType),
           applianceName: newItem.applianceName.trim() || undefined,
+          modelName: newItem.modelName.trim() || undefined,
           criteriaDate: newItem.criteriaDate || settlement.periodEnd,
           accountCount: isSpecial ? newItem.accountCount : undefined,
           totalSubscriptionFee: isLg ? newItem.totalSubscriptionFee : undefined,
@@ -240,6 +245,7 @@ export default function SettlementDetailModal({
         customerName: '',
         customerPhone: '',
         applianceName: '',
+        modelName: '',
         criteriaDate: settlement.periodEnd,
         accountCount: 1,
         totalSubscriptionFee: 0,
@@ -287,6 +293,7 @@ export default function SettlementDetailModal({
             : 'gray';
 
   return (
+    <>
     <div className="fixed inset-0 z-[70] bg-[#0e1f1b]/50 backdrop-blur-[3px] flex items-center justify-center p-2 sm:p-3">
       <div className="bg-[#f5f6f3] rounded-[18px] border border-[#cbd6ce] shadow-[0_24px_60px_-15px_rgba(15,35,30,0.4)] w-full max-w-[1280px] h-[95vh] max-h-[96vh] flex flex-col overflow-hidden">
         {/* Refined Header */}
@@ -301,6 +308,11 @@ export default function SettlementDetailModal({
                 {settlement.productType === 'living144' ? ` · ${settlement.round}회차` : ''}
               </span>
               <span className="font-mono text-[#9eb7ac]">{settlement.statementNo}</span>
+              {settlement.sourceStatementNo && (
+                <span className="px-2 py-0.5 rounded-md bg-[#2a506f] text-[#dcebf7] font-mono text-[10.5px]">
+                  원청 기준: {settlement.sourceStatementNo}
+                </span>
+              )}
             </div>
             <h2 className="text-[19px] font-extrabold tracking-tight mt-1.5 truncate">
               {settlement.title}
@@ -361,6 +373,11 @@ export default function SettlementDetailModal({
                 <div className="text-[11px] text-[#7a8b83] mt-1 tabular-nums">
                   대상기간: {settlement.periodStart} ~ {settlement.periodEnd}
                 </div>
+                {settlement.criteriaSummary && (
+                  <div className="text-[10.5px] text-[#5e736a] mt-0.5 truncate" title={settlement.criteriaSummary}>
+                    {settlement.criteriaSummary}
+                  </div>
+                )}
               </div>
             </div>
 
@@ -618,7 +635,7 @@ export default function SettlementDetailModal({
                 </span>
                 {isAdmin && (
                   <span className="text-[11px] text-[#8a9891] hidden sm:inline">
-                    · 금액 클릭 시 바로 수정 후 자동 저장
+                    · 고객명 클릭 시 상세 모달 · 금액 클릭 시 수정 후 자동 저장
                   </span>
                 )}
               </div>
@@ -645,7 +662,7 @@ export default function SettlementDetailModal({
             </div>
 
             {isAdmin && showAddItem && (
-              <div className="p-4 bg-[#f2f6f3] border-b border-[#dde5de] grid grid-cols-2 md:grid-cols-6 gap-2.5 items-end shrink-0">
+              <div className="p-4 bg-[#f2f6f3] border-b border-[#dde5de] grid grid-cols-2 md:grid-cols-7 gap-2.5 items-end shrink-0">
                 <div>
                   <label className="block text-[11px] font-bold text-[#4a5e56] mb-1">고객명 *</label>
                   <input
@@ -669,8 +686,17 @@ export default function SettlementDetailModal({
                   <input
                     value={newItem.applianceName}
                     onChange={(e) => setNewItem({ ...newItem, applianceName: e.target.value })}
-                    placeholder="제품/모델명"
+                    placeholder="제품명"
                     className="w-full h-9 px-2.5 rounded-[8px] border border-[#cfd9d2] bg-white text-[12px]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-[#4a5e56] mb-1">모델명</label>
+                  <input
+                    value={newItem.modelName}
+                    onChange={(e) => setNewItem({ ...newItem, modelName: e.target.value })}
+                    placeholder="예: WD523AWB"
+                    className="w-full h-9 px-2.5 rounded-[8px] border border-[#cfd9d2] bg-white text-[12px] font-mono"
                   />
                 </div>
                 <div>
@@ -732,7 +758,7 @@ export default function SettlementDetailModal({
                     <th className="px-3 py-3 font-bold">연락처</th>
                     <th className="px-3 py-3 font-bold">기준일</th>
                     <th className="px-3 py-3 font-bold">채널</th>
-                    <th className="px-3 py-3 font-bold">제품/모델</th>
+                    <th className="px-3 py-3 font-bold">결합제품명 / 모델명</th>
                     {isSpecial && <th className="px-2.5 py-3 text-center font-bold">구좌</th>}
                     {isLg && (
                       <>
@@ -788,24 +814,59 @@ export default function SettlementDetailModal({
                             {idx + 1}
                           </td>
                           <td className="px-3 py-3 font-bold text-[#193f39] whitespace-nowrap">
-                            {item.customerName}
+                            {item.inquiryId ? (
+                              <button
+                                type="button"
+                                onClick={() => setDetailInquiryId(item.inquiryId!)}
+                                className="inline-flex items-center gap-1 hover:text-[#295e52] hover:underline cursor-pointer group"
+                                title="클릭하여 고객 상세 정보 보기"
+                              >
+                                <span>{item.customerName}</span>
+                                <ExternalLink className="w-3 h-3 text-[#7fa092] group-hover:text-[#295e52]" />
+                              </button>
+                            ) : (
+                              item.customerName
+                            )}
                           </td>
                           <td className="px-3 py-3 text-[#52655d] tabular-nums whitespace-nowrap">
                             {item.customerPhone || '-'}
                           </td>
                           <td className="px-3 py-3 text-[#52655d] tabular-nums whitespace-nowrap">
-                            {item.criteriaDate}
+                            {item.criteriaDate || (
+                              <span className="inline-flex px-1.5 py-0.5 rounded bg-[#fff3da] text-[#9a6511] text-[11px] font-bold">
+                                미입력
+                              </span>
+                            )}
                           </td>
                           <td className="px-3 py-3 whitespace-nowrap">
                             <span className="inline-flex px-2 py-0.5 rounded-md bg-[#f1f4f1] text-[#455a52] text-[11px] font-semibold">
                               {item.channelName || '본사'}
                             </span>
                           </td>
-                          <td
-                            className="px-3 py-3 max-w-[260px] truncate text-[#263d36]"
-                            title={item.applianceName || item.productName}
-                          >
-                            {item.applianceName || item.productName}
+                          <td className="px-3 py-3 max-w-[280px] text-[#263d36]">
+                            <div
+                              className="font-semibold text-[#1f352e] truncate"
+                              title={item.applianceName || item.productName}
+                            >
+                              {item.applianceName || item.productName}
+                            </div>
+                            <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
+                              {item.modelName && (
+                                <span
+                                  className="inline-flex px-1.5 py-0.2 rounded bg-[#eef3ef] text-[#355348] font-mono text-[10.5px] font-semibold"
+                                  title={`모델명: ${item.modelName}`}
+                                >
+                                  {item.modelName}
+                                </span>
+                              )}
+                              {item.applianceName &&
+                                item.productName &&
+                                item.applianceName !== item.productName && (
+                                  <span className="text-[10.5px] text-[#7b8b83] truncate max-w-[160px]">
+                                    {item.productName}
+                                  </span>
+                                )}
+                            </div>
                           </td>
                           {isSpecial && (
                             <td className="px-2.5 py-3 text-center font-bold text-[#295e52] whitespace-nowrap">
@@ -1002,5 +1063,17 @@ export default function SettlementDetailModal({
         </div>
       </div>
     </div>
+
+    {detailInquiryId && (
+      <SettlementCustomerDetailModal
+        inquiryId={detailInquiryId}
+        sessionToken={sessionToken}
+        adminToken={adminToken}
+        proxySubdomain={proxySubdomain}
+        isAdmin={isAdmin}
+        onClose={() => setDetailInquiryId(null)}
+      />
+    )}
+    </>
   );
 }
