@@ -160,13 +160,14 @@ export default function SettlementCreateModal({
     adminToken,
   });
 
-  // 정산 구분(productType)이 바뀌거나 최초 로드 시 자동 분류된 등록 상품명을 기본 선택
+  // 정산 구분(productType)이 바뀌거나 최초 로드 시 제품관리 상품군 중 자동 분류된 항목을 기본 선택
+  // (매칭되는 상품군이 없는 경우 null로 두어 LG가전구독 등 기본 자동 분류 조회 유지)
   useEffect(() => {
     if (!targetProducts) return;
     const autoMatched = targetProducts
       .filter((p) => p.classifiedType === productType)
       .map((p) => p.productName);
-    setSelectedProductNames(autoMatched);
+    setSelectedProductNames(autoMatched.length > 0 ? autoMatched : null);
   }, [targetProducts, productType]);
 
   const filteredTargetProducts = useMemo(() => {
@@ -602,7 +603,7 @@ export default function SettlementCreateModal({
                 </div>
               </div>
 
-              {/* 등록된 정산 대상 상품명 다중 선택 (CRM 직접 조회 모드) */}
+              {/* 제품관리 상품군(구좌·상품군 목록) 다중 선택 (CRM 직접 조회 모드) */}
               {!isPartnerUpstreamMode && (
                 <div className="rounded-[12px] bg-[#f8faf8] border border-[#dce6de] overflow-hidden">
                   <div className="px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 bg-[#f1f6f2] border-b border-[#e0e9e2]">
@@ -612,7 +613,7 @@ export default function SettlementCreateModal({
                       className="flex items-center gap-2 text-[12px] font-extrabold text-[#193f39] cursor-pointer"
                     >
                       <Tags className="w-3.5 h-3.5 text-[#295e52]" />
-                      <span>정산 대상 상품 목록 선택 (CRM 등록 상품명)</span>
+                      <span>정산 대상 상품군 선택 (제품관리 목록)</span>
                       <span className="px-2 py-0.5 rounded-full bg-[#193f39] text-white text-[10.5px] font-bold tabular-nums">
                         {selectedProductNames ? selectedProductNames.length : 0} /{' '}
                         {targetProducts?.length ?? 0}개 선택
@@ -629,11 +630,10 @@ export default function SettlementCreateModal({
                         type="button"
                         onClick={() => {
                           if (!targetProducts) return;
-                          setSelectedProductNames(
-                            targetProducts
-                              .filter((p) => p.classifiedType === productType)
-                              .map((p) => p.productName)
-                          );
+                          const matched = targetProducts
+                            .filter((p) => p.classifiedType === productType)
+                            .map((p) => p.productName);
+                          setSelectedProductNames(matched.length > 0 ? matched : null);
                         }}
                         className="h-7 px-2.5 rounded-md bg-white border border-[#cddbd2] text-[#295e52] text-[11px] font-bold hover:bg-[#edf5f0] cursor-pointer"
                       >
@@ -663,16 +663,16 @@ export default function SettlementCreateModal({
                     <div className="p-3 space-y-2.5">
                       <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#5c7067]">
                         <span>
-                          위 <b>{getProductDisplayName(productType)}</b>은(는) <b>정산 단가·규칙·양식</b> 기준이며, 아래에서 실제로 불러올 <b>CRM 등록 상품명</b>을 자유롭게 추가/해제할 수 있습니다.
+                          <b>제품관리 → 구좌 · 상품군 목록</b> 기준으로 표시됩니다. (위 <b>{getProductDisplayName(productType)}</b>은(는) 정산 단가·규칙·양식 기준)
                         </span>
-                        {(targetProducts?.length ?? 0) > 8 && (
+                        {(targetProducts?.length ?? 0) > 10 && (
                           <div className="relative">
                             <Search className="w-3.5 h-3.5 text-[#8a9891] absolute left-2 top-1/2 -translate-y-1/2" />
                             <input
                               type="text"
                               value={productSearch}
                               onChange={(e) => setProductSearch(e.target.value)}
-                              placeholder="상품명 검색..."
+                              placeholder="상품군 검색..."
                               className="h-7 w-40 pl-7 pr-2 rounded-md border border-[#d4ddd6] bg-white text-[11.5px] focus:outline-none focus:border-[#295e52]"
                             />
                           </div>
@@ -682,21 +682,20 @@ export default function SettlementCreateModal({
                       {targetProducts === undefined ? (
                         <div className="flex items-center gap-1.5 text-[11.5px] text-[#7c8c84] py-1">
                           <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                          등록된 상품 목록을 불러오는 중...
+                          제품관리 상품군 목록을 불러오는 중...
                         </div>
                       ) : filteredTargetProducts.length === 0 ? (
                         <div className="text-[11.5px] text-[#86938c] py-1">
-                          일치하는 등록 상품명이 없습니다.
+                          일치하는 제품관리 상품군이 없습니다.
                         </div>
                       ) : (
                         <div className="flex flex-wrap gap-1.5 max-h-[132px] overflow-y-auto pr-1">
                           {filteredTargetProducts.map((p) => {
                             const checked = selectedProductNames?.includes(p.productName) ?? false;
                             const isAutoMatch = p.classifiedType === productType;
-                            const isUnclassified = p.classifiedType === null;
                             return (
                               <button
-                                key={p.productName}
+                                key={String(p.planId)}
                                 type="button"
                                 onClick={() => toggleProductName(p.productName)}
                                 className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11.5px] font-semibold transition-all cursor-pointer ${
@@ -707,9 +706,9 @@ export default function SettlementCreateModal({
                                       : 'bg-white text-[#4c6158] border-[#d6dfd8] hover:border-[#295e52]'
                                 }`}
                                 title={
-                                  isUnclassified
-                                    ? '자동 분류되지 않은 상품명 (클릭해 포함 가능)'
-                                    : `자동 분류: ${getProductDisplayName(p.classifiedType!)}`
+                                  p.classifiedType
+                                    ? `${p.accountCount ? `${p.accountCount} · ` : ''}자동 분류: ${getProductDisplayName(p.classifiedType)}`
+                                    : `${p.accountCount ? `${p.accountCount} · ` : ''}클릭해 정산 대상에 포함`
                                 }
                               >
                                 <span>{p.productName}</span>
@@ -722,11 +721,6 @@ export default function SettlementCreateModal({
                                 >
                                   {p.count}
                                 </span>
-                                {!checked && isUnclassified && p.count > 0 && (
-                                  <span className="text-[9.5px] text-[#9a6511] font-bold">
-                                    미분류
-                                  </span>
-                                )}
                               </button>
                             );
                           })}
@@ -735,7 +729,12 @@ export default function SettlementCreateModal({
 
                       {hasExplicitEmptyProducts && (
                         <div className="text-[11.5px] font-semibold text-[#9a6511] bg-[#fff7e6] border border-[#f2d08b] rounded-[8px] px-3 py-1.5">
-                          선택된 상품이 없습니다. 위 목록에서 정산에 포함할 상품명을 1개 이상 선택해 주세요.
+                          선택된 상품군이 없습니다. 위 목록에서 정산에 포함할 상품군을 1개 이상 선택해 주세요.
+                        </div>
+                      )}
+                      {selectedProductNames === null && targetProducts && targetProducts.length > 0 && (
+                        <div className="text-[11px] text-[#5c7067]">
+                          현재 <b>{getProductDisplayName(productType)}</b>과 일치하는 제품관리 상품군이 없어 기본 자동 분류로 조회 중입니다.
                         </div>
                       )}
                     </div>

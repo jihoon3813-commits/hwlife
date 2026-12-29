@@ -387,6 +387,24 @@ describe("settlements Convex functions", () => {
         benefitPrice: "5000",
         mainCount: 1,
         isMainActive: true,
+        order: 0,
+      });
+      await ctx.db.insert("plans", {
+        numericId: 2,
+        name: "스페셜299-UP가전",
+        basePrice: "59,800",
+        benefitPrice: "0",
+        mainCount: 1,
+        isMainActive: true,
+        order: 1,
+      });
+      await ctx.db.insert("inquiries", {
+        name: "테스트노이즈",
+        phone: "010-2000-0000",
+        productName: "ㅇㄴㄹㄴㅇ",
+        deliveryDate: "2026-12-15",
+        status: "계약완료",
+        createdAt: Date.now(),
       });
       await ctx.db.insert("inquiries", {
         name: "이커스텀",
@@ -417,6 +435,11 @@ describe("settlements Convex functions", () => {
     const products = await t.query(api.settlements.listSettlementTargetProducts, {
       adminToken,
     });
+    // 제품관리(plans)에 등록된 상품군만 반환되고, 문의에만 있는 노이즈 상품명은 제외됨
+    expect(products.map((p) => p.productName)).toEqual([
+      "커스텀미분류플랜",
+      "스페셜299-UP가전",
+    ]);
     const customProd = products.find((p) => p.productName === "커스텀미분류플랜");
     const specialProd = products.find((p) => p.productName === "스페셜299-UP가전");
     expect(customProd?.count).toBe(1); // 취소 건 제외

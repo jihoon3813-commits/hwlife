@@ -937,74 +937,45 @@ export const listSettlementTargetProducts = query({
     await requireSettlementAdmin(ctx, args.adminToken);
 
     const [plans, inquiries] = await Promise.all([
-      ctx.db.query("plans").take(200),
+      ctx.db.query("plans").withIndex("by_order").take(200),
       ctx.db.query("inquiries").withIndex("by_createdAt").order("desc").take(3000),
     ]);
 
-    const map = new Map<
-      string,
-      {
-        productName: string;
-        count: number;
-        typeCounts: Record<string, number>;
-        source: "inquiry" | "plan";
-      }
-    >();
-
-    for (const plan of plans) {
-      const name = (plan.name || "").trim();
-      if (!name) continue;
-      if (!map.has(name)) {
-        const autoType = classifyInquirySettlementProduct({ productName: name });
-        map.set(name, {
-          productName: name,
-          count: 0,
-          typeCounts: autoType ? { [autoType]: 0 } : {},
-          source: "plan",
-        });
-      }
-    }
-
+    const countByName = new Map<string, number>();
     for (const inq of inquiries) {
       if (isCancelledStatus(inq.status)) continue;
       const name = (inq.productName || "").trim();
       if (!name) continue;
-      const autoType = classifyInquirySettlementProduct(inq);
-      const existing = map.get(name) || {
-        productName: name,
-        count: 0,
-        typeCounts: {},
-        source: "inquiry" as const,
-      };
-      existing.count += 1;
-      existing.source = "inquiry";
-      if (autoType) {
-        existing.typeCounts[autoType] = (existing.typeCounts[autoType] || 0) + 1;
-      }
-      map.set(name, existing);
+      countByName.set(name, (countByName.get(name) || 0) + 1);
     }
 
-    const result = Array.from(map.values()).map((entry) => {
-      let dominantType: SettlementProductType | null = null;
-      let maxCount = -1;
-      for (const [k, v] of Object.entries(entry.typeCounts)) {
-        if (v > maxCount) {
-          maxCount = v;
-          dominantType = k as SettlementProductType;
-        }
-      }
-      return {
-        productName: entry.productName,
-        count: entry.count,
-        classifiedType: dominantType,
-        hasInquiries: entry.source === "inquiry" && entry.count > 0,
-      };
-    });
+    const seen = new Set<string>();
+    const result: Array<{
+      planId: Id<"plans">;
+      productName: string;
+      accountCount?: string;
+      basePrice: string;
+      count: number;
+      classifiedType: SettlementProductType | null;
+      hasInquiries: boolean;
+    }> = [];
 
-    result.sort(
-      (a, b) =>
-        b.count - a.count || a.productName.localeCompare(b.productName, "ko")
-    );
+    for (const plan of plans) {
+      const name = (plan.name || "").trim();
+      if (!name || seen.has(name)) continue;
+      seen.add(name);
+      const count = countByName.get(name) || 0;
+      const classifiedType = classifyInquirySettlementProduct({ productName: name });
+      result.push({
+        planId: plan._id,
+        productName: name,
+        accountCount: plan.accountCount,
+        basePrice: plan.basePrice,
+        count,
+        classifiedType,
+        hasInquiries: count > 0,
+      });
+    }
 
     return result;
   },
